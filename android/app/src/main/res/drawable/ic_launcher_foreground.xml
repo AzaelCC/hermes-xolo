@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder mark: a stylised "X" until there is a real icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#E8C07D"
+        android:pathData="M38,36h9l7,11 7,-11h9l-11.5,18L70,72h-9l-7,-11 -7,11h-9l11.5,-18z" />
+</vector>

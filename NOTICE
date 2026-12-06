@@ -1,0 +1,9 @@
+Xolo includes material from third-party projects under their own licenses.
+
+Hermes Agent — https://github.com/NousResearch/hermes-agent
+Copyright (c) 2025 Nous Research. MIT License.
+  - spec/hermes/gateway-contract.openrpc.json (copied unchanged)
+  - android/protocol: the JSON-RPC request channel and reconnect backoff are ports of
+    apps/shared/src/json-rpc-channel.ts and apps/shared/src/reconnect-backoff.ts
+
+The full text of the MIT License is in LICENSE.
