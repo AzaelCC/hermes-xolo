@@ -15,6 +15,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
 
         extensions.configure<ApplicationExtension> {
             compileSdk = libs.version("android-compileSdk").toInt()
+            // Compose 1.13 needs a minor SDK release (37.1+); targetSdk stays on the major level.
+            compileSdkMinor = libs.version("android-compileSdkMinor").toInt()
             defaultConfig {
                 minSdk = libs.version("android-minSdk").toInt()
                 targetSdk = libs.version("android-targetSdk").toInt()
