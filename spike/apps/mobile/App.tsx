@@ -31,6 +31,7 @@ export default function App() {
       saved => {
         if (saved) {
           const restored = JSON.parse(saved) as HostConfig
+          if (typeof restored?.baseUrl !== 'string') return log('ignored a saved host without a baseUrl')
           setHost(restored)
           log('restored host and token from the secret store')
           if (autorun()) void run(restored)
@@ -40,14 +41,16 @@ export default function App() {
     )
   }, [])
 
-  const run = async (cfg: HostConfig = host) => {
-    const host = cfg
+  // No shadowing here: Metro's web minifier bound a default `cfg = host` to a `const host` declared in
+  // the body, so the Connect button ran with an unrelated object on desktop.
+  const run = async (cfg?: HostConfig) => {
+    const current = cfg ?? host
     try {
-      await secretSet('spike.host', JSON.stringify(host))
+      await secretSet('spike.host', JSON.stringify(current))
       const custom: Record<string, string> = {}
-      if (host.headerName && host.headerValue) custom[host.headerName] = host.headerValue
-      await prepareSocket(host.baseUrl.replace(/^http/, 'ws'), custom)
-      const gateway = await connectGateway(host, { post, openSocket, log })
+      if (current.headerName && current.headerValue) custom[current.headerName] = current.headerValue
+      await prepareSocket(current.baseUrl.replace(/^http/, 'ws'), custom)
+      const gateway = await connectGateway(current, { post, openSocket, log })
       log('GATEWAY CONNECT: PASS')
       await streamAndRecover(gateway, log, setStreamed)
     } catch (error) {
