@@ -26,7 +26,8 @@ Two things follow from this:
 - **No task lists or status in repo files.** Ticking a box in a file is a commit, two agents ticking
   boxes conflict, and the file drifts from the tracker within a week.
 - **No designs or decisions in issue threads.** A thread is not reviewed as a diff and an agent
-  working offline cannot read it. If a thread settles something, it goes into an ADR or a design.
+  working offline cannot read it. If a thread settles something, the PR that acts on it records it
+  as a Proposed ADR or an edit to the design.
 
 ## Who does what
 
@@ -165,7 +166,7 @@ When the exit criteria in `ROADMAP.md` are met, the maintainer confirms, the mil
 | Small change (typo, version bump, one-file fix) | An issue and a PR; no design |
 | A decision has to change | A new ADR supersedes the old one. An affected design is revised while Draft or Accepted, or superseded by a new one once Implemented |
 | Scope changes mid-phase | `ROADMAP.md` changes in a PR the maintainer merges; issues are re-milestoned |
-| An agent is stuck, or the task is wrong | The PR stays a draft; the agent explains on the issue; the task is re-sliced. No workarounds |
+| An agent is stuck, or the task is wrong | The PR stays a draft; the agent explains on the issue and adds `decision`; the task is re-sliced. No workarounds |
 
 ## The board
 
