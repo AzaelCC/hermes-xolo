@@ -119,7 +119,31 @@ export async function streamAndRecover(
   log: Log,
   onText: (text: string) => void
 ): Promise<{ streamed: string; final: string; ok: boolean }> {
+  type Msg = { role: string; text?: string | null }
+  type Resume = { session_id: string; messages?: Msg[]; running?: boolean | null; message_count?: number }
+
   let streamed = ''
+  let shown = '' // what the user sees: live text, replaced by the transcript after a recovery
+  let sid = ''
+  let storedSid = ''
+  let settle!: (r: { text: string; via: string }) => void
+  const done = new Promise<{ text: string; via: string }>(resolve => (settle = resolve))
+
+  // Recovery backstop (what Hermes Desktop does after a reconnect): session.resume re-attaches the new
+  // socket to the session and returns the stored transcript. Needed when replay cannot cover the gap
+  // (`truncated`, or no watermark because the drop came before the first event).
+  const recover = async () => {
+    const r = await client.request<Resume>('session.resume', { session_id: storedSid || sid })
+    log(`session.resume: session ${r.session_id}${r.session_id !== sid ? ' (new runtime id)' : ''}, running ${String(r.running)}, ${String(r.message_count)} messages`)
+    sid = r.session_id
+    if (r.running) {
+      log('turn still running: continuing live on the re-attached socket')
+      return
+    }
+    const last = [...(r.messages ?? [])].reverse().find(m => m.role === 'assistant')
+    if (last?.text) settle({ text: last.text, via: 'transcript' })
+  }
+
   let reconnecting = false
   const offState = client.onState(state => {
     if ((state === 'closed' || state === 'error') && !reconnecting) {
@@ -129,19 +153,7 @@ export async function streamAndRecover(
           try {
             await reconnect()
             log(`reconnected on attempt ${attempt}; watermarks ${JSON.stringify(client.getSeqWatermarks())}`)
-            // Spike diagnostics: what the server's replay ring holds for this session now.
-            for (const sid of Object.keys(client.getSeqWatermarks())) {
-              client
-                .request<{ events?: Array<{ seq?: number }>; latest_seq?: number; truncated?: boolean }>('session.events.since', { session_id: sid, last_seen: 0 })
-                .then(
-                  r => log(`ring for ${sid}: ${r.events?.length ?? 0} events, first seq ${String(r.events?.[0]?.seq)}, latest ${String(r.latest_seq)}, truncated-from-0 ${String(r.truncated)}`),
-                  e => log(`ring query failed: ${String(e)}`)
-                )
-            }
-            client.request('session.events.stats').then(
-              r => log(`events.stats ${JSON.stringify(r).slice(0, 400)}`),
-              e => log(`stats failed: ${String(e)}`)
-            )
+            await recover()
             break
           } catch (error) {
             log(`reconnect ${attempt} failed: ${String(error)}`)
@@ -153,37 +165,60 @@ export async function streamAndRecover(
     }
   })
 
-  const created = await client.request<{ session_id: string }>('session.create', { source: 'xolo-spike' })
-  log(`session ${created.session_id}`)
+  const created = await client.request<{ session_id: string; stored_session_id?: string }>('session.create', { source: 'xolo-spike' })
+  sid = created.session_id
+  storedSid = created.stored_session_id ?? ''
+  log(`session ${sid} (stored ${storedSid})`)
   client.on('session.replay_gap', e => log(`session.replay_gap ${JSON.stringify(e).slice(0, 200)}`))
   let deltas = 0
   let replayedDeltas = 0
-  const done = new Promise<string>(resolve => {
-    client.on('message.delta', e => {
-      if (e.session_id !== created.session_id) return
-      deltas++
-      if (e.replayed) replayedDeltas++
-      if (deltas === 1) log(`first delta: seq ${String((e as { seq?: unknown }).seq)}`)
-      // Item 4 asks for a drop mid-reply: signal it once the reply is visibly streaming.
-      if (deltas === 15) log(`DROP NOW: mid-reply after ${deltas} deltas (${streamed.length} chars)`)
-      streamed += (e.payload as { text?: string | null } | undefined)?.text ?? ''
-      onText(streamed)
-    })
-    client.on('message.complete', e => {
-      if (e.session_id !== created.session_id) return
-      const text = (e.payload as { text?: unknown } | undefined)?.text
-      resolve(typeof text === 'string' ? text : '')
-    })
+  client.on('message.delta', e => {
+    if (e.session_id !== sid) return
+    deltas++
+    if (e.replayed) replayedDeltas++
+    if (deltas === 1) log(`first delta: seq ${String((e as { seq?: unknown }).seq)}`)
+    // Item 4 asks for a drop mid-reply: signal it once the reply is visibly streaming.
+    if (deltas === 15) log(`DROP NOW: mid-reply after ${deltas} deltas (${streamed.length} chars)`)
+    streamed += (e.payload as { text?: string | null } | undefined)?.text ?? ''
+    shown = streamed
+    onText(shown)
   })
+  client.on('message.complete', e => {
+    if (e.session_id !== sid) return
+    const text = (e.payload as { text?: unknown } | undefined)?.text
+    settle({ text: typeof text === 'string' ? text : '', via: 'message.complete' })
+  })
+
   await client.request('prompt.submit', {
-    session_id: created.session_id,
+    session_id: sid,
     text: 'Write the numbers from 1 to 300 in words, one per line, and nothing else.'
   })
   log('prompt sent; waiting for the reply to start streaming')
-  const final = await done
-  log(`deltas ${deltas} (${replayedDeltas} replayed); streamed ${streamed.length} chars, final ${final.length} chars`)
+  const { text: final, via } = await done
   offState()
-  const ok = final.length > 0 && final === streamed
-  log(ok ? 'STREAM+RECOVER: PASS (streamed text equals message.complete text)' : 'STREAM+RECOVER: MISMATCH')
+  log(`deltas ${deltas} (${replayedDeltas} replayed); streamed ${streamed.length} chars; final ${final.length} chars via ${via}`)
+
+  let ok: boolean
+  if (via === 'message.complete') {
+    ok = final.length > 0 && final === streamed
+    log(ok ? 'STREAM+RECOVER: PASS (streamed text equals message.complete)' : 'STREAM+RECOVER: MISMATCH (streamed vs message.complete)')
+  } else {
+    // What was on screen before the drop must be a prefix of the stored reply (nothing lost or doubled),
+    // and the screen then shows the stored reply in full.
+    shown = final
+    onText(shown)
+    // Hermes stores the reply with leading whitespace stripped; the stream carries it.
+    const prefixOk = final.startsWith(streamed.trimStart())
+    if (!prefixOk) {
+      let i = 0
+      const s0 = streamed.trimStart()
+      while (i < s0.length && s0[i] === final[i]) i++
+      log(`first difference at char ${i}: streamed ${JSON.stringify(streamed.trimStart().slice(Math.max(0, i - 30), i + 40))} vs stored ${JSON.stringify(final.slice(Math.max(0, i - 30), i + 40))}`)
+    }
+    const complete = /three hundred/i.test(final)
+    ok = prefixOk && complete && shown === final
+    log(`pre-drop text is a prefix of the stored reply: ${String(prefixOk)}; stored reply complete: ${String(complete)}`)
+    log(ok ? 'STREAM+RECOVER: PASS (recovered from the transcript after the replay gap)' : 'STREAM+RECOVER: MISMATCH (transcript recovery)')
+  }
   return { streamed, final, ok }
 }
