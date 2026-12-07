@@ -31,7 +31,8 @@ or an ADR, stop and raise it on the issue instead of working around it.
   command that proves it is done.
 - A `spike` is different: it is time-boxed, and its output is a design section or an ADR, not
   production code.
-- One issue, one branch, one pull request. Branch name: `<issue number>-<short-slug>`.
+- One issue, one branch, one pull request. Branch name: `<issue number>-<short-slug>`; how to
+  branch is under [Git](#git).
 - Stay inside the issue's scope. Anything else you notice goes into a new issue, not into the PR.
 
 ## Tracking
@@ -49,6 +50,55 @@ other than `decision`, and do not write task lists or status into repo files.
 4. When you are stuck, or the task turns out to be wrong, leave the PR as a draft, explain on the
    issue and add the `decision` label, so the task can be re-sliced. Do not work around it.
 5. When you are done, **mark the PR ready for review**.
+
+## Git
+
+Several agents may work at the same time, so each one works in its own copy of the repo and only
+ever on its own branch.
+
+**Start** from a fresh `main`, in a working copy nobody else is using:
+
+```shell
+git fetch origin
+# Local agent: a worktree next to the main checkout
+git worktree add --no-track ../xolo-<issue> -b <issue>-<short-slug> origin/main
+# Cloud agent (its own clone already): a plain branch
+git switch --no-track -c <issue>-<short-slug> origin/main
+# First push, from inside the working copy: name the branch, never HEAD
+git push -u origin <issue>-<short-slug>
+```
+
+`--no-track` matters: without it the branch tracks `main`, a plain `git push` fails, and git's
+error message suggests a command that pushes to `main`. If you ever see that suggestion, do not
+follow it; push with `git push -u origin <issue>-<short-slug>`. Always name the branch: `HEAD`
+is whatever is checked out, and in a folder still on `main` that is `main`.
+
+Never work in a folder another agent or the maintainer is using. A new worktree shares nothing
+built: run `pnpm install` in it first. A dev server you start there (Metro, Electron) needs a port
+no other working copy is using.
+
+**While working:**
+
+- Commit messages: an imperative subject under 72 characters, then a blank line and the why.
+- Catch up with `main` by merging it into your branch (`git fetch origin` then
+  `git merge origin/main`): before marking the PR ready, and whenever GitHub reports a conflict.
+  Do not rebase a branch you have pushed.
+- In files many tasks touch (the `package.json` files, `pnpm-workspace.yaml`, `NOTICE`,
+  `docs/ARCHITECTURE.md`), add lines in their sorted place and never reorder or reformat existing
+  ones, so parallel changes rarely conflict.
+- Never merge `pnpm-lock.yaml` by hand. On a conflict, take `main`'s copy
+  (`git checkout origin/main -- pnpm-lock.yaml`) and run `pnpm install` to regenerate it.
+
+**Never:**
+
+- push to `main`, force-push (`--force`, `-f`, `--force-with-lease`), or push to another task's
+  branch;
+- merge a PR (`gh pr merge` or the web button): the maintainer merges, and PRs are squash-merged,
+  so your branch history does not need tidying;
+- commit generated code, `node_modules`, signing material or any secret.
+
+**After the merge** GitHub deletes the branch. Remove your worktree:
+`git worktree remove ../xolo-<issue>`.
 
 ## Definition of done
 
@@ -137,7 +187,8 @@ The screens are written once, in `apps/app`. Its react-native-web build is the d
 - Title: imperative, under 70 characters. Body (the template asks for it): what changed, why, how
   it was verified, and `Closes #<issue>`.
 - Keep commits focused; do not reformat unrelated code.
-- Do not merge your own PR. The maintainer reviews and merges.
+- Do not merge your own PR. The maintainer reviews and squash-merges it; the PR title becomes the
+  commit subject on `main`.
 
 ## Reference material
 

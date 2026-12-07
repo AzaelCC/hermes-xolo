@@ -107,7 +107,15 @@ Claude creates the feature issue and its task sub-issues. A task:
 - is one PR, small enough for one agent session and about 30 minutes of review;
 - names the design section it implements, and adds only what the design leaves open;
 - states what is in scope, what is out, the acceptance criteria and the command that proves it;
-- is ordered with blocked-by links.
+- is ordered with blocked-by links;
+- lists the **shared files** it will edit, from the hotspot list below, so tasks that run at the
+  same time never both restructure the same file.
+
+Hotspot files are the ones most tasks touch: the `package.json` files, `pnpm-workspace.yaml`,
+`NOTICE` and `docs/ARCHITECTURE.md`. Adding sorted lines to them in parallel is fine (whoever
+merges second catches up with `main`); reorganising one is a task of its own that runs alone.
+`pnpm-lock.yaml` changes with every dependency but is never merged by hand: it is regenerated
+(see the Git section of `AGENTS.md`).
 
 Every feature ends with a **wrap-up task**: mark the design Implemented, reconcile
 `ARCHITECTURE.md` with what was built, mark the PRD Shipped.
@@ -123,8 +131,9 @@ The agent's loop:
 
 1. Pick an open `agent-ready` task that nothing blocks.
 2. Read `AGENTS.md`, the design section the task names, and the ADRs that section links.
-3. Branch `<issue>-<slug>`, push, and **open a draft PR with `Closes #<issue>`** straight away.
-   The board moves the card to In Progress.
+3. Branch `<issue>-<slug>` from a fresh `origin/main`, in a working copy of its own (a git
+   worktree for a local agent; see the Git section of `AGENTS.md`). Push, and **open a draft PR
+   with `Closes #<issue>`** straight away. The board moves the card to In Progress.
 4. Build with tests; run the verify command.
 5. When the specs do not cover something:
    - a question only the maintainer can answer: ask on the issue and add `decision`; stop if the
@@ -143,7 +152,8 @@ CI must be green. Claude, the maintainer or both review. **Definition of done:**
 - a Proposed ADR in the PR is accepted or removed;
 - nothing outside the task's scope.
 
-The maintainer merges. The issue closes and the card moves to Done.
+The maintainer squash-merges: one commit per issue on `main`, titled with the PR title. GitHub
+deletes the branch, the issue closes and the card moves to Done.
 
 ### 7. Wrap up the feature
 
@@ -167,6 +177,22 @@ When the exit criteria in `ROADMAP.md` are met, the maintainer confirms, the mil
 | A decision has to change | A new ADR supersedes the old one. An affected design is revised while Draft or Accepted, or superseded by a new one once Implemented |
 | Scope changes mid-phase | `ROADMAP.md` changes in a PR the maintainer merges; issues are re-milestoned |
 | An agent is stuck, or the task is wrong | The PR stays a draft; the agent explains on the issue and adds `decision`; the task is re-sliced. No workarounds |
+
+## Running agents in parallel
+
+- Each agent works in its own working copy: a git worktree beside the main checkout for a local
+  agent, its own clone for a cloud agent. Never two agents in one folder.
+- At most two or three local agents at once: each has its own `node_modules`, and any that run
+  the app run their own Metro or Electron and, for a device build, Gradle or Xcode.
+- Tasks that run together must not both restructure a hotspot file (see Slice).
+- Branches catch up by merging `main` in, never by rebasing; squash merges keep `main` clean.
+- Nothing on GitHub enforces this (branch protection needs a paid plan for a private repository).
+  `AGENTS.md` states the rules, and `.claude/settings.json` denies Claude Code agents pushes to
+  `main`, force pushes and merging PRs. Other agents rely on the written rules alone.
+- The deny rules match command text, not parsed git arguments, so they are a safety net with known
+  gaps: a force flag combined with others (`-uf`) is not caught, and a bare `git push` is not
+  checked against its upstream (branches are created with `--no-track`, so their upstream is never
+  `main`). Closing those gaps would take a hook that parses each push; we have not needed one.
 
 ## The board
 

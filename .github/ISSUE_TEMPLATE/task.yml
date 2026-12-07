@@ -34,6 +34,13 @@ body:
       description: Modules, files and behaviours this task covers.
     validations:
       required: true
+  - type: input
+    id: shared-files
+    attributes:
+      label: Shared files
+      description: Hotspot files this task edits (package.json files, pnpm-workspace.yaml, NOTICE, ARCHITECTURE.md), and how. Write "none" if it touches none.
+    validations:
+      required: true
   - type: textarea
     id: out-of-scope
     attributes:
