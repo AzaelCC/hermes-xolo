@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Platform, ScrollView, Text, TextInput, View } from 'react-native'
 import { connectGateway, runReplayScenario, runtimeChecks, streamAndRecover, type HostConfig } from '@xolo/probe'
-import { openSocket, platformName, post, prepareSocket, report, secretGet, secretSet, signIn, autorun, richAutorun } from './platform'
+import { openSocket, platformName, post, voiceRtc, prepareSocket, report, secretGet, secretSet, signIn, autorun, richAutorun } from './platform'
 import { buildTranscript, PREVIEWS } from './rich/fixture'
 import Transcript from './rich/Transcript'
+import { startVoiceCall, type VoiceCall } from './voice'
 
 export default function App() {
   const [lines, setLines] = useState<string[]>([])
@@ -58,12 +59,42 @@ export default function App() {
     }
   }
 
+  const [call, setCall] = useState<VoiceCall | null>(null)
+  const [mics, setMics] = useState<Array<{ id: string; label: string }>>([])
+  const [mic, setMic] = useState(0)
+  const refreshMics = async () => {
+    const list = (await voiceRtc.listMicrophones?.()) ?? []
+    setMics(list)
+    return list
+  }
+  useEffect(() => {
+    void refreshMics().catch(() => {})
+  }, [])
+  const toggleVoice = async () => {
+    if (call) {
+      call.stop()
+      setCall(null)
+      return
+    }
+    try {
+      const headers: Record<string, string> = { Authorization: `Bearer ${host.token}` }
+      if (host.headerName && host.headerValue) headers[host.headerName] = host.headerValue
+      setCall(await startVoiceCall(host.baseUrl, headers, voiceRtc, post, log, mics[mic]?.id))
+      // Names appear once the mic permission is granted.
+      void refreshMics().catch(() => {})
+    } catch (error) {
+      log(`VOICE ERROR ${String(error)}`)
+    }
+  }
+
   const browserSignIn = async () => {
     try {
       log('browser sign-in started')
       const token = await signIn(host.baseUrl, 'basic')
-      setHost(h => ({ ...h, token }))
-      log('token received from browser sign-in')
+      const signedIn = { ...host, token }
+      setHost(signedIn)
+      await secretSet('spike.host', JSON.stringify(signedIn))
+      log('token received from browser sign-in and saved')
     } catch (error) {
       log(`SIGN-IN ERROR ${String(error)}`)
     }
@@ -103,6 +134,16 @@ export default function App() {
       <Button title="Connect, stream, recover" onPress={() => void run()} />
       <View style={{ height: 8 }} />
       <Button title="Rich content (500 messages)" onPress={() => setRich(true)} />
+      <View style={{ height: 8 }} />
+      {mics.length > 0 && (
+        <Button
+          title={`Mic: ${mics[mic]?.label ?? 'default'} (change)`}
+          disabled={call !== null}
+          onPress={() => setMic(i => (i + 1) % mics.length)}
+        />
+      )}
+      <View style={{ height: 8 }} />
+      <Button title={call ? 'Hang up' : 'Live voice'} onPress={() => void toggleVoice()} />
       <View style={{ marginTop: 12 }}>
         {lines.map((l, i) => (
           <Text key={i} style={{ fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 11 }}>

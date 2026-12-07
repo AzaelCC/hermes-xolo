@@ -2,7 +2,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
 contextBridge.exposeInMainWorld('xoloDesktop', {
-  post: (url: string, headers: Record<string, string>) => ipcRenderer.invoke('xolo:post', url, headers),
+  post: (url: string, headers: Record<string, string>, body?: string) => ipcRenderer.invoke('xolo:post', url, headers, body),
   setSocketHeaders: (urlPrefix: string, headers: Record<string, string>) =>
     ipcRenderer.invoke('xolo:setSocketHeaders', urlPrefix, headers),
   secretGet: (key: string) => ipcRenderer.invoke('xolo:secretGet', key),

@@ -1,5 +1,5 @@
 // Spike #22 Electron shell around the react-native-web build of apps/mobile. Throwaway code.
-import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session } from 'electron'
+import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, systemPreferences } from 'electron'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -41,8 +41,8 @@ app.whenReady().then(async () => {
     callback({ requestHeaders: headers })
   })
 
-  ipcMain.handle('xolo:post', async (_e, url: string, headers: Record<string, string>) => {
-    const res = await net.fetch(url, { method: 'POST', headers })
+  ipcMain.handle('xolo:post', async (_e, url: string, headers: Record<string, string>, body?: string) => {
+    const res = await net.fetch(url, { method: 'POST', headers, body })
     return { status: res.status, body: await res.text() }
   })
   ipcMain.handle('xolo:setSocketHeaders', (_e, prefix: string, headers: Record<string, string>) => {
@@ -68,6 +68,20 @@ app.whenReady().then(async () => {
     if (shot && /RICH: render checks/.test(line))
       void BrowserWindow.getAllWindows()[0]?.webContents.capturePage().then(img => writeFile(shot, img.toPNG()))
   })
+
+  if (process.env.XOLO_SPIKE_VOICE_STATUS === '1') {
+    // Item 6: is GPT-Live available on the saved host? The status answer holds flags and the model
+    // name, not the key.
+    const stored = (await readSecrets())['spike.host']
+    if (!stored) throw new Error('no saved host')
+    const host = JSON.parse(safeStorage.decryptString(Buffer.from(stored, 'base64'))) as { baseUrl: string; token: string }
+    const res = await net.fetch(`${host.baseUrl.replace(/\/+$/, '')}/api/audio/voice-live/status`, {
+      headers: { Authorization: `Bearer ${host.token}` }
+    })
+    console.log(`[voice] GET /api/audio/voice-live/status -> ${res.status} ${await res.text()}`)
+    app.quit()
+    return
+  }
 
   if (process.env.XOLO_SPIKE_FILES === '1') {
     // Item 5 follow-up: can a remote client fetch a ::preview file? Prints statuses and field names
@@ -99,6 +113,13 @@ app.whenReady().then(async () => {
     return
   }
 
+  if (process.platform === 'darwin') {
+    // Item 6: without macOS' microphone permission Chromium gets a silent track, not an error.
+    let mic = systemPreferences.getMediaAccessStatus('microphone')
+    if (mic === 'not-determined') mic = (await systemPreferences.askForMediaAccess('microphone')) ? 'granted' : 'denied'
+    console.log(`[main] macOS microphone access: ${mic}`)
+  }
+
   const win = new BrowserWindow({
     width: 900,
     height: 800,
@@ -108,7 +129,9 @@ app.whenReady().then(async () => {
       contextIsolation: true,
       sandbox: true,
       // The rich content test times animation frames; Chromium pauses them in a covered window.
-      backgroundThrottling: !richTest
+      backgroundThrottling: !richTest,
+      // Item 6: the call's remote audio starts after an await, outside the click's user gesture.
+      autoplayPolicy: 'no-user-gesture-required'
     }
   })
   win.webContents.on('console-message', e => console.log(`[console] ${e.message}`))

@@ -4,6 +4,7 @@ import * as Crypto from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import LoopbackReceiver from './modules/loopback-receiver'
+import type { VoiceRtc } from './voice'
 
 // React Native's WebSocket takes headers as a third argument; the DOM type does not know it.
 type RNWebSocketCtor = new (url: string, protocols: string[], options: { headers: Record<string, string> }) => WebSocket
@@ -11,8 +12,8 @@ const RNWebSocket = WebSocket as unknown as RNWebSocketCtor
 
 export const platformName = 'native'
 
-export async function post(url: string, headers: Record<string, string>) {
-  const res = await fetch(url, { method: 'POST', headers })
+export async function post(url: string, headers: Record<string, string>, body?: string) {
+  const res = await fetch(url, { method: 'POST', headers, body })
   return { status: res.status, body: await res.text() }
 }
 
@@ -43,3 +44,12 @@ export const signIn = (baseUrl: string, provider: string): Promise<string> =>
   })
 export const autorun = () => false
 export const richAutorun = () => false
+
+// Item 6 on mobile comes with react-native-webrtc; until then the call reports it is missing.
+export const voiceRtc: VoiceRtc = {
+  createPeer: () => {
+    throw new Error('react-native-webrtc is not wired in yet')
+  },
+  getMicrophone: () => Promise.reject(new Error('react-native-webrtc is not wired in yet')),
+  playRemote: () => {}
+}
