@@ -9,3 +9,4 @@ that supersedes the old one. Start from [TEMPLATE.md](TEMPLATE.md). Add a line h
 | [0002](0002-depend-on-hermes-only.md) | Depend on Hermes and nothing else on the server side | Accepted |
 | [0003](0003-generate-contract-from-pinned-spec.md) | Generate gateway types from the pinned OpenRPC contract | Accepted |
 | [0004](0004-native-sign-in-with-loopback-redirect.md) | Sign in through the browser with a loopback redirect | Accepted |
+| [0005](0005-one-typescript-app-expo-and-electron.md) | One TypeScript app: Expo React Native on mobile, Electron on desktop | Accepted |
