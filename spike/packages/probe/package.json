@@ -2,8 +2,20 @@
   "name": "@xolo/probe",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc -p tsconfig.json" },
-  "dependencies": { "@xolo/hermes-vendored": "workspace:*" },
-  "devDependencies": { "typescript": "6.0.3" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@xolo/hermes-vendored": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
 }

@@ -1,0 +1,11 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'xolo.spike'
+version = '0.0.1'
+
+android {
+  namespace "xolo.spike.loopback"
+}

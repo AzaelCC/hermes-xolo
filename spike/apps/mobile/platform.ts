@@ -1,5 +1,9 @@
 // Native (iOS, Android) side of the spike's platform interface.
+import { signInWithLoopback } from '@xolo/probe/loopback-sign-in'
+import * as Crypto from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
+import * as WebBrowser from 'expo-web-browser'
+import LoopbackReceiver from './modules/loopback-receiver'
 
 // React Native's WebSocket takes headers as a third argument; the DOM type does not know it.
 type RNWebSocketCtor = new (url: string, protocols: string[], options: { headers: Record<string, string> }) => WebSocket
@@ -20,7 +24,19 @@ export const secretGet = (key: string) => SecureStore.getItemAsync(key)
 export const secretSet = (key: string, value: string) => SecureStore.setItemAsync(key, value)
 export const prepareSocket = async (_wsUrl: string, _headers: Record<string, string>) => {}
 export const report = (_line: string) => {}
-export const signIn = async (_baseUrl: string, _provider: string): Promise<string> => {
-  throw new Error('browser sign-in is not built on mobile yet (needs a loopback listener module)')
-}
+// Item 2: PKCE with a loopback redirect. The browser is the in-app one (SFSafariViewController,
+// Custom Tabs), so the app stays in the foreground while the receiver waits.
+export const signIn = (baseUrl: string, provider: string): Promise<string> =>
+  signInWithLoopback(baseUrl, provider, {
+    receiver: LoopbackReceiver,
+    randomBytes: n => Crypto.getRandomValues(new Uint8Array(n)),
+    sha256: async data => new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, data)),
+    openBrowser: url => void WebBrowser.openBrowserAsync(url).catch(() => {}),
+    closeBrowser: () => void WebBrowser.dismissBrowser().catch(() => {}),
+    postJson: async (url, body) => {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      return { status: res.status, body: await res.text() }
+    },
+    log: line => console.log(`[sign-in] ${line}`)
+  })
 export const autorun = () => false
