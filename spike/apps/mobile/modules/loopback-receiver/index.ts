@@ -3,4 +3,4 @@ import { requireNativeModule } from 'expo'
 import type { LoopbackReceiver } from '@xolo/probe/loopback-sign-in'
 
 // setSpeakerphone is spike item 6's audio route switch, kept here to avoid a second native module.
-export default requireNativeModule<LoopbackReceiver & { setSpeakerphone(on: boolean): string }>('LoopbackReceiver')
+export default requireNativeModule<LoopbackReceiver & { setSpeakerphone(on: boolean): string; appendLog?(line: string): void }>('LoopbackReceiver')

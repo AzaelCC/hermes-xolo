@@ -27,7 +27,11 @@ export const secretGet = (key: string) => SecureStore.getItemAsync(key)
 export const secretSet = (key: string, value: string) => SecureStore.setItemAsync(key, value)
 export const prepareSocket = async (_wsUrl: string, _headers: Record<string, string>) => {}
 // Mirrored to logcat / the device console so a script on the Mac can follow a run.
-export const report = (line: string) => console.log(`[xolo] ${line}`)
+export const report = (line: string) => {
+  console.log(`[xolo] ${line}`)
+  // iOS only: logcat already carries console.log on Android.
+  if (Platform.OS === 'ios') LoopbackReceiver.appendLog?.(`${new Date().toISOString()} ${line}`)
+}
 // Item 2: PKCE with a loopback redirect. On Android the app is a cached process while the Custom Tab
 // is in front and gets frozen; the native module holds a short foreground service while it waits.
 export const signIn = (baseUrl: string, provider: string): Promise<string> =>

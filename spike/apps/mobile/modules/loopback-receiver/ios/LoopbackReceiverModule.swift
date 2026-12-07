@@ -27,6 +27,20 @@ public final class LoopbackReceiverModule: Module {
     }
 
     Function("stop") { self.server.stop() }
+    // A release build's console.log never reaches the Mac; append each log line to
+    // Documents/xolo.log, which `xcrun devicectl device copy from` can fetch over the cable.
+    Function("appendLog") { (line: String) in
+      let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("xolo.log")
+      let data = Data((line + "\n").utf8)
+      if let handle = try? FileHandle(forWritingTo: url) {
+        handle.seekToEndOfFile()
+        handle.write(data)
+        try? handle.close()
+      } else {
+        try? data.write(to: url)
+      }
+    }
     // Item 6: an iPad has no earpiece, so nothing to switch; report the route for the log.
     Function("setSpeakerphone") { (_: Bool) -> String in
       let session = AVAudioSession.sharedInstance()
