@@ -72,7 +72,10 @@ The shape is in [ARCHITECTURE.md › Push](ARCHITECTURE.md#push-phase-2).
 
 **Candidate features:**
 
-- Everywhere: live voice with Hermes Agent's GPT-Live, which the spike proved on every device.
+- Everywhere: live voice. GPT-Live through Hermes Agent's core, which the spike proved on every
+  device, and Qwen Live and Gemini Live through Xolo's plugin. Spike #51 settles how the other
+  providers connect (and whether one call client covers them all), what their audio costs on
+  mobile, and whether live voice moves ahead of push as the plugin's first feature.
 - iPhone and iPad: share extension, widgets, Live Activities, Shortcuts, CallKit for calls.
 - Android: share target, Quick Settings tile, widgets, Material You, foldables, progress
   notifications.
