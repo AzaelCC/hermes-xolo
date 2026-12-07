@@ -1,8 +1,10 @@
 # Xolo architecture
 
 Xolo is an Android client for [Hermes Agent](https://github.com/NousResearch/hermes-agent). This
-document records the decisions the code is built on. Change it when a decision changes, in the same
-commit as the code.
+document describes the system as it is today and the principles it rests on. Individual decisions
+and their reasons are ADRs in [adr/](adr/); how each feature is built is in [design/](design/);
+where the project is going is in [ROADMAP.md](ROADMAP.md). Update this file in the same PR as the
+code that changes what it describes.
 
 ## Goals
 
@@ -11,7 +13,7 @@ commit as the code.
 - **Our own product.** The Hermes iOS and desktop clients (Conduit) were the reference for the
   first port. Xolo does not chase their feature list, and builds what makes sense on Android.
 - **Depend on Hermes, and only on Hermes.** Third-party plugins and relays can change under us, so
-  Xolo uses none of them.
+  Xolo uses none of them ([ADR 0002](adr/0002-depend-on-hermes-only.md)).
 
 ## What Xolo depends on
 
@@ -42,7 +44,7 @@ plugin/    Xolo's Hermes plugin (Python), from Phase 2
 relay/     Xolo's push relay, from Phase 2
 spec/      contracts: hermes/ (vendored, pinned) and our own OpenAPI specs
 scripts/   repo tooling (update_hermes_contract.py, …)
-docs/      this file and other design notes
+docs/      roadmap, workflow, architecture, PRDs, designs, ADRs
 ```
 
 ## Android modules
@@ -74,6 +76,8 @@ Modules are created when their first real code lands, not before.
 
 ## The protocol layer
 
+Decision: [ADR 0003](adr/0003-generate-contract-from-pinned-spec.md).
+
 - Hermes generates `gateway-contract.openrpc.json` from its Pydantic models. We vendor it into
   `spec/hermes/` and pin the commit in `contract.properties`.
 - `:codegen` emits a Kotlin `@Serializable` type for every schema plus typed descriptors for every
@@ -90,7 +94,10 @@ Modules are created when their first real code lands, not before.
 ## Connections and sign-in
 
 - Several hosts per install from day one in the data model, even if the first UI shows one.
-- Sign-in methods: password, session token, OIDC with PKCE through Custom Tabs.
+- Sign-in: every interactive provider (password and OIDC alike) through the browser, with PKCE and
+  a loopback redirect; the app never shows a password field. Otherwise, a pasted session token
+  ([ADR 0004](adr/0004-native-sign-in-with-loopback-redirect.md)). The client side is designed in
+  [design 0001](design/0001-hermes-client.md).
 - Transport security: HTTPS everywhere, except cleartext allowed for Tailscale (`100.64.0.0/10`,
   `*.ts.net`) and private LAN addresses, which the user opts into per host.
 - Proxies: custom headers per host (for example Cloudflare Access service tokens).
@@ -113,12 +120,4 @@ Modules are created when their first real code lands, not before.
 
 ## Phases
 
-0. **Foundation.** Codegen, connection, sign-in, replay, secure storage, cache, CI. Ends with a thin
-   end-to-end app: sign in, list sessions, open one, send a message, watch the reply stream.
-1. **Chat.** Sessions, streaming, Markdown with code and math, attachments, steer/queue/stop, model
-   switching, approvals and clarify inline.
-2. **Push.** Plugin v0, relay v0, notifications with actions.
-3. **Android strengths.** Share target, Quick Settings tile, widgets, Material You, foldables,
-   progress notifications, one live voice provider.
-
-Later: bots, rooms, kanban, cron, artifacts, Health Connect, Wear OS, Android Auto.
+Phases, their exit criteria and their features are in [ROADMAP.md](ROADMAP.md).

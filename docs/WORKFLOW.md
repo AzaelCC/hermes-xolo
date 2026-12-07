@@ -1,0 +1,194 @@
+# How work happens on Xolo
+
+This is how we plan, decide, slice and build. It applies to the maintainer, to Claude acting as
+planner, and to coding agents. [`AGENTS.md`](../AGENTS.md) is the short version agents read before
+every task; this page is the full picture.
+
+## The rule behind everything: one home per question
+
+Durable thinking lives in the repo, where it is reviewed as a diff and readable offline. Live state
+lives on GitHub, where it changes without commits. Files and GitHub point at each other; neither
+copies the other.
+
+| Question | Answered by | Where |
+|---|---|---|
+| Where are we on the roadmap? | Roadmap, milestone progress | [`docs/ROADMAP.md`](ROADMAP.md), GitHub milestones |
+| Why are we building this? | PRD | [`docs/prd/`](prd/) |
+| How will we build it? | Design doc | [`docs/design/`](design/) |
+| Why this choice and not another? | ADR | [`docs/adr/`](adr/) |
+| What does the system look like now? | Architecture | [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) |
+| What exactly do I do next? | Task issue | GitHub issues |
+| What got done? | Closed issues, merged PRs | GitHub milestones |
+| How do I work here? | Contributor guide | [`AGENTS.md`](../AGENTS.md) |
+
+Two things follow from this:
+
+- **No task lists or status in repo files.** Ticking a box in a file is a commit, two agents ticking
+  boxes conflict, and the file drifts from the tracker within a week.
+- **No designs or decisions in issue threads.** A thread is not reviewed as a diff and an agent
+  working offline cannot read it. If a thread settles something, it goes into an ADR or a design.
+
+## Who does what
+
+| Who | Role | Never |
+|---|---|---|
+| Maintainer | Sets direction, approves specs, reviews and merges PRs | Moves board cards by hand |
+| Claude, planning | Drafts PRDs, designs and ADRs; slices work into issues; reviews agent PRs | Merges |
+| Coding agents | Build one task each, with tests, and open a PR | Merge; leave the task's scope; edit the board |
+| CI | Builds, tests and lints every push and PR | (Nothing red is merged) |
+
+## Documents
+
+Each document starts with a status line. Templates are in each folder (`TEMPLATE.md`); files are
+numbered (`0001-short-name.md`) and numbers are never reused.
+
+| Document | Holds | Statuses | Edited after acceptance? |
+|---|---|---|---|
+| PRD | Problem, users, scope and non-goals, requirements, acceptance | Draft → Accepted → Shipped | Yes, until Shipped |
+| Design doc | Components, interfaces, data flow, failure modes, security, tests, alternatives | Draft → Accepted → Implemented, or Superseded | Only to fix it before it is Implemented; frozen after |
+| ADR | One decision: context, decision, consequences | Proposed → Accepted, or Superseded by NNNN | Never; a new ADR supersedes it |
+| `ARCHITECTURE.md` | The system as it is today, linking the ADRs behind it | (always current) | In the same PR as the code that changes it |
+| `ROADMAP.md` | Phases: goal, exit criteria, features | Per phase: Not started, In progress, Done | Through a PR the maintainer merges |
+
+When each is needed:
+
+- **PRD:** a feature with user-facing behaviour or a scope question. Infrastructure skips it.
+- **Design doc:** work that spans several tasks or modules, that agents will build in parallel, or
+  that touches the protocol, concurrency or security. A change that fits one task needs only its
+  issue.
+- **ADR:** a decision that is costly to reverse, or one an agent might "helpfully" undo.
+
+## GitHub objects
+
+| Object | Meaning |
+|---|---|
+| Milestone | One phase of `ROADMAP.md`. Its progress bar is the phase's progress |
+| Feature issue (`feature`) | One slice of a PRD, demonstrable to the maintainer. Links its PRD and design; its tasks are sub-issues |
+| Task issue (`task`) | One PR. Links the design section it implements |
+| Bug (`bug`) | Filed with the bug form; becomes a normal task once reproducible |
+| Spike (`spike`) | Time-boxed investigation; its output is a design section or an ADR, not production code |
+| Blocked-by link | GitHub's native issue dependency. The only way ordering is recorded |
+
+Labels: type (`feature`, `task`, `bug`, `spike`), readiness (`agent-ready`), needs the maintainer
+(`decision`), and area (`area:*`).
+
+## The lifecycle
+
+```
+1 Plan ─▶ 2 Shape ─▶ 3 Design ─▶ 4 Slice ─▶ 5 Build ─▶ 6 Review ─▶ 7 Wrap up ─▶ 8 Close phase
+  agree     merge      merge       skim       draft PR   merge      feature     confirm
+  phase     PRD        design      issues     → ready    PR         closes      exit criteria
+```
+
+### 1. Plan a phase
+
+A phase gets a section in `ROADMAP.md`: its goal, exit criteria (how we will know it is finished)
+and the features it contains, each linked to its feature issue once it exists. It gets a milestone
+of the same name.
+
+### 2. Shape a feature: the PRD
+
+Claude drafts `docs/prd/NNNN-name.md` in a PR. The maintainer edits it or merges it; **merging is
+the approval**. Open questions in the PRD are answered before it is merged, or explicitly deferred.
+
+### 3. Design it
+
+Claude drafts `docs/design/NNNN-name.md`: components and module boundaries, the interfaces that
+tasks share (named as they will be in code), data flow and state machines, failure modes, security,
+the test strategy, and alternatives considered. Every decision that would be costly to reverse
+becomes an ADR in the same PR. Sections are numbered so tasks can point at them. Merging makes the
+design **Accepted**: agents build against it.
+
+### 4. Slice it into tasks
+
+Claude creates the feature issue and its task sub-issues. A task:
+
+- is one PR, small enough for one agent session and about 30 minutes of review;
+- names the design section it implements, and adds only what the design leaves open;
+- states what is in scope, what is out, the acceptance criteria and the command that proves it;
+- is ordered with blocked-by links.
+
+Every feature ends with a **wrap-up task**: mark the design Implemented, reconcile
+`ARCHITECTURE.md` with what was built, mark the PRD Shipped.
+
+**Definition of ready** (the `agent-ready` label): the brief is self-contained, every link
+resolves on `main`, and the verify command is stated. The label is about the brief, not timing:
+blocked-by links decide when a ready task can start, so nobody relabels issues as blockers close.
+The maintainer skims new slices and can veto any of them.
+
+### 5. Build
+
+The agent's loop:
+
+1. Pick an open `agent-ready` task that nothing blocks.
+2. Read `AGENTS.md`, the design section the task names, and the ADRs that section links.
+3. Branch `<issue>-<slug>`, push, and **open a draft PR with `Closes #<issue>`** straight away.
+   The board moves the card to In Progress.
+4. Build with tests; run the verify command.
+5. When the specs do not cover something:
+   - a question only the maintainer can answer: ask on the issue and add `decision`; stop if the
+     work cannot continue without it;
+   - a decision small enough to take: take it, and add a **Proposed** ADR to the PR;
+   - work outside the task: open a new issue. It never goes into this PR.
+6. **Mark the PR ready for review.**
+
+### 6. Review and merge
+
+CI must be green. Claude, the maintainer or both review. **Definition of done:**
+
+- every acceptance criterion is met and the verify command passes;
+- tests come with the change;
+- `ARCHITECTURE.md` is updated if the change alters how the system works;
+- a Proposed ADR in the PR is accepted or removed;
+- nothing outside the task's scope.
+
+The maintainer merges. The issue closes and the card moves to Done.
+
+### 7. Wrap up the feature
+
+The wrap-up task marks the design Implemented (frozen from then on), reconciles `ARCHITECTURE.md`,
+and marks the PRD Shipped. The feature issue closes when all its sub-issues are closed. Lessons
+feed back: the same agent mistake twice becomes a rule in `AGENTS.md`; an assumption that proved
+wrong becomes a superseding ADR.
+
+### 8. Close the phase
+
+When the exit criteria in `ROADMAP.md` are met, the maintainer confirms, the milestone closes, and
+`ROADMAP.md` marks the phase Done. Then the next phase is shaped.
+
+## Special cases
+
+| Situation | What happens |
+|---|---|
+| Bug | Bug form. Triage adds area, milestone and, once reproducible, `agent-ready`. Then it is a task |
+| Unknown or risky area | A spike: time-boxed, ends in a design section or an ADR |
+| Small change (typo, version bump, one-file fix) | An issue and a PR; no design |
+| A decision has to change | A new ADR supersedes the old one. An affected design is revised while Draft or Accepted, or superseded by a new one once Implemented |
+| Scope changes mid-phase | `ROADMAP.md` changes in a PR the maintainer merges; issues are re-milestoned |
+| An agent is stuck, or the task is wrong | The PR stays a draft; the agent explains on the issue; the task is re-sliced. No workarounds |
+
+## The board
+
+The [Xolo project](https://github.com/users/AzaelCC/projects/4) is moved by automation only:
+
+| Event | Status |
+|---|---|
+| Issue added to the repo | Todo (auto-added to the project) |
+| A pull request is linked to it | In Progress |
+| Issue closed or PR merged | Done |
+
+Views: **Now** (the current milestone as a board) and **Roadmap** (a table grouped by milestone,
+where each feature issue shows its sub-issue progress).
+
+## Where to look
+
+| You want to know | Look at |
+|---|---|
+| Where are we overall? | The Roadmap view, or the milestone's progress |
+| What is being worked on? | The Now view |
+| What needs the maintainer? | PRs ready for review, issues labelled `decision` |
+| What got done? | The milestone's closed issues |
+| Why is X built like this? | Its design doc, then the ADRs it links |
+
+In Claude Code, `/progress` prints the same picture: the current phase and its progress, work in
+flight, what is waiting on the maintainer, and what can start next.

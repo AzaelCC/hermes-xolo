@@ -1,0 +1,30 @@
+name: Spike
+description: A time-boxed investigation. Its output is a design section or an ADR, not production code.
+labels: ["spike"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What we need to know, and which decision or design is waiting on the answer.
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: How to find out
+      description: Sources to read, prototypes to try, people or systems to ask.
+  - type: input
+    id: timebox
+    attributes:
+      label: Time box
+      description: When to stop and report what is known, even without a full answer.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Where the answer goes, for example a new section in a design doc or an ADR in a PR.
+    validations:
+      required: true

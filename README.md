@@ -14,7 +14,7 @@ Named after the xoloitzcuintle, the Mexican companion dog said to guide souls be
 | `plugin/` | Xolo's Hermes plugin (from Phase 2) |
 | `relay/` | Xolo's push relay (from Phase 2) |
 | `spec/` | Protocol contracts; `spec/hermes/` is Hermes' gateway contract, pinned |
-| `docs/` | [Architecture and decisions](docs/ARCHITECTURE.md) |
+| `docs/` | [Roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), designs, decisions and [how we work](docs/WORKFLOW.md) |
 
 ## Building
 
