@@ -73,85 +73,91 @@ export async function startVoiceCall(
   })
   peer.addEventListener('connectionstatechange', () => log(`VOICE connection ${peer.connectionState} at ${since()}`))
 
-  mic = await rtc.getMicrophone({
-    audio: {
-      autoGainControl: true,
-      echoCancellation: true,
-      noiseSuppression: true,
-      ...(microphoneId ? { deviceId: { exact: microphoneId } } : {})
+  // Any failure before the answer is applied releases the mic and the meters.
+  let events!: RTCDataChannel
+  try {
+    mic = await rtc.getMicrophone({
+      audio: {
+        autoGainControl: true,
+        echoCancellation: true,
+        noiseSuppression: true,
+        ...(microphoneId ? { deviceId: { exact: microphoneId } } : {})
+      }
+    })
+    if (rtc.meter) meters.push(['mic', rtc.meter(mic)])
+    for (const track of mic.getAudioTracks()) {
+      peer.addTrack(track, mic)
+      // What the platform actually applied, not what was asked for.
+      const s = (track.getSettings?.() ?? {}) as MediaTrackSettings
+      log(`VOICE mic "${track.label}" echoCancellation=${s.echoCancellation} noiseSuppression=${s.noiseSuppression} autoGainControl=${s.autoGainControl}`)
     }
-  })
-  if (rtc.meter) meters.push(['mic', rtc.meter(mic)])
-  for (const track of mic.getAudioTracks()) {
-    peer.addTrack(track, mic)
-    // What the platform actually applied, not what was asked for.
-    const s = (track.getSettings?.() ?? {}) as MediaTrackSettings
-    log(`VOICE mic "${track.label}" echoCancellation=${s.echoCancellation} noiseSuppression=${s.noiseSuppression} autoGainControl=${s.autoGainControl}`)
-  }
 
-  // The data channel must exist before the offer so its m-line is negotiated.
-  const events = peer.createDataChannel('oai-events')
-  events.addEventListener('open', () => log(`VOICE events channel open at ${since()}`))
-  const seen = new Set<string>()
-  events.addEventListener('message', (m: MessageEvent) => {
-    let e: LiveEvent
-    try {
-      e = JSON.parse(String(m.data)) as LiveEvent
-    } catch {
-      return
-    }
-    if (e.type && !seen.has(e.type)) {
-      seen.add(e.type)
-      log(`VOICE first ${e.type} event at ${since()}`)
-    }
-    switch (e.type) {
-      case 'session.started':
-        log(`VOICE session started at ${since()}`)
-        break
-      case 'session.input_transcript.delta':
-        flush('assistant')
-        turns.user += e.delta ?? ''
-        break
-      case 'session.output_transcript.delta':
-        flush('user')
-        turns.assistant += e.delta ?? ''
-        break
-      case 'session.delegation.created':
-        log('VOICE the live model asked Hermes for help (delegation; not handled in the spike)')
-        break
-      case 'error':
-        log(`VOICE error ${e.error?.code ?? ''}: ${e.error?.message ?? ''}`)
-        break
-      case 'session.closed':
-        flush('user')
-        flush('assistant')
-        log(`VOICE session closed (${e.reason ?? 'closed'}), billed ${e.usage?.seconds ?? '?'} s`)
-        break
-    }
-  })
+    // The data channel must exist before the offer so its m-line is negotiated.
+    events = peer.createDataChannel('oai-events')
+    events.addEventListener('open', () => log(`VOICE events channel open at ${since()}`))
+    const seen = new Set<string>()
+    events.addEventListener('message', (m: MessageEvent) => {
+      let e: LiveEvent
+      try {
+        e = JSON.parse(String(m.data)) as LiveEvent
+      } catch {
+        return
+      }
+      if (e.type && !seen.has(e.type)) {
+        seen.add(e.type)
+        log(`VOICE first ${e.type} event at ${since()}`)
+      }
+      switch (e.type) {
+        case 'session.started':
+          log(`VOICE session started at ${since()}`)
+          break
+        case 'session.input_transcript.delta':
+          flush('assistant')
+          turns.user += e.delta ?? ''
+          break
+        case 'session.output_transcript.delta':
+          flush('user')
+          turns.assistant += e.delta ?? ''
+          break
+        case 'session.delegation.created':
+          log('VOICE the live model asked Hermes for help (delegation; not handled in the spike)')
+          break
+        case 'error':
+          log(`VOICE error ${e.error?.code ?? ''}: ${e.error?.message ?? ''}`)
+          break
+        case 'session.closed':
+          flush('user')
+          flush('assistant')
+          log(`VOICE session closed (${e.reason ?? 'closed'}), billed ${e.usage?.seconds ?? '?'} s`)
+          break
+      }
+    })
 
-  const offer = await peer.createOffer({})
-  await peer.setLocalDescription(offer)
-  await waitForIce(peer)
-  const sdp = peer.localDescription?.sdp
-  if (!sdp) throw new Error('no local SDP offer')
-  log(`VOICE offer ready at ${since()}, asking Hermes for a session`)
+    const offer = await peer.createOffer({})
+    await peer.setLocalDescription(offer)
+    await waitForIce(peer)
+    const sdp = peer.localDescription?.sdp
+    if (!sdp) throw new Error('no local SDP offer')
+    log(`VOICE offer ready at ${since()}, asking Hermes for a session`)
 
-  const res = await post(
-    `${base.replace(/\/+$/, '')}/api/audio/voice-live/session`,
-    { ...headers, 'Content-Type': 'application/json' },
-    JSON.stringify({ sdp, history: [] })
-  )
-  if (res.status !== 200) {
+    const res = await post(
+      `${base.replace(/\/+$/, '')}/api/audio/voice-live/session`,
+      { ...headers, 'Content-Type': 'application/json' },
+      JSON.stringify({ sdp, history: [] })
+    )
+    if (res.status !== 200) {
+      throw new Error(`voice-live/session -> ${res.status} ${res.body.slice(0, 300)}`)
+    }
+    const answer = JSON.parse(res.body) as { ok?: boolean; session?: { id?: string }; transport?: { sdp?: string } }
+    if (!answer.ok || !answer.transport?.sdp) throw new Error('voice-live/session answered without an SDP')
+    await peer.setRemoteDescription({ type: 'answer', sdp: answer.transport.sdp })
+    log(`VOICE answer applied at ${since()}; talk now`)
+  } catch (error) {
     clearInterval(meterTimer)
-    mic.getTracks().forEach(t => t.stop())
+    mic?.getTracks().forEach(t => t.stop())
     peer.close()
-    throw new Error(`voice-live/session -> ${res.status} ${res.body.slice(0, 300)}`)
+    throw error
   }
-  const answer = JSON.parse(res.body) as { ok?: boolean; session?: { id?: string }; transport?: { sdp?: string } }
-  if (!answer.ok || !answer.transport?.sdp) throw new Error('voice-live/session answered without an SDP')
-  await peer.setRemoteDescription({ type: 'answer', sdp: answer.transport.sdp })
-  log(`VOICE answer applied at ${since()}; talk now`)
 
   let stopped = false
   return {
