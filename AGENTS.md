@@ -49,7 +49,31 @@ other than `decision`, and do not write task lists or status into repo files.
    `docs/adr/README.md`).
 4. When you are stuck, or the task turns out to be wrong, leave the PR as a draft, explain on the
    issue and add the `decision` label, so the task can be re-sliced. Do not work around it.
-5. When you are done, **mark the PR ready for review**.
+5. When you are done, **mark the PR ready for review** (`gh pr ready <pr>`). That starts the
+   Claude PR review (`.github/workflows/claude-review.yml`), which skips drafts.
+6. **Wait for the review and act on it** before you finish:
+   - wait for CI and the `review` job. Right after a push the new commit has no review yet,
+     and right after `gh pr ready` the draft-time one still shows as skipped, so `--watch`
+     alone would return at once. First wait, for at most ten minutes, until it shows
+     something else:
+
+     ```shell
+     for i in $(seq 40); do
+       b=$(gh pr checks <pr> --json name,bucket -q '.[] | select(.name == "review") | .bucket')
+       [ -n "$b" ] && [ "$b" != skipping ] && break
+       sleep 15
+     done
+     gh pr checks <pr> --watch
+     ```
+
+     If no review shows up in that time, say so on the PR and stop. A review cancelled by a
+     newer push is not a result: wait for the newer one;
+   - `gh pr view <pr> --comments` shows the summary, and
+     `gh api repos/{owner}/{repo}/pulls/<pr>/comments` shows the inline comments;
+   - fix every real finding in new commits, and reply to any you do not act on, saying why;
+   - push the fixes together: every push to a ready PR starts a new review, so wait for it
+     and repeat until the latest review flags nothing new and CI is green. A finding that
+     comes back after you answered it is left for the maintainer.
 
 ## Git
 
@@ -105,6 +129,7 @@ no other working copy is using.
 - Every acceptance criterion in the issue is met and its verify command passes.
 - Tests come with the change.
 - CI is green.
+- Every finding of the Claude PR review is fixed or answered on the PR.
 - `docs/ARCHITECTURE.md` is updated in the same PR if the change alters how the system works.
 - Any Proposed ADR in the PR is accepted or removed before merge.
 - Nothing outside the task's scope.
