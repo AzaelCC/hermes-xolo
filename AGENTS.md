@@ -15,21 +15,24 @@ Xolo is an Android client for [Hermes Agent](https://github.com/NousResearch/her
 | The system as it is today | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Where the project is going | [docs/ROADMAP.md](docs/ROADMAP.md) |
 
-Decisions live in those files, not in issue threads. If your change contradicts a design or an ADR,
-stop and raise it on the issue instead of working around it.
+Decisions live in those files, not in issue threads: if a thread settles something, record it in the
+PR that acts on it, as a Proposed ADR or an edit to the design. If your change contradicts a design
+or an ADR, stop and raise it on the issue instead of working around it.
 
 ## Picking up work
 
 - Take an open issue labelled `agent-ready` that no other issue blocks (GitHub shows "blocked by"
   on the issue). Its brief has the goal, the design section, the scope, acceptance criteria and the
   command that proves it is done.
+- A `spike` is different: it is time-boxed, and its output is a design section or an ADR, not
+  production code.
 - One issue, one branch, one pull request. Branch name: `<issue number>-<short-slug>`.
 - Stay inside the issue's scope. Anything else you notice goes into a new issue, not into the PR.
 
 ## Tracking
 
-The project board updates itself from what you do on GitHub. Do not move cards, and do not edit
-labels other than `decision`.
+The project board updates itself from what you do on GitHub. Do not move cards, do not edit labels
+other than `decision`, and do not write task lists or status into repo files.
 
 1. As soon as you start, push your branch and **open a draft PR** whose body contains
    `Closes #<issue>`. That links the PR and moves the card to In Progress.
@@ -38,7 +41,9 @@ labels other than `decision`.
 3. When you take a decision the design did not cover and that would be costly to reverse, add an
    ADR with status **Proposed** to your PR (template in `docs/adr/TEMPLATE.md`, plus a line in
    `docs/adr/README.md`).
-4. When you are done, **mark the PR ready for review**.
+4. When you are stuck, or the task turns out to be wrong, leave the PR as a draft, explain on the
+   issue and add the `decision` label, so the task can be re-sliced. Do not work around it.
+5. When you are done, **mark the PR ready for review**.
 
 ## Definition of done
 
@@ -46,6 +51,7 @@ labels other than `decision`.
 - Tests come with the change.
 - CI is green.
 - `docs/ARCHITECTURE.md` is updated in the same PR if the change alters how the system works.
+- Any Proposed ADR in the PR is accepted or removed before merge.
 - Nothing outside the task's scope.
 
 ## Building and testing
