@@ -4,6 +4,8 @@ import * as Crypto from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import LoopbackReceiver from './modules/loopback-receiver'
+import { PermissionsAndroid, Platform } from 'react-native'
+import { mediaDevices, RTCPeerConnection } from 'react-native-webrtc'
 import type { VoiceRtc } from './voice'
 
 // React Native's WebSocket takes headers as a third argument; the DOM type does not know it.
@@ -45,11 +47,19 @@ export const signIn = (baseUrl: string, provider: string): Promise<string> =>
 export const autorun = () => false
 export const richAutorun = () => false
 
-// Item 6 on mobile comes with react-native-webrtc; until then the call reports it is missing.
+// Item 6: react-native-webrtc. It plays the remote track itself; on Android the call starts on the
+// earpiece, so playRemote moves it to the loudspeaker (the echo test needs it there).
 export const voiceRtc: VoiceRtc = {
-  createPeer: () => {
-    throw new Error('react-native-webrtc is not wired in yet')
+  createPeer: () => new RTCPeerConnection() as unknown as globalThis.RTCPeerConnection,
+  getMicrophone: async constraints => {
+    if (Platform.OS === 'android') {
+      const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)
+      if (granted !== PermissionsAndroid.RESULTS.GRANTED) throw new Error(`microphone permission ${granted}`)
+    }
+    return (await mediaDevices.getUserMedia(constraints as never)) as unknown as MediaStream
   },
-  getMicrophone: () => Promise.reject(new Error('react-native-webrtc is not wired in yet')),
-  playRemote: () => {}
+  playRemote: () => {
+    // WebRTC sets the communication audio mode as the call starts; switch after it has.
+    setTimeout(() => report(`VOICE audio route: ${LoopbackReceiver.setSpeakerphone(true)}`), 500)
+  }
 }

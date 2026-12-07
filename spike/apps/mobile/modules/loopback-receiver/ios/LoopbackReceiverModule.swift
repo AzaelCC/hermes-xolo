@@ -1,3 +1,4 @@
+import AVFoundation
 import ExpoModulesCore
 
 /// One-shot HTTP receiver on 127.0.0.1 for the browser sign-in redirect (spike #22 item 2).
@@ -26,6 +27,12 @@ public final class LoopbackReceiverModule: Module {
     }
 
     Function("stop") { self.server.stop() }
+    // Item 6: an iPad has no earpiece, so nothing to switch; report the route for the log.
+    Function("setSpeakerphone") { (_: Bool) -> String in
+      let session = AVAudioSession.sharedInstance()
+      let outputs = session.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ",")
+      return "category \(session.category.rawValue), mode \(session.mode.rawValue), outputs \(outputs)"
+    }
 
     OnDestroy { self.server.stop() }
   }

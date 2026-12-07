@@ -25,7 +25,13 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "microphonePermission": "Xolo Spike uses the microphone for live voice."
+        }
+      ]
     ]
   }
 }

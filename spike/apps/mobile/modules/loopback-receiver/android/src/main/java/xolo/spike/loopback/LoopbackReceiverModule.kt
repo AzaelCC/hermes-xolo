@@ -1,6 +1,9 @@
 package xolo.spike.loopback
 
+import android.content.Context
 import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -39,6 +42,26 @@ class LoopbackReceiverModule : Module() {
     }
 
     Function("stop") { close() }
+
+    // Item 6: a WebRTC call plays through the earpiece; the echo test needs the loudspeaker.
+    // Returns the output in use afterwards, for the log.
+    Function("setSpeakerphone") { on: Boolean ->
+      val context = appContext.reactContext ?: return@Function "no context"
+      val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      if (Build.VERSION.SDK_INT >= 31) {
+        if (on) {
+          val speaker = audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+          if (speaker != null) audio.setCommunicationDevice(speaker)
+        } else {
+          audio.clearCommunicationDevice()
+        }
+        "mode ${audio.mode}, device type ${audio.communicationDevice?.type}"
+      } else {
+        @Suppress("DEPRECATION")
+        audio.isSpeakerphoneOn = on
+        "mode ${audio.mode}, speakerphone $on"
+      }
+    }
 
     OnDestroy { close() }
   }
