@@ -8,7 +8,7 @@ import Transcript from './rich/Transcript'
 
 export default function App() {
   const [lines, setLines] = useState<string[]>([])
-  const [host, setHost] = useState<HostConfig>({ baseUrl: '', token: '', headerName: '', headerValue: '' })
+  const [host, setHost] = useState<HostConfig>({ baseUrl: process.env.EXPO_PUBLIC_XOLO_HOST ?? '', token: '', headerName: '', headerValue: '' })
   const [streamed, setStreamed] = useState('')
   const [rich, setRich] = useState(richAutorun())
   const transcript = useMemo(() => buildTranscript(500), [])
@@ -70,6 +70,8 @@ export default function App() {
     <TextInput
       autoCapitalize="none"
       autoCorrect={false}
+      // Samsung Keyboard autocorrects plain fields even with autoCorrect off; a URL field it leaves alone.
+      keyboardType={key === "baseUrl" ? "url" : "default"}
       secureTextEntry={secure}
       placeholder={placeholder}
       value={host[key] ?? ''}

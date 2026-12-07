@@ -1,5 +1,7 @@
 package xolo.spike.loopback
 
+import android.content.Intent
+import android.os.Build
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -23,6 +25,7 @@ class LoopbackReceiverModule : Module() {
         // Loopback only: nothing else on the network can reach the receiver.
         val s = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
         server = s
+        holdForeground(true)
         s.localPort
       }
     }
@@ -43,5 +46,14 @@ class LoopbackReceiverModule : Module() {
   private fun close() {
     server?.close()
     server = null
+    holdForeground(false)
+  }
+
+  private fun holdForeground(on: Boolean) {
+    val context = appContext.reactContext ?: return
+    val intent = Intent(context, SignInWaitService::class.java)
+    if (!on) context.stopService(intent)
+    else if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+    else context.startService(intent)
   }
 }

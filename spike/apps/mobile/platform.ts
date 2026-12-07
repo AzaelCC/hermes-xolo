@@ -23,16 +23,18 @@ export function openSocket(url: string, protocols: string[], headers: Record<str
 export const secretGet = (key: string) => SecureStore.getItemAsync(key)
 export const secretSet = (key: string, value: string) => SecureStore.setItemAsync(key, value)
 export const prepareSocket = async (_wsUrl: string, _headers: Record<string, string>) => {}
-export const report = (_line: string) => {}
-// Item 2: PKCE with a loopback redirect. The browser is the in-app one (SFSafariViewController,
-// Custom Tabs), so the app stays in the foreground while the receiver waits.
+// Mirrored to logcat / the device console so a script on the Mac can follow a run.
+export const report = (line: string) => console.log(`[xolo] ${line}`)
+// Item 2: PKCE with a loopback redirect. On Android the app is a cached process while the Custom Tab
+// is in front and gets frozen; the native module holds a short foreground service while it waits.
 export const signIn = (baseUrl: string, provider: string): Promise<string> =>
   signInWithLoopback(baseUrl, provider, {
     receiver: LoopbackReceiver,
     randomBytes: n => Crypto.getRandomValues(new Uint8Array(n)),
     sha256: async data => new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, data)),
     openBrowser: url => void WebBrowser.openBrowserAsync(url).catch(() => {}),
-    closeBrowser: () => void WebBrowser.dismissBrowser().catch(() => {}),
+    // dismissBrowser returns undefined on Android despite its type, hence the Promise.resolve wrapper.
+    closeBrowser: () => void Promise.resolve().then(() => WebBrowser.dismissBrowser()).catch(() => {}),
     postJson: async (url, body) => {
       const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       return { status: res.status, body: await res.text() }

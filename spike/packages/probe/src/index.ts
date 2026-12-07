@@ -200,7 +200,14 @@ export async function streamAndRecover(
 
   let ok: boolean
   if (via === 'message.complete') {
-    ok = final.length > 0 && final === streamed
+    // Hermes stores the reply with leading whitespace stripped; the stream carries it.
+    ok = final.length > 0 && final === streamed.trimStart()
+    if (!ok) {
+      const s0 = streamed.trimStart()
+      let i = 0
+      while (i < s0.length && s0[i] === final[i]) i++
+      log(`first difference at char ${i}: streamed ${JSON.stringify(s0.slice(Math.max(0, i - 30), i + 40))} vs final ${JSON.stringify(final.slice(Math.max(0, i - 30), i + 40))}`)
+    }
     log(ok ? 'STREAM+RECOVER: PASS (streamed text equals message.complete)' : 'STREAM+RECOVER: MISMATCH (streamed vs message.complete)')
   } else {
     // What was on screen before the drop must be a prefix of the stored reply (nothing lost or doubled),

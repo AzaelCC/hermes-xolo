@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <application>
+    <!-- Keeps the app out of the cached-apps freezer while the browser is in front during sign-in. -->
+    <service
+      android:name="xolo.spike.loopback.SignInWaitService"
+      android:exported="false"
+      android:foregroundServiceType="shortService" />
+  </application>
+</manifest>
