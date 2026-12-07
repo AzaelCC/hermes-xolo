@@ -7,6 +7,7 @@ that supersedes the old one. Start from [TEMPLATE.md](TEMPLATE.md). Add a line h
 |---|---|---|
 | [0001](0001-plan-in-the-repo-track-on-github.md) | Plans and decisions in the repo, live status on GitHub | Accepted |
 | [0002](0002-depend-on-hermes-only.md) | Depend on Hermes and nothing else on the server side | Accepted |
-| [0003](0003-generate-contract-from-pinned-spec.md) | Generate gateway types from the pinned OpenRPC contract | Accepted |
+| [0003](0003-generate-contract-from-pinned-spec.md) | Generate gateway types from the pinned OpenRPC contract | Superseded by [0006](0006-vendor-hermes-typescript.md) |
 | [0004](0004-native-sign-in-with-loopback-redirect.md) | Sign in through the browser with a loopback redirect | Accepted |
 | [0005](0005-one-typescript-app-expo-and-electron.md) | One TypeScript app: Expo React Native on mobile, Electron on desktop | Accepted |
+| [0006](0006-vendor-hermes-typescript.md) | Vendor Hermes' TypeScript client code unchanged, pinned to a commit | Accepted |

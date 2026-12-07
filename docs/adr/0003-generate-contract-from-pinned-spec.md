@@ -1,6 +1,6 @@
 # ADR 0003: We generate gateway types from Hermes' OpenRPC contract, pinned to a commit
 
-- **Status:** Accepted
+- **Status:** Superseded by [0006](0006-vendor-hermes-typescript.md)
 - **Date:** 2026-12-06
 
 ## Context
