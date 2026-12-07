@@ -85,8 +85,8 @@ costs is in Consequences: native code we did not expect (a foreground service fo
 the speakerphone switch for calls), the delegation handling live voice needs, and macOS runner
 minutes for iOS builds.
 
-The prototype is on the branch
-[`22-platform-spike-prototype`](https://github.com/AzaelCC/hermes-xolo/tree/22-platform-spike-prototype/spike)
+The prototype is kept at the tag
+[`spike-22-prototype`](https://github.com/AzaelCC/hermes-xolo/tree/spike-22-prototype/spike)
 (Expo SDK 58, React Native 0.88, react-native-web 0.21, Electron 45, TypeScript 6.0). Its README
 gives the steps for running it on a device.
 
