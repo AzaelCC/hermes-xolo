@@ -112,8 +112,9 @@ Every feature ends with a **wrap-up task**: mark the design Implemented, reconci
 `ARCHITECTURE.md` with what was built, mark the PRD Shipped.
 
 **Definition of ready** (the `agent-ready` label): the brief is self-contained, every link
-resolves on `main`, the verify command is stated, and nothing blocks it. The maintainer skims new
-slices and can veto any of them.
+resolves on `main`, and the verify command is stated. The label is about the brief, not timing:
+blocked-by links decide when a ready task can start, so nobody relabels issues as blockers close.
+The maintainer skims new slices and can veto any of them.
 
 ### 5. Build
 
