@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Write the brief so it can be done without asking questions. When it is complete, add the `agent-ready` label.
+        Write the brief so it can be done without asking questions. Add it as a sub-issue of its feature and set its "blocked by" links. When it meets the definition of ready in docs/WORKFLOW.md, add the `agent-ready` label.
   - type: textarea
     id: goal
     attributes:
@@ -13,11 +13,18 @@ body:
       description: What should exist or work when this is done, and why it matters.
     validations:
       required: true
+  - type: input
+    id: design
+    attributes:
+      label: Design
+      description: The design section this task implements, for example `docs/design/0001-hermes-client.md §4`. Write "none" for a small change that needs no design.
+    validations:
+      required: true
   - type: textarea
     id: context
     attributes:
       label: Context
-      description: Links to ARCHITECTURE.md sections, related issues, reference code (for example Hermes source files), decisions already made.
+      description: Only what the design does not already say. Ordering goes in GitHub's "blocked by" links, not here.
     validations:
       required: true
   - type: textarea

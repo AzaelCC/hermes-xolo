@@ -1,0 +1,11 @@
+# Architecture decision records
+
+One decision per file, numbered, never edited after acceptance: a changed decision gets a new ADR
+that supersedes the old one. Start from [TEMPLATE.md](TEMPLATE.md). Add a line here in the same PR.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-plan-in-the-repo-track-on-github.md) | Plans and decisions in the repo, live status on GitHub | Accepted |
+| [0002](0002-depend-on-hermes-only.md) | Depend on Hermes and nothing else on the server side | Accepted |
+| [0003](0003-generate-contract-from-pinned-spec.md) | Generate gateway types from the pinned OpenRPC contract | Accepted |
+| [0004](0004-native-sign-in-with-loopback-redirect.md) | Sign in through the browser with a loopback redirect | Accepted |
