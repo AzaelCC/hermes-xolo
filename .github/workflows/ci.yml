@@ -4,47 +4,43 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run by hand with all_os to check the workspace on Windows and macOS too. Those runners cost 2x
+  # and 10x Linux minutes (ADR 0005, spike item 8), so pushes and PRs check on Linux only.
+  workflow_dispatch:
+    inputs:
+      all_os:
+        description: Also check on Windows and macOS
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
-  contract:
-    name: Hermes contract pin
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  check:
+    name: Check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.all_os && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Contract and pin are present and parse
-        run: |
-          python3 -c "import json; json.load(open('spec/hermes/gateway-contract.openrpc.json'))"
-          grep -qE '^commit=[0-9a-f]{40}$' spec/hermes/contract.properties
-
-  android:
-    name: Android build, tests and lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: android
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          distribution: temurin
-          java-version: 21
-      # Also validates the Gradle wrapper checksum.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Build, test, lint
-        run: ./gradlew check :app:assembleDebug --console=plain
-      - name: Upload reports
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: reports
-          path: android/**/build/reports/
-          retention-days: 7
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Type-check, lint and unit tests
+        run: pnpm check
+      - name: Bundle the app for web, Android and iOS
+        run: pnpm bundle
+      - name: Vendored files match the Hermes Agent pin
+        if: runner.os == 'Linux'
+        run: pnpm hermes:verify

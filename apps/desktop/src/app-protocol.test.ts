@@ -1,0 +1,33 @@
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { resolveAppFile } from './app-protocol'
+
+const root = path.resolve('/srv/web')
+
+describe('resolveAppFile', () => {
+  it.each([
+    ['app://xolo/', 'index.html'],
+    ['app://xolo/sessions/abc', 'index.html'],
+    ['app://xolo/_expo/static/js/web/index.js', '_expo/static/js/web/index.js'],
+    ['app://xolo/assets/a%20b.png', 'assets/a b.png'],
+    ['app://xolo/x/../favicon.ico', 'favicon.ico']
+  ])('%s serves %s', (url, file) => {
+    expect(resolveAppFile(root, url)).toBe(path.join(root, file))
+  })
+
+  it.each([
+    'app://other/index.html',
+    'https://xolo/index.html',
+    'app://xolo/..%2f..%2fetc%2fpasswd.txt',
+    'app://xolo/a%5c..%5c..%5csecret.txt',
+    'app://xolo/a%00.js',
+    'app://xolo/%E0%A4%A.js'
+  ])('refuses %s', url => {
+    expect(resolveAppFile(root, url)).toBeNull()
+  })
+
+  it('keeps .. and %2e%2e inside the root: the URL parser resolves them first', () => {
+    expect(resolveAppFile(root, 'app://xolo/../web2/x.js')).toBe(path.join(root, 'web2/x.js'))
+    expect(resolveAppFile(root, 'app://xolo/%2e%2e/%2e%2e/etc/passwd.txt')).toBe(path.join(root, 'etc/passwd.txt'))
+  })
+})

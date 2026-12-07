@@ -111,23 +111,24 @@ no other working copy is using.
 
 ## Building and testing
 
-> The pnpm workspace lands with [#28](https://github.com/AzaelCC/xolo-archive/issues/28). Until it does,
-> `android/` holds the retired Kotlin app, which #28 deletes: do not build on it.
-
 You need Node.js 26 and pnpm 12. Run every command from the repo root.
 
 | Command | What it does | Needs |
 |---|---|---|
 | `pnpm install` | Installs the workspace | |
-| `pnpm check` | Type-check, lint and unit tests for every package. CI runs this | |
-| `pnpm test:live` | The live suite against a real Hermes Agent ([design 0001 §9](docs/design/0001-hermes-client.md#9-testing)) | `XOLO_LIVE_URL`, `XOLO_LIVE_TOKEN` |
+| `pnpm check` | Type-check, lint and unit tests for every package | |
+| `pnpm bundle` | Bundles the app for web, Android and iOS, as a release would | |
+| `pnpm test:live` | The live suite against a real Hermes Agent ([design 0001 §9](docs/design/0001-hermes-client.md#9-testing)); arrives with that task | `XOLO_LIVE_URL`, `XOLO_LIVE_TOKEN` |
+| `pnpm hermes:repin <checkout>` | Re-pins the vendored Hermes Agent files ([spec/hermes/](spec/hermes/README.md)) | A hermes-agent checkout |
+| `pnpm hermes:verify` | Checks the vendored files against the pin | Network |
 | `pnpm --filter @xolo/desktop start` | Builds the app for the web and runs it in Electron | |
 | `pnpm --filter @xolo/app exec expo run:android --device` | Dev build on an Android device over USB | Android SDK |
 | `pnpm --filter @xolo/app exec expo run:ios --device` | Dev build on an iPhone or iPad | A Mac with Xcode |
 
-CI (`.github/workflows/ci.yml`) runs `pnpm check` on Linux for every push and PR. A PR is mergeable
-only when CI is green. The iOS build runs on a macOS runner on demand and before a release, because
-its minutes cost ten times as much ([ADR 0005](docs/adr/0005-one-typescript-app-expo-and-electron.md),
+CI (`.github/workflows/ci.yml`) runs `pnpm check`, `pnpm bundle` and `pnpm hermes:verify` on Linux
+for every push and PR. A PR is mergeable only when CI is green. Run the CI workflow by hand with
+"all_os" to check Windows and macOS too. The iOS build (`.github/workflows/ios.yml`) runs on a macOS
+runner by hand, for release tags and on PRs that change the workflow, because its minutes cost ten times as much ([ADR 0005](docs/adr/0005-one-typescript-app-expo-and-electron.md),
 Spike results item 8).
 
 ## Packages
@@ -171,7 +172,7 @@ The screens are written once, in `apps/app`. Its react-native-web build is the d
 - **The desktop renderer is sandboxed,** with context isolation on, no Node integration, and loads
   from `app://xolo`. It reaches main only through the preload's bridge.
 - **Never edit the vendored Hermes files or `spec/hermes/` by hand**
-  ([ADR 0006](docs/adr/0006-vendor-hermes-typescript.md)). Re-pin only with the re-pin script, and
+  ([ADR 0006](docs/adr/0006-vendor-hermes-typescript.md)). Re-pin only with `pnpm hermes:repin`, and
   commit the new files and `contract.properties` with whatever the new code breaks. Code that wraps
   or extends the vendored client lives in our own packages. `exactOptionalPropertyTypes` stays off
   wherever the vendored files are type-checked.

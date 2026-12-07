@@ -7,9 +7,9 @@ built, and the principles it rests on. Individual decisions and their reasons ar
 [ROADMAP.md](ROADMAP.md). Update this file in the same PR as the code that changes what it
 describes.
 
-**Built so far:** nothing of the app. The pnpm workspace comes with
-[#28](https://github.com/AzaelCC/xolo-archive/issues/28); the packages and screens below come with the
-Phase 0 tasks. Until a part is built, its section describes the design, and says so.
+**Built so far:** the pnpm workspace and CI, the vendored Hermes Agent client, and placeholder
+apps that build and run on every platform. The other packages and the screens come with the Phase 0
+tasks. Until a part is built, its section describes the design, and says so.
 
 In this document "Hermes Agent", or "the host", is the server. "The Hermes engine" is React Native's
 JavaScript engine, which shares the name.
@@ -50,8 +50,8 @@ HTTP routes are described in OpenAPI under `spec/`, and the client's types come 
 ## Repository layout
 
 ```
-apps/        the app: apps/app (Expo, every screen) and apps/desktop (Electron)     (#28)
-packages/    platform-free TypeScript: the vendored Hermes Agent files, hermes-client, data (#28)
+apps/        the app: apps/app (Expo, every screen) and apps/desktop (Electron)
+packages/    platform-free TypeScript: the vendored Hermes Agent files, hermes-client, data
 plugin/      Xolo's Hermes Agent plugin (Python), from Phase 2
 relay/       Xolo's push relay, from Phase 2
 spec/        contracts: hermes/ (the pin) and our own OpenAPI specs
@@ -59,12 +59,12 @@ scripts/     repo tooling
 docs/        roadmap, workflow, architecture, PRDs, designs, ADRs
 ```
 
-`android/` is the retired Kotlin app; #28 deletes it.
-
 ## The app on each platform
 
-Not built yet; decided in [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) and proven by
-spike [#22](https://github.com/AzaelCC/xolo-archive/issues/22).
+Decided in [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) and proven by spike
+[#22](https://github.com/AzaelCC/xolo-archive/issues/22). Built so far: the placeholder Expo app, and the
+Electron shell that serves its web build from `app://xolo` to a sandboxed window with a strict
+Content-Security-Policy. The two halves below are not built yet.
 
 | Platform | How it runs |
 |---|---|
@@ -89,8 +89,10 @@ speakerphone switch for calls. Desktop's native needs are met by Electron's main
 
 ## Packages
 
-Not built yet. Dependencies point downward only, and packages are platform-free: what a platform
-provides comes in through adapter interfaces the apps implement.
+`@xolo/hermes-vendored` is built; `@xolo/hermes-client` and `@xolo/data` are not, and the apps are
+placeholders. Dependencies point downward only, and packages are platform-free: what a platform
+provides comes in through adapter interfaces the apps implement. Lint enforces both for
+`packages/`.
 
 | Package | Job | Design |
 |---|---|---|
@@ -118,14 +120,15 @@ provides comes in through adapter interfaces the apps implement.
 
 ## The protocol layer
 
-Decision: [ADR 0006](adr/0006-vendor-hermes-typescript.md). Not built yet.
+Decision: [ADR 0006](adr/0006-vendor-hermes-typescript.md). The vendored package and the re-pin
+script are built; our code that reads frames is not.
 
 - Hermes Agent keeps the gateway contract's TypeScript types, generated from its Pydantic models,
   and its JSON-RPC channel and gateway client, in `apps/shared/src`. We copy those four files
   unchanged at the commit pinned in `spec/hermes/contract.properties` and run Hermes Agent's tests
   for them in our CI.
-- Re-pinning is done only with the re-pin script, which fails if the files import anything outside
-  the vendored set.
+- Re-pinning is done only with `pnpm hermes:repin`, which fails if the files import anything
+  outside the vendored set. CI's `pnpm hermes:verify` fails if the copy differs from the pin.
 - The channel gives request ids, timeouts, cancellation, server-to-client requests that are always
   answered (Hermes Agent would block on an unanswered one for up to an hour), the
   `client.capabilities` handshake and the `gateway.ping` heartbeat. The gateway client gives
@@ -187,8 +190,9 @@ Not built yet; the shape below is the plan.
 - A live suite against a real Hermes Agent, opt-in by URL and token.
 - Native modules: their platform unit tests where cheap, and the phase's exit criteria run by hand
   on devices.
-- CI runs type-check, lint and unit tests on Linux for every push and PR; iOS builds run on a macOS
-  runner on demand and before a release.
+- CI runs type-check, lint, unit tests, the web, Android and iOS bundles and the pin check on Linux
+  for every push and PR; Windows and macOS on demand. iOS builds run on a macOS runner on demand and
+  for release tags.
 
 ## Phases
 

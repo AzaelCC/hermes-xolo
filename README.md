@@ -23,9 +23,6 @@ Agent's own TypeScript client code, pinned to a commit. Why it is built this way
 | `spec/` | Contracts; `spec/hermes/` pins the Hermes Agent commit we build against |
 | `docs/` | [Roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), designs, decisions and [how we work](docs/WORKFLOW.md) |
 
-`apps/` and `packages/` arrive with [#28](https://github.com/AzaelCC/xolo-archive/issues/28), which also
-deletes `android/`, the retired Kotlin app.
-
 ## Running it
 
 You need Node.js 26 and pnpm 12. From the repo root:

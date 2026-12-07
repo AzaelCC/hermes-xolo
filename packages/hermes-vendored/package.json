@@ -1,0 +1,17 @@
+{
+  "name": "@xolo/hermes-vendored",
+  "private": true,
+  "type": "module",
+  "description": "Hermes Agent's gateway client files, copied unchanged at the commit pinned in spec/hermes/contract.properties (ADR 0006).",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

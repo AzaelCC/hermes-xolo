@@ -1,15 +1,20 @@
-# Hermes gateway contract (vendored)
+# The Hermes Agent pin
 
-`gateway-contract.openrpc.json` is Hermes Agent's machine-readable description of its gateway
-WebSocket protocol: every JSON-RPC method, server-to-client request and event notification, with
-JSON Schemas for their payloads. Hermes generates it from its Pydantic models
-(`scripts/gen_gateway_contracts.py` in hermes-agent), so it is the protocol's source of truth.
+`contract.properties` records the hermes-agent commit Xolo builds against. The client files in
+[`packages/hermes-vendored/src`](../../packages/hermes-vendored/src) are copied unchanged from
+`apps/shared/src` at that commit ([ADR 0006](../../docs/adr/0006-vendor-hermes-typescript.md)).
+The live test suite runs against a Hermes Agent at the same commit.
 
-Xolo never hand-writes these types. The Android build generates Kotlin from this file
-(`android/codegen`, output under `android/protocol/build/generated`).
+Never edit `contract.properties` or the vendored files by hand. To re-pin:
 
-- `contract.properties` records the hermes-agent commit the copy was taken from.
-- Update it with `python scripts/update_hermes_contract.py <hermes-agent checkout>`, then run the
-  Android checks: a field Hermes renamed or removed shows up as a compile error.
+```sh
+pnpm hermes:repin <path to a hermes-agent checkout at the new commit>
+pnpm check
+```
 
-The file is © Nous Research, MIT License (see `NOTICE` at the repository root).
+The script copies the files, rewrites `contract.properties`, and fails without writing anything if
+a file is missing, the checkout has local changes to them, or their imports reach outside the
+vendored set. Commit the new files and `contract.properties` with whatever the new code breaks.
+
+CI runs `pnpm hermes:verify`, which downloads the files at the pinned commit and fails unless the
+vendored copy matches them byte for byte.

@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Hermes Agent's own settings for these files (apps/shared): strict, with the DOM lib for
+    // WebSocket and TextDecoder, which every Xolo runtime provides. Hermes Agent's tests do not pass
+    // noUncheckedIndexedAccess, and exactOptionalPropertyTypes stays off (ADR 0006).
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "noUncheckedIndexedAccess": false,
+    "useDefineForClassFields": true,
+    "verbatimModuleSyntax": false
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Xolo",
+    "slug": "xolo",
+    "version": "0.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.xolo.app"
+    },
+    "android": {
+      "package": "dev.xolo.app"
+    },
+    "web": {
+      "output": "single"
+    }
+  }
+}
