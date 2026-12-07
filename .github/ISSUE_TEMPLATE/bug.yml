@@ -19,7 +19,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Xolo version, Android version and device, Hermes commit or version.
+      description: Xolo version, platform and OS version (iOS, iPadOS, Android, Windows, macOS, Linux), device, Hermes Agent commit or version.
   - type: textarea
     id: logs
     attributes:

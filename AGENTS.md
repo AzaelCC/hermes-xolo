@@ -3,7 +3,12 @@
 Read this before changing anything. It applies to people and coding agents alike. The full process
 behind it is in [docs/WORKFLOW.md](docs/WORKFLOW.md).
 
-Xolo is an Android client for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
+Xolo is a client for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on iPhone, iPad,
+Android, Windows, macOS and Linux: one TypeScript app, built with Expo for mobile and packaged in
+Electron for desktop ([ADR 0005](docs/adr/0005-one-typescript-app-expo-and-electron.md)).
+
+"Hermes" is also the name of React Native's JavaScript engine. In docs, code and commits, call the
+server "Hermes Agent" or "the host", and the engine "the Hermes engine".
 
 ## Where things are
 
@@ -56,47 +61,76 @@ other than `decision`, and do not write task lists or status into repo files.
 
 ## Building and testing
 
-All Gradle commands run from `android/`. JDK 17 or newer is required; on Windows use Android
-Studio's bundled JDK:
+> The pnpm workspace lands with [#28](https://github.com/AzaelCC/xolo-archive/issues/28). Until it does,
+> `android/` holds the retired Kotlin app, which #28 deletes: do not build on it.
 
-```powershell
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+You need Node.js 26 and pnpm 12. Run every command from the repo root.
+
+| Command | What it does | Needs |
+|---|---|---|
+| `pnpm install` | Installs the workspace | |
+| `pnpm check` | Type-check, lint and unit tests for every package. CI runs this | |
+| `pnpm test:live` | The live suite against a real Hermes Agent ([design 0001 §9](docs/design/0001-hermes-client.md#9-testing)) | `XOLO_LIVE_URL`, `XOLO_LIVE_TOKEN` |
+| `pnpm --filter @xolo/desktop start` | Builds the app for the web and runs it in Electron | |
+| `pnpm --filter @xolo/app exec expo run:android --device` | Dev build on an Android device over USB | Android SDK |
+| `pnpm --filter @xolo/app exec expo run:ios --device` | Dev build on an iPhone or iPad | A Mac with Xcode |
+
+CI (`.github/workflows/ci.yml`) runs `pnpm check` on Linux for every push and PR. A PR is mergeable
+only when CI is green. The iOS build runs on a macOS runner on demand and before a release, because
+its minutes cost ten times as much ([ADR 0005](docs/adr/0005-one-typescript-app-expo-and-electron.md),
+Spike results item 8).
+
+## Packages
+
+```
+packages/hermes-vendored   @xolo/hermes-vendored   Hermes Agent's client files, copied unchanged (ADR 0006)
+packages/hermes-client     @xolo/hermes-client     connect, sign in, stay connected (design 0001)
+packages/data              @xolo/data              documents, repositories, AppApi (design 0002 §3–§6)
+apps/app                   @xolo/app               the Expo app: every screen, the mobile adapters
+apps/desktop               @xolo/desktop           Electron: main, preload, the desktop adapters
 ```
 
-| Command | What it does | Needs Android SDK |
-|---|---|---|
-| `./gradlew check` | Build, unit tests and lint for every module | Yes |
-| `./gradlew :protocol:check :codegen:check` | The pure-Kotlin modules only | No |
-| `./gradlew :app:assembleDebug` | Debug APK | Yes |
-
-CI (`.github/workflows/ci.yml`) runs `./gradlew check :app:assembleDebug` on every push and PR. A PR
-is mergeable only when CI is green.
+The screens are written once, in `apps/app`. Its react-native-web build is the desktop renderer.
 
 ## Rules
 
-- **Warnings fail the build** (`allWarningsAsErrors`). Fix the cause; do not suppress it unless the
+- **Dependencies point downward:** `apps/*` → `@xolo/data` → `@xolo/hermes-client` →
+  `@xolo/hermes-vendored`. A package never imports from an app. Packages are platform-free: no
+  React Native, Expo, Electron, DOM or Node API. What a platform provides comes in through the
+  adapter interfaces of design 0001 §3.6 and design 0002 §7.2, implemented in the apps.
+- **All traffic to a host goes through `@xolo/hermes-client`.** No screen, store, app or other
+  package calls `fetch` or opens a socket to a host. The cleartext policy depends on it: the
+  platforms are configured to allow plain HTTP, and the client's check is the only gate.
+- **The UI never sees secrets.** Passwords, tokens, tickets and secret header values are wrapped in
+  `Secret` and stay in the trusted runtime ([design 0001 §8](docs/design/0001-hermes-client.md#8-security-and-privacy)).
+  They never reach UI state, stores, logs, error messages or `toString()`. On desktop they exist
+  only in Electron's main process.
+- **Strict TypeScript, and errors fail the build.** `strict` is on in every package. Type errors and
+  lint warnings fail `pnpm check`. `@ts-ignore` is not used; an `@ts-expect-error` or a lint
   suppression is narrow and has a comment saying why.
-- **Pure-Kotlin modules use explicit API mode.** Every public declaration states its visibility.
-  Keep things `internal` unless another module needs them.
-- **Never edit `spec/hermes/` by hand.** Re-pin with
-  `python scripts/update_hermes_contract.py <path to a hermes-agent checkout>` and commit the
-  contract and `contract.properties` together, along with whatever the new contract breaks.
-- **Generated code is not checked in.** `:codegen` writes it to `build/generated/` at build time. If
-  the generator cannot express a schema it must fail, not guess.
-- **Dependencies point downward:** `:app` → `:feature-*` → `:data` → `:hermes-client` → `:protocol`.
-  Pure-Kotlin modules never depend on Android. New modules are created when their first real code
-  lands.
-- **All traffic to a host goes through `:hermes-client`.** No other module opens HTTP connections or
-  sockets to a host; the cleartext policy depends on it.
-- **The UI never sees secrets.** Passwords, tokens and tickets stay in `:hermes-client` and `:data`,
-  wrapped in `Secret`, and never appear in logs, exception messages or `toString()`.
-- **Versions live in `android/gradle/libs.versions.toml`.** Shared build logic lives in
-  `android/build-logic/`, not in module build files.
-- **Hermes only** ([ADR 0002](docs/adr/0002-depend-on-hermes-only.md)). Do not use kaishi00's
-  Conduit plugin, relay, route names, tool names, URL scheme or branding. Code ported from Hermes
-  (MIT) is credited in `NOTICE` and in a comment naming the source file.
-- **Tests come with the change.** Pure logic gets JVM unit tests; time-dependent code uses
-  `kotlinx-coroutines-test` virtual time, never real sleeps.
+- **No shadowed names** (`no-shadow`): Metro's web minifier bound a shadowed parameter to the wrong
+  variable in the spike.
+- **Never detect the platform from the user agent.** iPadOS's WebView reports a Mac. Use React
+  Native's `Platform`, or what the desktop preload reports.
+- **Builds start clean.** CI and release builds never reuse a native build folder or a bundler
+  cache from an earlier build: a reused Gradle cache shipped a stale stylesheet in the spike. The
+  native `android/` and `ios/` projects inside `apps/app` are generated by `expo prebuild` and not
+  checked in.
+- **Native code is thin.** Swift and Kotlin live only in our Expo modules under `apps/app`. Each
+  module has a TypeScript interface and its own tests.
+- **The desktop renderer is sandboxed,** with context isolation on, no Node integration, and loads
+  from `app://xolo`. It reaches main only through the preload's bridge.
+- **Never edit the vendored Hermes files or `spec/hermes/` by hand**
+  ([ADR 0006](docs/adr/0006-vendor-hermes-typescript.md)). Re-pin only with the re-pin script, and
+  commit the new files and `contract.properties` with whatever the new code breaks. Code that wraps
+  or extends the vendored client lives in our own packages. `exactOptionalPropertyTypes` stays off
+  wherever the vendored files are type-checked.
+- **Hermes Agent only** ([ADR 0002](docs/adr/0002-depend-on-hermes-only.md)). Do not use kaishi00's
+  Conduit plugin, relay, route names, tool names, URL scheme or branding. Code copied or ported from
+  Hermes Agent (MIT) is credited in `NOTICE` and, when ported, in a comment naming the source file.
+- **Tests come with the change.** Pure logic gets Vitest unit tests. Time-dependent code uses fake
+  timers, never real sleeps.
+- **Expo packages are added with `expo install`,** so their versions match the Expo SDK.
 
 ## Pull requests
 
@@ -107,9 +141,12 @@ is mergeable only when CI is green.
 
 ## Reference material
 
-- Hermes source at the commit pinned in `spec/hermes/contract.properties`. The designs cite the
-  files that matter for each part; the TypeScript gateway clients
-  (`apps/shared/src/json-rpc-channel.ts`, `apps/shared/src/json-rpc-gateway.ts`) are the reference
-  for porting.
-- The Conduit iOS and desktop clients were the reference for the first port. Use them to understand
-  behaviour, not as a feature list to copy.
+- Hermes Agent's source at the commit pinned in `spec/hermes/contract.properties`. The designs cite
+  the files that matter for each part.
+- Hermes Desktop (`apps/desktop` in hermes-agent) solves the same problems in Electron: the IPC
+  split, reconnect and resync, rich content. Read it to understand behaviour.
+- The spike's prototype, at the tag
+  [`spike-22-prototype`](https://github.com/AzaelCC/hermes-xolo/tree/spike-22-prototype/spike), shows
+  working settings for Metro, Electron and the native modules. Its app code is throwaway.
+- The Conduit clients were the reference for the first port. Use them to understand behaviour, not
+  as a feature list to copy.

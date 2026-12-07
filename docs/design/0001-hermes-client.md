@@ -65,7 +65,7 @@ same `HostApi`, but its design comes with its phase).
 |---|---|
 | Vendored (ADR 0006) | Hermes' four files from `apps/shared/src`, unchanged: `gateway-contract.generated.ts`, `json-rpc-channel.ts`, `json-rpc-gateway.ts`, `gateway-events.ts` |
 | `@xolo/hermes-client` | Everything in this design except the adapters; entry points `/host` (trusted runtime), `/gateway` (UI runtime), `/ipc` (§7) |
-| `apps/mobile`, `apps/desktop` | The platform adapters (§3.6), and the Electron IPC wiring |
+| `apps/app`, `apps/desktop` | The platform adapters (§3.6): mobile in the Expo app, desktop in Electron with the IPC wiring |
 
 **The traffic rule.** All traffic to a host goes through `@xolo/hermes-client`. Adapters provide
 primitives (send this HTTP request, open this socket) and are called only by it; no screen, store or

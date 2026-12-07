@@ -52,7 +52,7 @@ body:
     id: verify
     attributes:
       label: How to verify
-      description: The commands that prove it is done (run from `android/` unless stated).
+      description: The commands that prove it is done (run from the repo root unless stated).
       render: shell
     validations:
       required: true

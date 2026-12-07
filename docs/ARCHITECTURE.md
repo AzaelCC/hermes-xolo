@@ -1,27 +1,38 @@
 # Xolo architecture
 
-Xolo is an Android client for [Hermes Agent](https://github.com/NousResearch/hermes-agent). This
-document describes the system as it is today and the principles it rests on. Individual decisions
-and their reasons are ADRs in [adr/](adr/); how each feature is built is in [design/](design/);
-where the project is going is in [ROADMAP.md](ROADMAP.md). Update this file in the same PR as the
-code that changes what it describes.
+Xolo is a client for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on iPhone, iPad,
+Android, Windows, macOS and Linux. This document describes the system as decided and what of it is
+built, and the principles it rests on. Individual decisions and their reasons are ADRs in
+[adr/](adr/); how each feature is built is in [design/](design/); where the project is going is in
+[ROADMAP.md](ROADMAP.md). Update this file in the same PR as the code that changes what it
+describes.
+
+**Built so far:** nothing of the app. The pnpm workspace comes with
+[#28](https://github.com/AzaelCC/xolo-archive/issues/28); the packages and screens below come with the
+Phase 0 tasks. Until a part is built, its section describes the design, and says so.
+
+In this document "Hermes Agent", or "the host", is the server. "The Hermes engine" is React Native's
+JavaScript engine, which shares the name.
 
 ## Goals
 
 - **A solid foundation first.** The protocol, the connection and the data model have to be right
   before features pile on. A feature ships when it is done well, not when another client has it.
-- **Our own product.** The Hermes iOS and desktop clients (Conduit) were the reference for the
-  first port. Xolo does not chase their feature list, and builds what makes sense on Android.
-- **Depend on Hermes, and only on Hermes.** Third-party plugins and relays can change under us, so
-  Xolo uses none of them ([ADR 0002](adr/0002-depend-on-hermes-only.md)).
+- **Our own product.** The Conduit clients and Hermes Desktop are references for behaviour. Xolo
+  does not chase their feature list, and builds what makes sense on each platform.
+- **Depend on Hermes Agent, and only on Hermes Agent.** Third-party plugins and relays can change
+  under us, so Xolo uses none of them ([ADR 0002](adr/0002-depend-on-hermes-only.md)).
+- **One codebase.** A feature is built once, in TypeScript. Per-platform code exists only where a
+  platform is different, and stays thin ([ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md)).
 
 ## What Xolo depends on
 
 | Dependency | How we use it | How we stay safe from changes |
 |---|---|---|
-| Hermes gateway (WebSocket `/api/ws`, JSON-RPC) | Everything: sessions, chat, approvals, events | Types generated from Hermes' own OpenRPC contract, pinned to a commit (`spec/hermes/`) |
-| Hermes HTTP API (sign-in, ticket minting, uploads) | Auth and files | Covered by the live test suite against a real Hermes |
-| Hermes plugin API (`ctx.register_hook`, …) | Only our own plugin (`plugin/`) | Published API only, never core internals |
+| Hermes Agent's gateway (WebSocket `/api/ws`, JSON-RPC) | Everything: sessions, chat, approvals, events | Hermes Agent's own TypeScript client files, vendored unchanged at a pinned commit ([ADR 0006](adr/0006-vendor-hermes-typescript.md)) |
+| Hermes Agent's HTTP API (sign-in, ticket minting, uploads) | Auth and files | Covered by the live test suite against a real Hermes Agent |
+| Hermes Agent's plugin API (`ctx.register_hook`, …) | Only our own plugin (`plugin/`) | Published API only, never core internals |
+| Expo and React Native (mobile), react-native-web and Electron (desktop) | The app on every platform | Pinned versions; Expo packages move with the Expo SDK |
 
 Not supported: the deprecated standalone `hermes dashboard` server. Xolo talks to the gateway's
 built-in web app only.
@@ -30,93 +41,154 @@ Not used, by decision: kaishi00's Conduit notifier plugin, its push relay (`push
 route namespace, tool names, `conduit://` URL scheme and branding. Their code is MIT; anything we
 borrow is borrowed deliberately and credited in `NOTICE`.
 
-## Rule: Hermes core first, plugin for the gaps
+## Rule: Hermes Agent core first, plugin for the gaps
 
-If Hermes core can do it, Xolo uses core. The plugin exists only for what core cannot do (today:
-push notifications). Its HTTP routes are described in OpenAPI under `spec/` and the Kotlin client is
-generated from that, the same way as the gateway contract.
+If Hermes Agent's core can do it, Xolo uses core. The plugin exists only for what core cannot do:
+push notifications first; voice providers, calls, cards and artifacts may follow (ADR 0005). Its
+HTTP routes are described in OpenAPI under `spec/`, and the client's types come from that spec.
 
 ## Repository layout
 
 ```
-android/   the app (Gradle, Kotlin)
-plugin/    Xolo's Hermes plugin (Python), from Phase 2
-relay/     Xolo's push relay, from Phase 2
-spec/      contracts: hermes/ (vendored, pinned) and our own OpenAPI specs
-scripts/   repo tooling (update_hermes_contract.py, …)
-docs/      roadmap, workflow, architecture, PRDs, designs, ADRs
+apps/        the app: apps/app (Expo, every screen) and apps/desktop (Electron)     (#28)
+packages/    platform-free TypeScript: the vendored Hermes Agent files, hermes-client, data (#28)
+plugin/      Xolo's Hermes Agent plugin (Python), from Phase 2
+relay/       Xolo's push relay, from Phase 2
+spec/        contracts: hermes/ (the pin) and our own OpenAPI specs
+scripts/     repo tooling
+docs/        roadmap, workflow, architecture, PRDs, designs, ADRs
 ```
 
-## Android modules
+`android/` is the retired Kotlin app; #28 deletes it.
 
-Dependencies point downward only. Pure Kotlin modules have no Android dependency, so they test fast
-on the JVM.
+## The app on each platform
 
-| Module | Kind | Job |
+Not built yet; decided in [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) and proven by
+spike [#22](https://github.com/AzaelCC/xolo-archive/issues/22).
+
+| Platform | How it runs |
+|---|---|
+| iPhone, iPad, Android | An Expo React Native app on the Hermes engine, as Expo dev builds (not Expo Go: sign-in needs a native module of our own) |
+| Windows, macOS, Linux | The same app built with react-native-web, loaded from `app://xolo` in Electron |
+
+Each runtime has two halves:
+
+- The **UI runtime** holds the screens and stores. It sees state, never secrets.
+- The **trusted runtime** holds host configuration, HTTP, sign-in, secrets and the stored documents.
+
+On mobile both halves run in the app's one JavaScript runtime. On desktop they are two processes:
+the trusted half runs in Electron's main process and the UI in a sandboxed renderer, joined by one
+IPC bridge in the preload script. This split is forced, not chosen: Hermes Agent's CORS refuses the
+renderer's HTTP calls to a remote host, and Chromium's `WebSocket` cannot set headers. Hermes
+Desktop is built the same way. The gateway socket stays in the renderer; main adds the host's custom
+headers to its upgrade request.
+
+Native code (Swift, Kotlin) is thin and sits in Expo modules behind TypeScript interfaces. The spike
+needed two: the loopback receiver for sign-in, with a foreground service on Android, and the
+speakerphone switch for calls. Desktop's native needs are met by Electron's main process.
+
+## Packages
+
+Not built yet. Dependencies point downward only, and packages are platform-free: what a platform
+provides comes in through adapter interfaces the apps implement.
+
+| Package | Job | Design |
 |---|---|---|
-| `:codegen` | JVM tool | Turns the OpenRPC contract into Kotlin. Runs at build time only |
-| `:protocol` | pure Kotlin | Generated contract types, JSON-RPC channel, event envelope, reconnect backoff. No I/O |
-| `:hermes-client` | pure Kotlin | Sign-in, ticket minting, WebSocket transport, replay after reconnect, host capabilities |
-| `:data` | Android | Room cache, Keystore-backed secret store, multi-host model |
-| `:push` | Android | FCM and UnifiedPush receivers, Web Push decryption (Phase 2) |
-| `:feature-*` | Android | One module per screen area (chat, sessions, settings, …) |
-| `:app` | Android | Wiring, navigation, theme |
+| `@xolo/hermes-vendored` | Hermes Agent's `gateway-contract.generated.ts`, `json-rpc-channel.ts`, `json-rpc-gateway.ts` and `gateway-events.ts`, unchanged, with Hermes Agent's tests for them | [ADR 0006](adr/0006-vendor-hermes-typescript.md) |
+| `@xolo/hermes-client` | Host configuration, the cleartext gate, sign-in, credentials, ticket minting, `GatewayConnection` (reconnect and resync), the desktop IPC split | [0001](design/0001-hermes-client.md) |
+| `@xolo/data` | Stored documents (hosts, session cache), the secret key index, `HostRepository`, `SessionCache`, `AppApi` | [0002 §3–§6](design/0002-device-data-and-first-app.md) |
+| `@xolo/app` | Every screen and store; the mobile adapters and native modules | [0002 §7](design/0002-device-data-and-first-app.md#7-the-first-app) |
+| `@xolo/desktop` | Electron main and preload; the desktop adapters | [0001 §7](design/0001-hermes-client.md#7-desktop-two-processes), [0002 §7.2](design/0002-device-data-and-first-app.md#72-platform-adapters) |
 
-Modules are created when their first real code lands, not before.
+`@xolo/app` and `@xolo/desktop` → `@xolo/data` → `@xolo/hermes-client` → `@xolo/hermes-vendored`.
 
-## Principles carried over from the desktop client
+## Principles
 
-- **The UI never sees secrets.** Passwords, session tokens and tickets live in `:hermes-client` and
-  `:data`; view models get state, not credentials.
+- **All traffic to a host goes through `@xolo/hermes-client`.** The platforms are configured to
+  allow plain HTTP, and the client's check is the only gate. It allows cleartext only for Tailscale
+  (`100.64.0.0/10`, `*.ts.net`) and private LAN addresses, when the user opts in per host.
+- **The UI never sees secrets.** Passwords, session tokens, tickets and secret header values live in
+  the trusted runtime, wrapped in `Secret`. Screens and stores get state, not credentials.
 - **Draw what the backend sends.** The transcript is a projection of the event stream. The client
   does not invent state the gateway did not report; optimistic UI is marked as such and reconciled.
-- **Events are the source of truth after a reconnect.** Missed events are replayed by sequence
-  number (`session.events.since`). When the gap cannot be covered (`session.replay_gap`) the client
-  takes a fresh snapshot instead of guessing.
+- **The host is the source of truth after a reconnect.** The vendored client replays missed events
+  by sequence number. After every reconnect the client also calls `session.resume` and repaints from
+  its transcript, because a socket that dropped for longer than the host's grace window loses its
+  session runtime, and replay alone cannot recover that.
 
 ## The protocol layer
 
-Decision: [ADR 0003](adr/0003-generate-contract-from-pinned-spec.md).
+Decision: [ADR 0006](adr/0006-vendor-hermes-typescript.md). Not built yet.
 
-- Hermes generates `gateway-contract.openrpc.json` from its Pydantic models. We vendor it into
-  `spec/hermes/` and pin the commit in `contract.properties`.
-- `:codegen` emits a Kotlin `@Serializable` type for every schema plus typed descriptors for every
-  method, server request and notification. Unsupported JSON-Schema constructs fail the build, so a
-  contract change is handled on purpose, never silently mistyped.
-- Forward compatibility: unknown JSON fields are ignored; unknown enum values decode to
-  `UNRECOGNIZED`; optional fields carry their contract defaults. An event that fails to decode is
-  surfaced as undecodable, never allowed to kill the connection.
-- The JSON-RPC channel is a port of Hermes' own `json-rpc-channel.ts` (MIT): request ids, timeouts,
-  cancellation, server-to-client requests with guaranteed answers (a request is never left hanging,
-  because Hermes would block on it for up to an hour), the `client.capabilities` handshake, and the
-  `gateway.ping` heartbeat.
+- Hermes Agent keeps the gateway contract's TypeScript types, generated from its Pydantic models,
+  and its JSON-RPC channel and gateway client, in `apps/shared/src`. We copy those four files
+  unchanged at the commit pinned in `spec/hermes/contract.properties` and run Hermes Agent's tests
+  for them in our CI.
+- Re-pinning is done only with the re-pin script, which fails if the files import anything outside
+  the vendored set.
+- The channel gives request ids, timeouts, cancellation, server-to-client requests that are always
+  answered (Hermes Agent would block on an unanswered one for up to an hour), the
+  `client.capabilities` handshake and the `gateway.ping` heartbeat. The gateway client gives
+  reconnect with backoff and replay by sequence number.
+- Types are compile-time only. Our code that reads frames ignores unknown fields, tolerates unknown
+  enum values, and reports an event it cannot read instead of dropping the connection.
 
 ## Connections and sign-in
+
+Designed in [design 0001](design/0001-hermes-client.md); not built yet.
 
 - Several hosts per install from day one in the data model, even if the first UI shows one.
 - Sign-in: every interactive provider (password and OIDC alike) through the browser, with PKCE and
   a loopback redirect; the app never shows a password field. Otherwise, a pasted session token
-  ([ADR 0004](adr/0004-native-sign-in-with-loopback-redirect.md)). The client side is designed in
-  [design 0001](design/0001-hermes-client.md).
-- Transport security: HTTPS everywhere, except cleartext allowed for Tailscale (`100.64.0.0/10`,
-  `*.ts.net`) and private LAN addresses, which the user opts into per host.
-- Proxies: custom headers per host (for example Cloudflare Access service tokens).
+  ([ADR 0004](adr/0004-native-sign-in-with-loopback-redirect.md)).
+- Tickets for the socket: the web app's ticket where the host mints one, `/api/auth/ws-ticket`
+  where it does not (a host running `gateway run`).
+- Proxies: custom headers per host, for example Cloudflare Access service tokens.
+
+## On-device data
+
+Designed in [design 0002](design/0002-device-data-and-first-app.md); not built yet.
+
+- Hosts and the session-list cache are small versioned JSON documents: in `expo-sqlite`'s key-value
+  store on mobile, in one atomically written file in Electron's main process on desktop.
+- Secrets: `expo-secure-store` on mobile, never in backups. Electron's `safeStorage` on desktop, in
+  main only. On Linux without a keyring, secrets are not stored at all, and sign-in does not survive
+  a restart.
+- A document the app cannot read, or one from a newer version, is never overwritten; the user can
+  reset the app instead.
+
+## Live voice
+
+Proven in spike #22; not built yet, and not on the roadmap before Phase 3. Hermes Agent's GPT-Live
+runs over WebRTC: one call client, with Chromium's WebRTC on desktop and `react-native-webrtc` on
+mobile passed in. The client must run the live model's delegations through the gateway, or calls
+stall. Each host needs an OpenAI API key, billed per second of call.
 
 ## Push (Phase 2)
 
-- Payloads are end-to-end encrypted with Web Push encryption (RFC 8291). The phone gives its public
-  key and auth secret to the host over the signed-in connection; nothing in between can read them.
-- FCM goes through our own small relay, which holds the Firebase credentials, registers device
-  tokens, gives each host its own send credential and forwards opaque encrypted blobs.
+Not built yet; the shape below is the plan.
+
+- Payloads are end-to-end encrypted with Web Push encryption (RFC 8291). The device gives its
+  public key and auth secret to the host over the signed-in connection; nothing in between can read
+  them.
+- FCM (Android) and APNs (iPhone, iPad) go through our own small relay, which holds the Firebase
+  and Apple credentials, registers device tokens, gives each host its own send credential and
+  forwards opaque encrypted blobs. APNs needs the Apple Developer Program.
 - UnifiedPush goes straight from the host to the user's distributor. No relay.
+- Desktop shows notifications from the running app.
 - Acting from a notification (approve, deny) wakes the app, which answers the host directly over
   the gateway (`approval.respond`). The relay never carries answers.
 
 ## Testing
 
-- JVM unit tests for everything pure: contract decoding, the channel, event-to-transcript logic.
-- A live suite against a real Hermes (opt-in by URL, like the desktop client's live tests).
-- CI runs build, unit tests and lint on every push.
+- Vitest unit tests for everything platform-free: the client, the data layer, stores and
+  event-to-transcript logic, with fakes for the adapters and fake timers.
+- Hermes Agent's own tests for the vendored files, unchanged.
+- A live suite against a real Hermes Agent, opt-in by URL and token.
+- Native modules: their platform unit tests where cheap, and the phase's exit criteria run by hand
+  on devices.
+- CI runs type-check, lint and unit tests on Linux for every push and PR; iOS builds run on a macOS
+  runner on demand and before a release.
 
 ## Phases
 
