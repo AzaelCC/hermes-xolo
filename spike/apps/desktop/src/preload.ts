@@ -7,5 +7,7 @@ contextBridge.exposeInMainWorld('xoloDesktop', {
     ipcRenderer.invoke('xolo:setSocketHeaders', urlPrefix, headers),
   secretGet: (key: string) => ipcRenderer.invoke('xolo:secretGet', key),
   secretSet: (key: string, value: string) => ipcRenderer.invoke('xolo:secretSet', key, value),
+  signIn: (baseUrl: string, provider: string) => ipcRenderer.invoke('xolo:signIn', baseUrl, provider),
+  autorun: process.env.XOLO_SPIKE_AUTORUN === '1',
   report: (line: string) => ipcRenderer.send('xolo:report', line)
 })

@@ -7,6 +7,8 @@ interface DesktopBridge {
   secretGet(key: string): Promise<string | null>
   secretSet(key: string, value: string): Promise<void>
   report(line: string): void
+  autorun?: boolean
+  signIn(baseUrl: string, provider: string): Promise<string>
 }
 
 const bridge = (): DesktopBridge => {
@@ -30,3 +32,5 @@ export const prepareSocket = (wsUrl: string, headers: Record<string, string>) =>
 export const secretGet = (key: string) => bridge().secretGet(key)
 export const secretSet = (key: string, value: string) => bridge().secretSet(key, value)
 export const report = (line: string) => (globalThis as { xoloDesktop?: DesktopBridge }).xoloDesktop?.report(line)
+export const signIn = (baseUrl: string, provider: string) => bridge().signIn(baseUrl, provider)
+export const autorun = () => (globalThis as { xoloDesktop?: DesktopBridge }).xoloDesktop?.autorun === true

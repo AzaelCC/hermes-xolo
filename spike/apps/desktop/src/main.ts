@@ -3,6 +3,7 @@ import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session } from
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { signInWithBrowser } from './sign-in'
 
 const webRoot = path.join(__dirname, 'web')
 const autotest = process.env.XOLO_SPIKE_AUTOTEST === '1'
@@ -55,6 +56,9 @@ app.whenReady().then(async () => {
     all[key] = safeStorage.encryptString(value).toString('base64')
     await writeFile(secretsFile(), JSON.stringify(all), { mode: 0o600 })
   })
+  ipcMain.handle('xolo:signIn', (_e, baseUrl: string, provider: string) =>
+    signInWithBrowser(baseUrl, provider, line => console.log(`[main] ${line}`))
+  )
   ipcMain.on('xolo:report', (_e, line: string) => {
     console.log(`[renderer] ${line}`)
     if (autotest && /REPLAY SCENARIO: /.test(line)) setTimeout(() => app.quit(), 500)

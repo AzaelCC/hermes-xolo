@@ -63,7 +63,13 @@ export async function connectGateway(host: HostConfig, deps: ProbeDeps): Promise
   let protocols: string[] = []
 
   const mint = async () => {
-    const res = await deps.post(`${base}/api/webapp/socket-ticket?socket=gateway`, authHeaders(host))
+    // Only Hermes' `webapp` surface mints socket tickets; `gateway run` and `dashboard` answer 404
+    // and serve the older /api/auth/ws-ticket (needs a provider session). /api/ws redeems both alike.
+    let res = await deps.post(`${base}/api/webapp/socket-ticket?socket=gateway`, authHeaders(host))
+    if (res.status === 404) {
+      deps.log('webapp socket-ticket unavailable on this surface; using /api/auth/ws-ticket')
+      res = await deps.post(`${base}/api/auth/ws-ticket`, authHeaders(host))
+    }
     if (res.status !== 200) throw new Error(`ticket mint HTTP ${res.status}: ${res.body.slice(0, 200)}`)
     const ticket = String((JSON.parse(res.body) as { ticket?: unknown }).ticket ?? '')
     if (!ticket) throw new Error('no ticket in response')
@@ -78,6 +84,23 @@ export async function connectGateway(host: HostConfig, deps: ProbeDeps): Promise
     socketFactory: url => {
       const socket = deps.openSocket(url, protocols, custom)
       socket.addEventListener('close', e => deps.log(`socket closed: code ${e.code} ${e.reason}`))
+      // Spike instrumentation: show replay traffic on the wire.
+      const send = socket.send.bind(socket)
+      let replayId: string | undefined
+      socket.send = (data: string) => {
+        if (typeof data === 'string' && data.includes('session.events.since')) {
+          replayId = (JSON.parse(data) as { id?: string }).id
+          deps.log(`-> ${data.slice(0, 200)}`)
+        }
+        send(data)
+      }
+      socket.addEventListener('message', m => {
+        const text = typeof m.data === 'string' ? m.data : ''
+        if ((replayId && new RegExp(`"id":\\s*"${replayId}"`).test(text)) || text.includes('replay_gap')) {
+          const parsed = JSON.parse(text) as { result?: { events?: unknown[]; latest_seq?: unknown; truncated?: unknown; replay_epoch?: unknown }; error?: unknown }
+          deps.log(`<- replay answer: ${JSON.stringify({ events: parsed.result?.events?.length, latest_seq: parsed.result?.latest_seq, truncated: parsed.result?.truncated, epoch: parsed.result?.replay_epoch, error: parsed.error }).slice(0, 300)} :: ${text.slice(0, 160)}`)
+        }
+      })
       return socket
     }
   })
@@ -105,7 +128,20 @@ export async function streamAndRecover(
         for (let attempt = 1; ; attempt++) {
           try {
             await reconnect()
-            log(`reconnected on attempt ${attempt}`)
+            log(`reconnected on attempt ${attempt}; watermarks ${JSON.stringify(client.getSeqWatermarks())}`)
+            // Spike diagnostics: what the server's replay ring holds for this session now.
+            for (const sid of Object.keys(client.getSeqWatermarks())) {
+              client
+                .request<{ events?: Array<{ seq?: number }>; latest_seq?: number; truncated?: boolean }>('session.events.since', { session_id: sid, last_seen: 0 })
+                .then(
+                  r => log(`ring for ${sid}: ${r.events?.length ?? 0} events, first seq ${String(r.events?.[0]?.seq)}, latest ${String(r.latest_seq)}, truncated-from-0 ${String(r.truncated)}`),
+                  e => log(`ring query failed: ${String(e)}`)
+                )
+            }
+            client.request('session.events.stats').then(
+              r => log(`events.stats ${JSON.stringify(r).slice(0, 400)}`),
+              e => log(`stats failed: ${String(e)}`)
+            )
             break
           } catch (error) {
             log(`reconnect ${attempt} failed: ${String(error)}`)
@@ -119,9 +155,17 @@ export async function streamAndRecover(
 
   const created = await client.request<{ session_id: string }>('session.create', { source: 'xolo-spike' })
   log(`session ${created.session_id}`)
+  client.on('session.replay_gap', e => log(`session.replay_gap ${JSON.stringify(e).slice(0, 200)}`))
+  let deltas = 0
+  let replayedDeltas = 0
   const done = new Promise<string>(resolve => {
     client.on('message.delta', e => {
       if (e.session_id !== created.session_id) return
+      deltas++
+      if (e.replayed) replayedDeltas++
+      if (deltas === 1) log(`first delta: seq ${String((e as { seq?: unknown }).seq)}`)
+      // Item 4 asks for a drop mid-reply: signal it once the reply is visibly streaming.
+      if (deltas === 15) log(`DROP NOW: mid-reply after ${deltas} deltas (${streamed.length} chars)`)
       streamed += (e.payload as { text?: string | null } | undefined)?.text ?? ''
       onText(streamed)
     })
@@ -135,8 +179,9 @@ export async function streamAndRecover(
     session_id: created.session_id,
     text: 'Write the numbers from 1 to 300 in words, one per line, and nothing else.'
   })
-  log('prompt sent: drop the network now, restore it after ~10 s')
+  log('prompt sent; waiting for the reply to start streaming')
   const final = await done
+  log(`deltas ${deltas} (${replayedDeltas} replayed); streamed ${streamed.length} chars, final ${final.length} chars`)
   offState()
   const ok = final.length > 0 && final === streamed
   log(ok ? 'STREAM+RECOVER: PASS (streamed text equals message.complete text)' : 'STREAM+RECOVER: MISMATCH')

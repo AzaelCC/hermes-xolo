@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Platform, ScrollView, Text, TextInput, View } from 'react-native'
 import { connectGateway, runReplayScenario, runtimeChecks, streamAndRecover, type HostConfig } from '@xolo/probe'
-import { openSocket, platformName, post, prepareSocket, report, secretGet, secretSet } from './platform'
+import { openSocket, platformName, post, prepareSocket, report, secretGet, secretSet, signIn, autorun } from './platform'
 
 export default function App() {
   const [lines, setLines] = useState<string[]>([])
@@ -26,15 +26,18 @@ export default function App() {
     secretGet('spike.host').then(
       saved => {
         if (saved) {
-          setHost(JSON.parse(saved) as HostConfig)
+          const restored = JSON.parse(saved) as HostConfig
+          setHost(restored)
           log('restored host and token from the secret store')
+          if (autorun()) void run(restored)
         }
       },
       e => log(`secret store read failed: ${String(e)}`)
     )
   }, [])
 
-  const run = async () => {
+  const run = async (cfg: HostConfig = host) => {
+    const host = cfg
     try {
       await secretSet('spike.host', JSON.stringify(host))
       const custom: Record<string, string> = {}
@@ -45,6 +48,17 @@ export default function App() {
       await streamAndRecover(gateway, log, setStreamed)
     } catch (error) {
       log(`ERROR ${String(error)}`)
+    }
+  }
+
+  const browserSignIn = async () => {
+    try {
+      log('browser sign-in started')
+      const token = await signIn(host.baseUrl, 'basic')
+      setHost(h => ({ ...h, token }))
+      log('token received from browser sign-in')
+    } catch (error) {
+      log(`SIGN-IN ERROR ${String(error)}`)
     }
   }
 
@@ -64,9 +78,11 @@ export default function App() {
     <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 60 }}>
       <Text style={{ fontSize: 20, fontWeight: '600' }}>Xolo spike #22</Text>
       {field('baseUrl', 'https://host:port')}
-      {field('token', 'session token', true)}
+      {field('token', 'session token (or use browser sign-in)', true)}
       {field('headerName', 'custom header name (optional)')}
       {field('headerValue', 'custom header value', true)}
+      <Button title="Sign in with browser" onPress={() => void browserSignIn()} />
+      <View style={{ height: 8 }} />
       <Button title="Connect, stream, recover" onPress={() => void run()} />
       <View style={{ marginTop: 12 }}>
         {lines.map((l, i) => (

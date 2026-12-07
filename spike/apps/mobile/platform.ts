@@ -20,3 +20,7 @@ export const secretGet = (key: string) => SecureStore.getItemAsync(key)
 export const secretSet = (key: string, value: string) => SecureStore.setItemAsync(key, value)
 export const prepareSocket = async (_wsUrl: string, _headers: Record<string, string>) => {}
 export const report = (_line: string) => {}
+export const signIn = async (_baseUrl: string, _provider: string): Promise<string> => {
+  throw new Error('browser sign-in is not built on mobile yet (needs a loopback listener module)')
+}
+export const autorun = () => false
