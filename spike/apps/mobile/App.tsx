@@ -1,13 +1,17 @@
 // Spike #22 prototype: one self-test screen. Throwaway code.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Platform, ScrollView, Text, TextInput, View } from 'react-native'
 import { connectGateway, runReplayScenario, runtimeChecks, streamAndRecover, type HostConfig } from '@xolo/probe'
-import { openSocket, platformName, post, prepareSocket, report, secretGet, secretSet, signIn, autorun } from './platform'
+import { openSocket, platformName, post, prepareSocket, report, secretGet, secretSet, signIn, autorun, richAutorun } from './platform'
+import { buildTranscript, PREVIEWS } from './rich/fixture'
+import Transcript from './rich/Transcript'
 
 export default function App() {
   const [lines, setLines] = useState<string[]>([])
   const [host, setHost] = useState<HostConfig>({ baseUrl: '', token: '', headerName: '', headerValue: '' })
   const [streamed, setStreamed] = useState('')
+  const [rich, setRich] = useState(richAutorun())
+  const transcript = useMemo(() => buildTranscript(500), [])
   const started = useRef(Date.now())
   const log = (line: string) => {
     const stamped = `${((Date.now() - started.current) / 1000).toFixed(1)}s ${line}`
@@ -74,6 +78,14 @@ export default function App() {
     />
   )
 
+  if (rich)
+    return (
+      <View style={{ flex: 1, paddingTop: Platform.OS === 'web' ? 0 : 50 }}>
+        <Button title="Back" onPress={() => setRich(false)} />
+        <Transcript messages={transcript} previews={PREVIEWS} report={async line => log(line)} dom={{ style: { flex: 1 } }} />
+      </View>
+    )
+
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 60 }}>
       <Text style={{ fontSize: 20, fontWeight: '600' }}>Xolo spike #22</Text>
@@ -84,6 +96,8 @@ export default function App() {
       <Button title="Sign in with browser" onPress={() => void browserSignIn()} />
       <View style={{ height: 8 }} />
       <Button title="Connect, stream, recover" onPress={() => void run()} />
+      <View style={{ height: 8 }} />
+      <Button title="Rich content (500 messages)" onPress={() => setRich(true)} />
       <View style={{ marginTop: 12 }}>
         {lines.map((l, i) => (
           <Text key={i} style={{ fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 11 }}>

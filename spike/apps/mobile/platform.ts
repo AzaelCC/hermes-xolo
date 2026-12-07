@@ -40,3 +40,4 @@ export const signIn = (baseUrl: string, provider: string): Promise<string> =>
     log: line => console.log(`[sign-in] ${line}`)
   })
 export const autorun = () => false
+export const richAutorun = () => false

@@ -8,6 +8,7 @@ interface DesktopBridge {
   secretSet(key: string, value: string): Promise<void>
   report(line: string): void
   autorun?: boolean
+  rich?: boolean
   signIn(baseUrl: string, provider: string): Promise<string>
 }
 
@@ -34,3 +35,4 @@ export const secretSet = (key: string, value: string) => bridge().secretSet(key,
 export const report = (line: string) => (globalThis as { xoloDesktop?: DesktopBridge }).xoloDesktop?.report(line)
 export const signIn = (baseUrl: string, provider: string) => bridge().signIn(baseUrl, provider)
 export const autorun = () => (globalThis as { xoloDesktop?: DesktopBridge }).xoloDesktop?.autorun === true
+export const richAutorun = () => (globalThis as { xoloDesktop?: DesktopBridge }).xoloDesktop?.rich === true

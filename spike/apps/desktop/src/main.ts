@@ -7,6 +7,7 @@ import { signInWithBrowser } from './sign-in'
 
 const webRoot = path.join(__dirname, 'web')
 const autotest = process.env.XOLO_SPIKE_AUTOTEST === '1'
+const richTest = process.env.XOLO_SPIKE_RICH === '1'
 
 // app://xolo/ is a non-http origin: Hermes' WebSocket gate trusts it and leaves auth to the ticket.
 protocol.registerSchemesAsPrivileged([
@@ -62,13 +63,53 @@ app.whenReady().then(async () => {
   ipcMain.on('xolo:report', (_e, line: string) => {
     console.log(`[renderer] ${line}`)
     if (autotest && /REPLAY SCENARIO: /.test(line)) setTimeout(() => app.quit(), 500)
+    if (richTest && /RICH CONTENT: /.test(line)) setTimeout(() => app.quit(), 500)
+    const shot = process.env.XOLO_SPIKE_SHOT
+    if (shot && /RICH: render checks/.test(line))
+      void BrowserWindow.getAllWindows()[0]?.webContents.capturePage().then(img => writeFile(shot, img.toPNG()))
   })
+
+  if (process.env.XOLO_SPIKE_FILES === '1') {
+    // Item 5 follow-up: can a remote client fetch a ::preview file? Prints statuses and field names
+    // only, never file contents.
+    const stored = (await readSecrets())['spike.host']
+    if (!stored) throw new Error('no saved host')
+    const host = JSON.parse(safeStorage.decryptString(Buffer.from(stored, 'base64'))) as { baseUrl: string; token: string }
+    const base = host.baseUrl.replace(/\/+$/, '')
+    const get = async (p: string) => {
+      const res = await net.fetch(`${base}${p}`, { headers: { Authorization: `Bearer ${host.token}` } })
+      const text = await res.text()
+      let keys = ''
+      try {
+        keys = Object.keys(JSON.parse(text) as object).join(',')
+      } catch {
+        keys = '(not JSON)'
+      }
+      console.log(`[files] GET ${p.split('?')[0]} -> ${res.status} ${res.headers.get('content-type')} ${text.length} bytes; keys ${keys}`)
+      return { status: res.status, text }
+    }
+    const list = await get('/api/files')
+    if (list.status === 200) {
+      const entries = (JSON.parse(list.text) as { entries?: Array<{ name?: string; path?: string; is_directory?: boolean; mime_type?: string }> }).entries ?? []
+      console.log(`[files] root has ${entries.length} entries; entry fields ${Object.keys(entries[0] ?? {}).join(',')}`)
+      const file = entries.find(e => e.is_directory === false && /text|html|json|markdown/.test(e.mime_type ?? ''))
+      if (file) await get(`/api/files/read?path=${encodeURIComponent(file.path ?? file.name ?? '')}`)
+    }
+    app.quit()
+    return
+  }
 
   const win = new BrowserWindow({
     width: 900,
     height: 800,
     show: !autotest,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true }
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      // The rich content test times animation frames; Chromium pauses them in a covered window.
+      backgroundThrottling: !richTest
+    }
   })
   win.webContents.on('console-message', e => console.log(`[console] ${e.message}`))
   await win.loadURL('app://xolo/')

@@ -4,3 +4,4 @@ dist/
 .expo/
 apps/mobile/ios/
 apps/mobile/android/
+apps/mobile/rich/katex-fonts.generated.css

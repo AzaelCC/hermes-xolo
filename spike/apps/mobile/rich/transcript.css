@@ -1,0 +1,18 @@
+/* Spike stand-in for the Tailwind styles streamdown expects. */
+html, body, #root { height: 100%; margin: 0; }
+.scroller { height: 100%; min-height: 300px; overflow-y: auto; font: 15px/1.45 system-ui, -apple-system, sans-serif; color: #1d1d1f; background: #fff; }
+.msg { padding: 8px 14px; overflow-wrap: anywhere; }
+.msg.user { background: #f1f3f6; }
+.msg p { margin: 6px 0; }
+.msg pre { overflow-x: auto; padding: 10px; border-radius: 6px; background: #f6f8fa; font: 13px/1.4 ui-monospace, Menlo, monospace; }
+.msg code { font-family: ui-monospace, Menlo, monospace; }
+.msg table { border-collapse: collapse; margin: 6px 0; }
+.msg th, .msg td { border: 1px solid #ddd; padding: 4px 8px; }
+.katex-display { overflow-x: auto; overflow-y: hidden; }
+.mermaid { min-height: 40px; }
+.mermaid svg { max-width: 100%; height: auto; }
+.preview { display: block; width: 100%; max-width: 960px; border: 0; }
+.preview-missing, .mermaid-error { color: #b00; }
+/* streamdown code blocks: one block per line, token colors from --sdm-c (Tailwind does this upstream). */
+[data-streamdown="code-block-body"] code > span { display: block; min-height: 1.4em; }
+[data-streamdown="code-block-body"] code > span > span { color: var(--sdm-c, inherit); }
