@@ -347,14 +347,20 @@ real UI is Phase 1.
 
 - Whether `expo-sqlite/kv-store` works in the react-native-web build, or desktop needs only its own
   `DocumentStore` (it does by this design; the question is whether web tests can use the same one):
-  settled in the data task.
+  settled in [#45](https://github.com/AzaelCC/xolo-archive/issues/45).
 
-Tasks are sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29); this table
-gets their numbers then.
+Tasks were sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29). The
+issues carry the order (blocked-by links) and the scope of each.
 
 | Section | Issue |
 |---|---|
-| §3 documents, §4 secrets, §5 repositories, §6 `AppApi` | (#29) |
-| §7.2 platform adapters (mobile, desktop) | (#29) |
-| §7 the first app, §8 | (#29) |
+| §3 documents, §4 secrets (index, cleanup, write queue) | [#42](https://github.com/AzaelCC/xolo-archive/issues/42) |
+| §5 repositories and cache, §6 `AppApi` | [#43](https://github.com/AzaelCC/xolo-archive/issues/43) |
+| §7.2 the loopback receiver module (mobile) | [#44](https://github.com/AzaelCC/xolo-archive/issues/44) |
+| §4.1, §7.2, §7.4 the other mobile adapters and platform settings | [#45](https://github.com/AzaelCC/xolo-archive/issues/45) |
+| §4.2, §7.2 the desktop adapters | [#46](https://github.com/AzaelCC/xolo-archive/issues/46) |
+| §6, §7.5 over IPC on desktop | [#47](https://github.com/AzaelCC/xolo-archive/issues/47) |
+| §7.1, §7.3, §7.6 (hosts, sign-in), §8 | [#48](https://github.com/AzaelCC/xolo-archive/issues/48) |
+| §7.5, §7.6 (sessions, session), §7.7 | [#49](https://github.com/AzaelCC/xolo-archive/issues/49) |
+| §9 the whole app: Phase 0 exit criteria on every platform | [#50](https://github.com/AzaelCC/xolo-archive/issues/50) |
 | Wrap-up: mark Implemented, reconcile `ARCHITECTURE.md` | [#12](https://github.com/AzaelCC/xolo-archive/issues/12) |

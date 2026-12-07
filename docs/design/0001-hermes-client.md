@@ -563,22 +563,25 @@ release, as in the spike.
 Open questions (the task that meets one answers it in its PR and updates this section):
 
 - Whether `gateway.ready` always carries `replay_epoch` on canonical gateways, or only per session:
-  observed in the gateway task and the live suite.
+  observed in [#38](https://github.com/AzaelCC/xolo-archive/issues/38) and the live suite ([#41](https://github.com/AzaelCC/xolo-archive/issues/41)).
 - Whether `POST /api/auth/ws-ticket` mints a ticket for a deployment session token
   (`_require_session` in `dashboard_auth/routes.py`). If it does, §5.2 step 3 is never needed and is
-  removed: checked by the live suite with a session token.
+  removed: checked by the live suite with a session token ([#41](https://github.com/AzaelCC/xolo-archive/issues/41)).
 - Whether to create sessions with a longer orphan grace, if Hermes lets a client ask for one: checked
-  in the gateway task.
+  in [#38](https://github.com/AzaelCC/xolo-archive/issues/38).
 
-Tasks are sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29); this table
-gets their numbers then.
+Tasks were sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29). The
+issues carry the order (blocked-by links) and the scope of each.
 
 | Section | Issue |
 |---|---|
-| §3 Foundation, `HermesError`, `Secret`, cleartext gate | (#29) |
-| §4 Sign-in, `Credentials`, adapters for sign-in | (#29) |
-| §5 `HostApi`, tickets, socket preparation | (#29) |
-| §6 `GatewayConnection`: dial, loop, resync, wake | (#29) |
-| §7 Desktop IPC split | (#29) |
-| §9 Live suite | (#29) |
+| §3 Foundation, `HermesError`, `Secret`, cleartext gate | [#35](https://github.com/AzaelCC/xolo-archive/issues/35) |
+| §4 Sign-in, `Credentials` | [#36](https://github.com/AzaelCC/xolo-archive/issues/36) |
+| §5 `HostApi`, tickets, socket preparation | [#37](https://github.com/AzaelCC/xolo-archive/issues/37) |
+| §6.1–§6.3 `GatewayConnection`: dial and loop | [#38](https://github.com/AzaelCC/xolo-archive/issues/38) |
+| §6.4–§6.5 Resync and wake | [#39](https://github.com/AzaelCC/xolo-archive/issues/39) |
+| §7 Desktop IPC split: the package side | [#40](https://github.com/AzaelCC/xolo-archive/issues/40) |
+| §7 Desktop IPC split: Electron's side | [#47](https://github.com/AzaelCC/xolo-archive/issues/47) (feature #10) |
+| §3.6, §4.3 The platform adapters | [#44](https://github.com/AzaelCC/xolo-archive/issues/44), [#45](https://github.com/AzaelCC/xolo-archive/issues/45), [#46](https://github.com/AzaelCC/xolo-archive/issues/46) (feature #10) |
+| §9 Live suite | [#41](https://github.com/AzaelCC/xolo-archive/issues/41) |
 | Wrap-up: mark Implemented, reconcile `ARCHITECTURE.md` | [#11](https://github.com/AzaelCC/xolo-archive/issues/11) |
