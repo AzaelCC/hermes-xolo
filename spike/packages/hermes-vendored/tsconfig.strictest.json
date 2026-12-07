@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src/gateway-contract.generated.ts", "src/json-rpc-channel.ts", "src/json-rpc-gateway.ts", "src/gateway-events.ts"]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "xolo-spike",
+  "private": true,
+  "scripts": {
+    "check": "pnpm -r --if-present typecheck && pnpm -r --if-present test"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@xolo/hermes-vendored",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./scenario/*": "./scenario/*.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.strictest.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "hermes-compiler": "^250829098.0.19",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

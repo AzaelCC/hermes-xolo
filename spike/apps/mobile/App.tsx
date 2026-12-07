@@ -1,0 +1,81 @@
+// Spike #22 prototype: one self-test screen. Throwaway code.
+import { useEffect, useRef, useState } from 'react'
+import { Button, Platform, ScrollView, Text, TextInput, View } from 'react-native'
+import { connectGateway, runReplayScenario, runtimeChecks, streamAndRecover, type HostConfig } from '@xolo/probe'
+import { openSocket, platformName, post, prepareSocket, report, secretGet, secretSet } from './platform'
+
+export default function App() {
+  const [lines, setLines] = useState<string[]>([])
+  const [host, setHost] = useState<HostConfig>({ baseUrl: '', token: '', headerName: '', headerValue: '' })
+  const [streamed, setStreamed] = useState('')
+  const started = useRef(Date.now())
+  const log = (line: string) => {
+    const stamped = `${((Date.now() - started.current) / 1000).toFixed(1)}s ${line}`
+    report(stamped)
+    setLines(prev => [...prev, stamped])
+  }
+
+  useEffect(() => {
+    log(`platform ${Platform.OS}/${platformName} ${String(Platform.Version)}; engine ${'HermesInternal' in globalThis ? 'Hermes JS' : 'other'}`)
+    for (const c of runtimeChecks()) log(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}: ${c.note}`)
+    runReplayScenario().then(
+      r => log(r.ok ? 'REPLAY SCENARIO: PASS' : `REPLAY SCENARIO: FAIL ${JSON.stringify(r.text)}`),
+      e => log(`REPLAY SCENARIO: ERROR ${String(e)}`)
+    )
+    // Item 7: the saved host and token survive a restart.
+    secretGet('spike.host').then(
+      saved => {
+        if (saved) {
+          setHost(JSON.parse(saved) as HostConfig)
+          log('restored host and token from the secret store')
+        }
+      },
+      e => log(`secret store read failed: ${String(e)}`)
+    )
+  }, [])
+
+  const run = async () => {
+    try {
+      await secretSet('spike.host', JSON.stringify(host))
+      const custom: Record<string, string> = {}
+      if (host.headerName && host.headerValue) custom[host.headerName] = host.headerValue
+      await prepareSocket(host.baseUrl.replace(/^http/, 'ws'), custom)
+      const gateway = await connectGateway(host, { post, openSocket, log })
+      log('GATEWAY CONNECT: PASS')
+      await streamAndRecover(gateway, log, setStreamed)
+    } catch (error) {
+      log(`ERROR ${String(error)}`)
+    }
+  }
+
+  const field = (key: keyof HostConfig, placeholder: string, secure = false) => (
+    <TextInput
+      autoCapitalize="none"
+      autoCorrect={false}
+      secureTextEntry={secure}
+      placeholder={placeholder}
+      value={host[key] ?? ''}
+      onChangeText={v => setHost(h => ({ ...h, [key]: v }))}
+      style={{ borderWidth: 1, borderColor: '#999', padding: 8, marginVertical: 4 }}
+    />
+  )
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 60 }}>
+      <Text style={{ fontSize: 20, fontWeight: '600' }}>Xolo spike #22</Text>
+      {field('baseUrl', 'https://host:port')}
+      {field('token', 'session token', true)}
+      {field('headerName', 'custom header name (optional)')}
+      {field('headerValue', 'custom header value', true)}
+      <Button title="Connect, stream, recover" onPress={() => void run()} />
+      <View style={{ marginTop: 12 }}>
+        {lines.map((l, i) => (
+          <Text key={i} style={{ fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 11 }}>
+            {l}
+          </Text>
+        ))}
+      </View>
+      <Text style={{ marginTop: 12, fontSize: 11 }}>{streamed.slice(-600)}</Text>
+    </ScrollView>
+  )
+}
