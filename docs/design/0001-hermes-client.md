@@ -4,100 +4,123 @@
 - **Feature issue:** [#9](https://github.com/AzaelCC/xolo-archive/issues/9)
 - **PRD:** n/a (infrastructure)
 - **Decisions:** [ADR 0002](../adr/0002-depend-on-hermes-only.md),
-  [ADR 0003](../adr/0003-generate-contract-from-pinned-spec.md),
-  [ADR 0004](../adr/0004-native-sign-in-with-loopback-redirect.md)
+  [ADR 0004](../adr/0004-native-sign-in-with-loopback-redirect.md),
+  [ADR 0005](../adr/0005-one-typescript-app-expo-and-electron.md),
+  [ADR 0006](../adr/0006-vendor-hermes-typescript.md)
 
 Sections are numbered so tasks can point at them. Hermes facts below are from hermes-agent at the
 commit pinned in `spec/hermes/contract.properties` (`7e39facb`); file paths are in that repo. Code
 sketches show the shape other tasks rely on; names may change in review, but only together with
-this document while it is Accepted.
+this document while it is Accepted. This rewrite replaces the Kotlin design (see git history); what
+spike #22 learned is in [ADR 0005](../adr/0005-one-typescript-app-expo-and-electron.md), Spike
+results.
 
 ## 1. Context and goals
 
-`:protocol` already gives us generated contract types, `JsonRpcChannel` (requests, server requests,
-heartbeat, capabilities handshake) and `ReconnectBackoff`. It does no I/O. `:hermes-client` adds
+The vendored package (ADR 0006) gives us Hermes' contract types, `JsonRpcRequestChannel` and
+`JsonRpcGatewayClient`: requests, server requests, heartbeat, and replay of missed events after a
+reconnect. It does no HTTP and never decides when to reconnect. `@xolo/hermes-client` adds
 everything between "the user typed a URL" and "a live, typed gateway connection that never loses an
 event":
 
-- the HTTP foundation: host configuration, transport security, one shared HTTP client, errors;
+- the HTTP foundation: host configuration, transport security, errors;
 - sign-in and keeping it alive;
-- minting a ticket and dialling the gateway WebSocket;
-- reconnecting and replaying missed events;
+- minting a ticket and dialling the gateway;
+- the reconnect loop, and resyncing sessions after a reconnect;
+- the split across Electron's two processes on desktop;
 - an opt-in live test suite against a real Hermes.
 
-**Goals.** Correct before fast: no lost or duplicated events, no hanging calls, no secret in a log.
-Pure Kotlin, so all of it is tested on the JVM with virtual time.
+**Goals.** Correct before fast: no lost or duplicated events, no hanging calls, no secret in a log
+or in UI state. Everything except the platform adapters (§3) is plain TypeScript, tested with
+Vitest and fake timers.
 
-**Non-goals.** Android pieces (Custom Tabs, connectivity callbacks, Keystore): `:hermes-client`
-defines interfaces for them and `:data` and `:app` implement them ([design 0002](0002-device-data-and-first-app.md)).
-Persistence of anything. UI. Push. Plugin routes.
+**Non-goals.** Storing anything other than credentials (hosts and caches are
+[design 0002](0002-device-data-and-first-app.md)). UI. Push. Plugin routes. Live voice (it uses the
+same `HostApi`, but its design comes with its phase).
 
 ## 2. Overview
 
 ```
-            :app / :feature-*           (view models: state only, never secrets)
-                    │
-          ┌─────────▼──────────┐
-          │ HermesHostClient   │  one per host: http + auth + gateway, a CoroutineScope it owns
-          └─┬────────┬───────┬─┘
-            │        │       │
-     ┌──────▼──┐ ┌───▼────┐ ┌▼──────────────┐
-     │HermesHttp│ │Auth    │ │GatewayClient  │  reconnect loop, replay, event flow  (§6)
-     │ (§3)     │ │ (§4)   │ │  └ GatewayDial│  one ticket + one socket + channel   (§5)
-     └─────┬────┘ └───┬────┘ └──────┬────────┘
-           │          │             │
-           └──── OkHttp (one shared client, derived per host) ───┘
-                                    │
-                              :protocol (JsonRpcChannel, contract types, ReconnectBackoff)
-
-Interfaces implemented outside the module:
-  CredentialStore (:data)   BrowserLauncher (:app)   NetworkMonitor (:app)
+   UI runtime  (mobile: the app's JS; desktop: the renderer)
+   ┌──────────────────────────────────────────────────────────────┐
+   │ screens / stores: state only, never secrets                  │
+   │        │                                                     │
+   │  GatewayConnection (§6) ─── wraps ──▶ JsonRpcGatewayClient   │
+   │        │   reconnect loop, resync           (vendored)       │
+   │        │ mintTicket, request                    │ socket      │
+   │        ▼                                        ▼             │
+   │  HostApi (§4–§5) ◀──── desktop: IPC proxy (§7) │ SocketOpener │
+   └────────┼───────────────────────────────────────┼─────────────┘
+            │ mobile: same runtime                   │
+   Trusted runtime (mobile: the app's JS; desktop: Electron main)
+   ┌────────▼───────────────────────────────────────┼─────────────┐
+   │  HostSession: config, cleartext gate, HTTP, Credentials,     │
+   │               browser sign-in, ticket minting                │
+   │     uses: HttpTransport, SecretStore, LoopbackReceiver,      │
+   │           BrowserLauncher, Random                            │
+   └──────────────────────────────────────────────────────────────┘
 ```
 
-Package layout under `io.github.azaelcc.xolo.hermes`: `http`, `auth`, `gateway`, and the root for
-`HermesHostClient` and `HostConfig`. Everything is `internal` unless listed in this document as
-public.
+| Package | Holds |
+|---|---|
+| Vendored (ADR 0006) | Hermes' four files from `apps/shared/src`, unchanged: `gateway-contract.generated.ts`, `json-rpc-channel.ts`, `json-rpc-gateway.ts`, `gateway-events.ts` |
+| `@xolo/hermes-client` | Everything in this design except the adapters; entry points `/host` (trusted runtime), `/gateway` (UI runtime), `/ipc` (§7) |
+| `apps/mobile`, `apps/desktop` | The platform adapters (§3.6), and the Electron IPC wiring |
 
-## 3. HTTP foundation
+**The traffic rule.** All traffic to a host goes through `@xolo/hermes-client`. Adapters provide
+primitives (send this HTTP request, open this socket) and are called only by it; no screen, store or
+other package calls `fetch` or opens a socket to a host. The cleartext gate (§3.2) depends on it.
+
+## 3. Foundation
 
 ### 3.1 Host configuration
 
-```kotlin
-public data class HostConfig(
-    val id: HostId,                 // stable local id, assigned by :data
-    val baseUrl: HttpUrl,           // https://host[:port][/prefix]; the prefix is kept on every path
-    val customHeaders: List<CustomHeader> = emptyList(),
-    val allowCleartext: Boolean = false,
-    val profile: String? = null,    // Hermes profile to open; null = the gateway's default
-)
-public data class CustomHeader(val name: String, val value: Secret)
+```ts
+export interface HostConfig {
+  id: HostId                    // stable local id, assigned by the host store (design 0002)
+  baseUrl: string               // https://host[:port][/prefix]; the prefix is kept on every path
+  customHeaders: CustomHeader[] // e.g. a Cloudflare Access token
+  allowCleartext: boolean
+  profile?: string              // Hermes profile to open; absent: the gateway's default
+}
+export interface CustomHeader { name: string; value: Secret }
 ```
 
-`Secret` is a value class whose `toString()` is `"Secret(***)"`; it is how every token, ticket and
-secret header value travels inside the module (§8).
+`Secret` (§8) is how every token, ticket and secret header value travels inside the package.
 
 ### 3.2 Transport security
 
-Cleartext `http://` is refused unless **both**: the host opted in (`allowCleartext`), and its address
-is loopback, private LAN (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`, `fe80::/10`), Tailscale
-CGNAT (`100.64.0.0/10`) or a `*.ts.net` name. The check runs on the parsed URL before any socket is
-opened; a host name other than `*.ts.net` is resolved first and every resolved address must be
-allowed. HTTPS uses the platform's trust store; no custom pinning in Phase 0.
+Cleartext `http://` and `ws://` are refused unless **both**: the host opted in (`allowCleartext`),
+and its host name is one of:
 
-This policy is the only cleartext gate in the app: the platform's network security config allows
-cleartext and relies on it ([design 0002 §7.3](0002-device-data-and-first-app.md#73-network-security-config)).
+- an IP literal that is loopback, private LAN (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`,
+  `fe80::/10`) or Tailscale CGNAT (`100.64.0.0/10`);
+- `localhost`, a single-label name (`nas`), or a name under `.local`, `.home.arpa` or `.ts.net`.
 
-### 3.3 One HTTP client
+The check runs on the parsed URL before any request is sent. Unlike the Kotlin design, names are not
+resolved first: React Native has no DNS API. The opt-in is what guards against a LAN name that
+resolves somewhere public. HTTPS uses the platform's trust store; no pinning in Phase 0.
 
-One `OkHttpClient` per process, derived per host with `newBuilder()` (shared pool and dispatcher).
-Per host it adds an interceptor that:
+This is the only cleartext gate. The platforms are configured to allow cleartext and rely on it:
+Android's network security config, iOS App Transport Security, nothing on desktop
+([design 0002](0002-device-data-and-first-app.md)). The spike found that an Android release build
+refuses cleartext unless configured (ADR 0005, Consequences).
 
-- adds the host's custom headers;
-- drops user headers Hermes manages itself: `Authorization`, `Cookie`, `Host`,
-  `X-Hermes-Session-Token`, `X-Hermes-Gateway-Ticket`, `X-Hermes-Window-Ticket` (case-insensitive);
-- adds `Authorization: Bearer <token>` when the call is authenticated (§4.6).
+### 3.3 Requests
 
-Timeouts: connect 15 s, read 30 s; the WebSocket uses its own (§5).
+`HostSession` builds every request: the base URL with its prefix, the host's custom headers, and
+`Authorization: Bearer <token>` when the call is authenticated (§4.5). It drops user headers Hermes
+manages itself: `Authorization`, `Cookie`, `Host`, `Origin`, `X-Hermes-Session-Token`,
+`X-Hermes-Gateway-Ticket`, `X-Hermes-Window-Ticket` (case-insensitive).
+
+**Paths stay on the host.** Every path, including those `HostApi.request` receives from the UI
+runtime (§5.1), must start with a single `/` and contain no scheme, no authority (`//`), no
+backslash, no `..` or `.` segment, and no percent-encoded `/`, `\` or `.`. The URL is the base URL's
+origin and prefix followed by that path, and the result is checked to keep both. Anything else is
+rejected before a request is built, so the bearer and the custom headers can only go to the host
+they belong to.
+
+Timeouts: 15 s to connect plus 30 s for the response, through `AbortSignal`.
 
 ### 3.4 Public endpoints
 
@@ -106,27 +129,76 @@ Timeouts: connect 15 s, read 30 s; the WebSocket uses its own (§5).
 | `status()` | `GET /api/status` | Reachability and version |
 | `providers()` | `GET /api/auth/providers` | `{providers:[{name, display_name, supports_password}]}`. An empty list is valid (session-token-only or loopback deployments). 503: no provider registered |
 
-Responses decode with `GatewayJson` (ignore unknown keys).
+Bodies are parsed as JSON and read defensively: unknown fields are ignored, and a missing or
+mistyped field the caller needs is `Malformed`.
 
 ### 3.5 Errors
 
-Nothing from OkHttp or kotlinx.serialization crosses the module's public API. Every call returns
-`HermesResult<T>` (or throws `HermesException` carrying one `HermesError`; pick one style in #1 and
-use it everywhere):
+Every failure is a `HermesError`, thrown. The vendored client throws plain `Error`s, and wrapping
+them in a result type at every call site would cost more than it gives.
 
-```kotlin
-public sealed interface HermesError {
-    data class Unreachable(val cause: String) : HermesError      // DNS, connect, timeout
-    data class Tls(val cause: String) : HermesError
-    data object CleartextRefused : HermesError
-    data object Unauthorized : HermesError                       // 401 other than session_expired
-    data object SessionExpired : HermesError                     // must sign in again (§4)
-    data class RateLimited(val retryAfter: Duration?) : HermesError   // 429
-    data class Server(val status: Int) : HermesError             // 5xx
-    data class Unexpected(val status: Int) : HermesError         // other 4xx
-    data class Malformed(val detail: String) : HermesError       // body did not decode
+```ts
+export class HermesError extends Error {
+  constructor(readonly detail: HermesErrorDetail) { super(describe(detail)) }
 }
+export type HermesErrorDetail =
+  | { kind: 'unreachable'; cause: string }           // DNS, connect, timeout, offline
+  | { kind: 'tls'; cause: string }
+  | { kind: 'cleartextRefused' }
+  | { kind: 'unauthorized' }                         // 401 other than session_expired
+  | { kind: 'sessionExpired' }                       // must sign in again (§4)
+  | { kind: 'rateLimited'; retryAfterMs?: number }   // 429
+  | { kind: 'server'; status: number }               // 5xx
+  | { kind: 'unexpected'; status: number }           // other 4xx
+  | { kind: 'malformed'; detail: string }            // body did not parse or lacked a field
+  | { kind: 'notConnected' }                         // gateway call while not open (§6)
+  | { kind: 'rpc'; code: number; message: string }   // the gateway answered a call with an error
+  | { kind: 'timeout' }                              // a gateway call got no answer in time
+  | { kind: 'invalidPath' }                          // §3.3
 ```
+
+`detail` is plain JSON, so it crosses the IPC boundary (§7) as is. No message contains a secret
+(§8).
+
+### 3.6 Platform adapters
+
+```ts
+export interface HttpTransport {          // mobile: fetch; desktop main: net.fetch
+  send(req: { method: string; url: string; headers: Record<string, string>; body?: string;
+              signal: AbortSignal }): Promise<{ status: number; headers: Record<string, string>; body: string }>
+}
+export interface SecretStore {            // mobile: expo-secure-store; desktop main: safeStorage (async API)
+  get(key: string): Promise<string | null>
+  set(key: string, value: string): Promise<void>
+  delete(key: string): Promise<void>
+}
+export interface LoopbackReceiver {       // mobile: our Expo module; desktop main: node:http
+  /** Binds 127.0.0.1 on a free port; every request is answered with `page`. Returns the port. */
+  start(page: string): Promise<number>
+  /** The request target (path and query) of the next request; rejects after `timeoutMs`. */
+  next(timeoutMs: number): Promise<string>
+  stop(): void
+}
+export interface BrowserLauncher {        // mobile: expo-web-browser; desktop main: shell.openExternal
+  open(url: string): void
+  close(): void                           // dismisses an in-app tab where there is one; else no-op
+}
+export interface Random {                 // mobile: expo-crypto; desktop main: node:crypto
+  bytes(n: number): Uint8Array
+  sha256(data: Uint8Array): Promise<Uint8Array>
+}
+export type SocketOpener =                // mobile: React Native WebSocket; desktop renderer: §7.3
+  (url: string, protocols: string[], headers: Record<string, string>) => WebSocket
+```
+
+Adapter facts the spike established (ADR 0005, Spike results item 2):
+
+- **Android freezes the app while the sign-in Custom Tab is in front**, so its loopback receiver
+  holds a `shortService` foreground service (API 34+, about a 3-minute cap) from `start` until
+  `stop`. Without it the callback reaches a frozen process and sign-in hangs.
+- `expo-web-browser`'s `dismissBrowser()` returns `undefined` on Android, not a promise;
+  `BrowserLauncher.close` must not chain on it.
+- React Native has no Web Crypto (`crypto` is undefined), hence `Random`.
 
 ## 4. Sign-in
 
@@ -137,8 +209,8 @@ public sealed interface HermesError {
 | Browser sign-in ([ADR 0004](../adr/0004-native-sign-in-with-loopback-redirect.md)) | `providers()` is non-empty | Provider access token | Yes |
 | Session token | The host's operator gave the user the deployment's session token (`HERMES_DASHBOARD_SESSION_TOKEN`); the only option when `providers()` is empty | The pasted token | No |
 
-The app never collects a password: password providers are handled by Hermes' own `/login` page
-inside the browser flow.
+The app never collects a password: password providers are handled by Hermes' own `/login` page in
+the browser.
 
 ### 4.2 Browser sign-in, step by step
 
@@ -146,293 +218,367 @@ Hermes: `hermes_cli/dashboard_auth/routes.py` and `native_flow.py`. Reference cl
 `apps/desktop/electron/native-oauth.ts`.
 
 1. Generate a PKCE verifier (32 random bytes, base64url) and its S256 challenge, and a `state`
-   (16 random bytes), all from `SecureRandom`.
-2. Start a `LoopbackReceiver` (§4.3) and get its port.
-3. Ask the `BrowserLauncher` to open
-   `GET {base}/auth/native/authorize?provider=<name>&code_challenge=<c>&code_challenge_method=S256&redirect_uri=http://127.0.0.1:<port>/callback&state=<s>`.
-   With several providers the user picked one in our UI; Hermes also shows its own chooser when
+   (16 random bytes), from `Random`.
+2. `LoopbackReceiver.start(page)`; `page` is a short "Signed in, return to Xolo" document.
+3. `BrowserLauncher.open(
+   {base}/auth/native/authorize?provider=<name>&code_challenge=<c>&code_challenge_method=S256&redirect_uri=http://127.0.0.1:<port>/callback&state=<s>)`.
+   Hermes accepts only an IP-literal loopback redirect, so it is `127.0.0.1`, never `localhost`.
+   With several providers the user picked one in our UI; Hermes shows its own chooser when
    `provider` is omitted.
-4. The user signs in in the browser. Hermes redirects to
-   `http://127.0.0.1:<port>/callback?code=…&state=…` (or `?error=…`).
-5. The receiver checks `state` (constant-time compare), answers with a small "Return to Xolo" page,
-   and stops.
+4. The user signs in in the browser. Hermes redirects to `/callback?code=…&state=…` (or `?error=…`).
+5. Read targets with `next()` until one is `GET /callback` with a `state` that matches (constant-time
+   compare). Other paths (a favicon) are ignored. Then `stop()` and `BrowserLauncher.close()`.
 6. `POST {base}/auth/native/token` with `{code, code_verifier}` →
    `{access_token, refresh_token, token_type:"Bearer", expires_at, provider, user_id}`. Any failure
    is a generic 400 (the code is consumed either way): report "sign-in failed, try again".
-7. Store the `AuthSession` (§4.5) through the `CredentialStore` and confirm with `GET /api/auth/me`.
+7. Save the `AuthSession` (§4.4) and confirm with `GET /api/auth/me`.
 
-The whole flow is one `suspend fun signInWithBrowser(provider: String?): HermesResult<Identity>`.
-Cancelling the coroutine stops the receiver. The flow times out after 10 minutes.
+The flow is `signInWithBrowser(provider?: string, signal?: AbortSignal): Promise<Identity>`.
+Aborting stops the receiver. It times out after 10 minutes. The UI disables the sign-in button while
+a flow runs: a second flow would replace the first one's receiver.
 
-### 4.3 Loopback receiver
+Seen in the spike: Hermes keeps pending flows in memory, so a host restart during sign-in makes the
+callback fail with Hermes' "Sign-in failed" page. Retrying works.
 
-A `ServerSocket` bound to `127.0.0.1` on port 0, plain JVM, no HTTP library. It accepts connections
-until one is a well-formed `GET /callback?...` (other paths get 404 and are ignored, so a browser's
-favicon request does not end the flow), answers it, and closes. It reads at most 8 KiB per request
-and times out idle connections after 10 seconds. It is never bound to any other interface.
+### 4.3 Loopback receiver contract
 
-### 4.4 Platform interfaces
+Every implementation binds `127.0.0.1` only, on port 0, and never another interface. It reads at
+most 8 KiB per request, times out an idle connection after 10 s, and answers every request with
+`page`. It keeps accepting until `stop()`, so a stray request does not end the flow; §4.2 decides
+which request counts.
 
-```kotlin
-public fun interface BrowserLauncher {        // :app implements with Custom Tabs
-    public suspend fun open(url: HttpUrl)
-}
-public interface CredentialStore {            // :data implements with the Keystore; tests use memory
-    public suspend fun load(host: HostId): AuthSession?
-    public suspend fun save(host: HostId, session: AuthSession)
-    public suspend fun clear(host: HostId)
+### 4.4 AuthSession and storage
+
+```ts
+export interface AuthSession {
+  method: 'browser' | 'sessionToken'
+  accessToken: Secret
+  refreshToken?: Secret
+  expiresAt?: number             // epoch ms; absent: does not expire
+  provider?: string
+  userId?: string
 }
 ```
 
-### 4.5 AuthSession
+`HostSession` persists it through `SecretStore` under `hermes.auth.<hostId>`, serialised with the
+secrets revealed only for that write. It never reaches the UI runtime on desktop, and never reaches
+UI state anywhere; screens see `Identity` (display name, user id, provider).
 
-```kotlin
-public data class AuthSession(
-    val method: SignInMethod,          // BROWSER or SESSION_TOKEN
-    val accessToken: Secret,
-    val refreshToken: Secret?,         // null for session tokens
-    val expiresAt: Instant?,           // null: does not expire
-    val provider: String?,
-    val userId: String?,
-)
-```
+### 4.5 Credentials: a valid token on demand
 
-It is public only so `:data` can persist it; it never reaches view models (they see `Identity`:
-display name, user id, provider).
+`Credentials` is the only thing that hands out a bearer token:
 
-### 4.6 Credentials: a valid token on demand
-
-`Credentials` is the only thing in the module that hands out a bearer token:
-
-- `suspend fun bearer(): Secret` returns the stored access token, refreshing first when it expires
-  within 60 seconds.
-- Refresh is **single-flight**: concurrent callers wait on one refresh (a `Mutex` plus a check that
-  the token is still the one that expired).
+- `bearer(): Promise<Secret>` returns the stored access token, refreshing first when it expires
+  within 60 s.
+- Refresh is **single-flight**: concurrent callers share one promise, and a refresh is skipped if the
+  token is no longer the one that expired.
 - `POST {base}/auth/native/refresh {refresh_token, provider}`:
   - 200: save the new session (Hermes rotates refresh tokens; the old one is dead).
-  - 401 `{"error":"session_expired"}`: clear the store, emit `AuthState.SignedOut`.
-  - 503: keep the tokens, return `Unreachable`; the caller retries later.
+  - 401 `{"error":"session_expired"}`: clear the store, move to `signedOut`.
+  - 503: keep the tokens and throw `unreachable`; the caller retries later.
 - An authenticated call that gets 401 refreshes once and retries once; a second 401 is
-  `SessionExpired`.
-- Session tokens never refresh; a 401 with a session token is `SessionExpired`.
+  `sessionExpired`.
+- Session tokens never refresh; a 401 with a session token is `sessionExpired`.
 
-Every authenticated HTTP call sends `Authorization: Bearer <token>`. Hermes accepts that for
-native-app tokens and for the deployment session token (`hermes_cli/webapp_sign_in.py`,
-`dashboard_auth/middleware.py`).
+Hermes accepts `Authorization: Bearer` for native-app tokens and for the deployment session token
+(`hermes_cli/webapp_sign_in.py`, `dashboard_auth/middleware.py`).
 
-`AuthState` (`SignedOut`, `SignedIn(identity)`, `Expired`) is exposed as a `StateFlow`.
+`AuthState` is `{ kind: 'signedOut' } | { kind: 'signedIn'; identity } | { kind: 'expired' }`,
+observable with `onAuthState(handler): () => void`.
 
-### 4.7 Sign-out
+### 4.6 Sign-out
 
-Local only: clear the `CredentialStore` and close the gateway. Hermes' `/auth/logout` revokes
-cookie sessions and has nothing to revoke for a bearer client; we do not call it. Native-app
-refresh tokens expire on their own (30 days for the bundled password provider).
+Local only: clear the stored session and stop the gateway. Hermes' `/auth/logout` revokes cookie
+sessions and has nothing to revoke for a bearer client; we do not call it. Native-app refresh tokens
+expire on their own (30 days for the bundled password provider).
 
-## 5. Gateway connection: one dial
+## 5. Tickets and the HostApi
 
-`GatewayDial` is one attempt: ticket, socket, channel. It never retries; §6 does.
+### 5.1 HostApi
 
-### 5.1 Ticket
+What the UI runtime may ask of the trusted runtime. It is the IPC surface on desktop (§7), so every
+argument and result is plain JSON, and no method returns a token.
 
-`POST {base}/api/webapp/socket-ticket?socket=gateway[&profile=<p>]` with the bearer →
-`{ticket, ttl_seconds}` (`hermes_cli/web_routers/webapp.py`). Tickets are single-use and live 30
-seconds, so one is minted immediately before every dial and never cached.
-
-We use this endpoint rather than the older `POST /api/auth/ws-ticket` because it is the one the
-gateway's web app uses: it is scoped to one socket, it binds a profile, and it works with a session
-token on loopback binds, where `/api/auth/ws-ticket` requires a provider session.
-
-### 5.2 Socket
-
-Dial `wss://{host}{prefix}/api/ws` (`ws://` only where §3.2 allows) with
-`Sec-WebSocket-Protocol: hermes-gateway-v1, hermes-gateway-ticket.<ticket>`, plus the host's custom
-headers. The ticket is never put in the URL. Hermes answers with `hermes-gateway-v1` only. Connect
-timeout 15 seconds (the time from dial to `gateway.ready`).
-
-### 5.3 Wiring the channel
-
-- On open: `channel.attach(transport)`; frames go to `channel.handleFrame(text)` in arrival order on
-  one coroutine (a single-consumer `Channel<String>` fed from OkHttp's callback thread).
-- `transport.send` is `WebSocket.send`, which is thread-safe; a `false` return detaches.
-- On close or failure: `channel.detach(error)`, which fails pending calls with
-  `GatewayNotConnectedException`.
-- `JsonRpcChannel.Listener.onHeartbeatFailure` closes the socket (code 4000, "heartbeat").
-
-### 5.4 Why a dial ended
-
-```kotlin
-public sealed interface DialEnd {
-    data object TicketRefused : DialEnd          // mint returned 401/403
-    data object UpgradeRefused : DialEnd         // handshake 401/403, or close 4401 / 4403 / 4408
-    data object Unavailable : DialEnd            // mint 404 (surface has no gateway), close 4404
-    data object TryLater : DialEnd               // close 1013, 1012, 1001, or mint 5xx / 503
-    data object HeartbeatLost : DialEnd
-    data class NetworkLost(val cause: String) : DialEnd
-    data object ClosedByUs : DialEnd
+```ts
+export interface HostApi {
+  status(): Promise<HostStatus>
+  providers(): Promise<Provider[]>
+  authState(): Promise<AuthState>
+  signInWithBrowser(provider?: string): Promise<Identity>
+  signInWithToken(token: string): Promise<Identity>   // the token enters here and goes to the store
+  signOut(): Promise<void>
+  mintTicket(): Promise<GatewayTicket>                 // §5.2
+  request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<unknown>
+  socketPrep(): Promise<SocketPrep>                    // §5.3
 }
+export type GatewayTicket =
+  | { kind: 'ticket'; ticket: string; expiresAt: number }  // single-use, 30 s
+  | { kind: 'urlToken' }                                    // §5.2 step 3: socketPrep's URL carries the token
 ```
 
-The gateway refuses upgrades either before accepting (an HTTP 403 handshake) or right after (close
-codes `4401` auth, `4403` host or origin, `4408` peer, `4404` disabled; `hermes_cli/web_server_chat.py`).
-Both map to the cases above.
+A ticket is a short-lived, single-use credential for one socket; it crosses into the UI runtime
+because the socket lives there. A token does not, with the one exception in §5.2 step 3.
 
-## 6. Staying connected: GatewayClient
+### 5.2 Minting a ticket
 
-One `GatewayClient` per host. It owns the reconnect loop and replay, and is what the rest of the
-app talks to. Replay follows `apps/shared/src/json-rpc-gateway.ts` (MIT); differences from it are
-listed in §6.6. Credit the source in the file header and in `NOTICE`.
+One is minted immediately before every dial and never cached.
+
+1. `POST {base}/api/webapp/socket-ticket?socket=gateway[&profile=<p>]` with the bearer →
+   `{ticket, ttl_seconds}`. Only Hermes' `webapp` surface mints these.
+2. On **404**: the host runs `gateway run` (the `gateway` or `dashboard` surface), whose policy sets
+   `gateway_ticket=False` (`hermes_cli/web_server_surface.py`, `web_routers/webapp.py`). Fall back to
+   `POST {base}/api/auth/ws-ticket`, which needs a provider session, and remember the choice for the
+   host until the next restart of the app.
+
+`/api/ws` redeems both kinds the same way. The spike ran against a `gateway run` host, so the
+fallback is the path that was proven on every device (ADR 0005, Spike results item 3).
+
+3. Only for a pasted session token, when neither endpoint mints a ticket for it: the gate also
+   accepts the token itself as `?token=` on the upgrade, verified like the bearer header
+   (`_ws_auth_reason` in `hermes_cli/web_server_chat.py`). Hermes Desktop's token mode dials this
+   way. It puts a long-lived secret in a URL, so it is the last resort: `mintTicket` returns
+   `{ kind: 'urlToken' }` instead of a ticket, `socketPrep` adds the token to the URL, socket URLs
+   are never logged, and on desktop that one URL is the only way the token reaches the renderer.
+   Whether `/api/auth/ws-ticket` already mints for a session token is an open question (§11).
+
+### 5.3 Socket preparation
+
+`SocketPrep` is `{ url: string; headers: Record<string, string> }`: the `wss://` URL of
+`{base}/api/ws` (`ws://` only where §3.2 allows) and the host's custom headers, revealed. The UI
+runtime passes both to its `SocketOpener`. On desktop the headers do not cross at all: `socketPrep`
+registers them with Electron main instead (§7.3) and returns an empty map.
+
+The ticket goes in `Sec-WebSocket-Protocol: hermes-gateway-v1, hermes-gateway-ticket.<ticket>`,
+never in the URL.
+
+## 6. Staying connected: GatewayConnection
+
+One `GatewayConnection` per host, in the UI runtime. It owns one vendored `JsonRpcGatewayClient` for
+the host's lifetime, so the client's replay cursors survive reconnects. It decides when to dial,
+which the vendored client never does.
 
 ### 6.1 Public surface
 
-```kotlin
-public class GatewayClient {
-    public val state: StateFlow<ConnectionState>
-    public val events: Flow<GatewayEvent>                  // live and replayed, in seq order per session
-    public suspend fun <P, R> call(method: RpcMethod<P, R>, params: P, timeout: Duration = …): R
-    public fun onRequest(handler: ServerRequestHandler): () -> Unit
-    public suspend fun replayBarrier(sessionId: String): Boolean   // §6.5
-    public fun start()                                     // begin connecting; idempotent
-    public fun stop()                                      // close and stay closed
+```ts
+export class GatewayConnection {
+  constructor(host: HostApi, openSocket: SocketOpener, options?: GatewayConnectionOptions)
+  request<T>(method: string, params?: Record<string, unknown>, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<T>
+  onEvent(handler: (event: GatewayEvent) => void): () => void
+  onRequest(handler: ServerRequestHandler): () => void
+  replayBarrier(sessionId: string): Promise<boolean>
+  get state(): ConnectionState
+  onState(handler: (state: ConnectionState) => void): () => void
+  start(): void                             // begin connecting; idempotent
+  stop(): void                              // close and stay closed
+  wake(): void                              // the app returned to the foreground, or the network came back (§6.5)
+  onResync(handler: (sessionIds: string[]) => void): () => void   // §6.4
 }
-public sealed interface ConnectionState {
-    data object Idle : ConnectionState
-    data class Connecting(val attempt: Int) : ConnectionState
-    data object Open : ConnectionState
-    data class Waiting(val retryIn: Duration, val last: DialEnd) : ConnectionState
-    data object SignInRequired : ConnectionState
-    data object Stopped : ConnectionState
-}
+export type ConnectionState =
+  | { kind: 'idle' }
+  | { kind: 'connecting'; attempt: number }
+  | { kind: 'open' }
+  | { kind: 'waiting'; retryInMs: number; last: DialEnd }
+  | { kind: 'signInRequired' }
+  | { kind: 'stopped' }
 ```
 
-`call` while not `Open` fails fast with `GatewayNotConnectedException`; callers do not queue calls
-across reconnects. `approval.respond` uses a 300-second timeout to match Hermes' own approval window.
+The vendored client stays private. `request` passes calls to it and turns what it throws into
+`HermesError`: not connected (it rejects at once while the socket is down) is `notConnected`, a
+JSON-RPC error answer is `rpc` with its code and message, and a deadline is `timeout`. So §3.5 holds
+for gateway calls too. `onEvent`, `onRequest` and `replayBarrier` pass through to the client. Calls
+are not queued across reconnects: a queued approval could land minutes late. `approval.respond` uses the vendored
+`APPROVAL_RESPOND_TIMEOUT_MS` (300 s), Hermes' own approval window.
 
-### 6.2 The loop
+### 6.2 One dial
+
+1. `host.mintTicket()` and `host.socketPrep()`.
+2. Give the vendored client a `socketFactory` that calls
+   `openSocket(prep.url, ['hermes-gateway-v1', 'hermes-gateway-ticket.' + ticket], prep.headers)`,
+   then `client.connect(prep.url)`. With `urlToken` the protocols are `['hermes-gateway-v1']` and
+   the URL carries the token. The client's connect timeout is 15 s (dial to `gateway.ready`).
+3. Watch the client's `onSocketClose` to learn why the socket ended:
+
+```ts
+export type DialEnd =
+  | { kind: 'ticketRefused' }    // mint 401/403
+  | { kind: 'upgradeRefused' }   // handshake 401/403, or close 4401 / 4403 / 4408
+  | { kind: 'unavailable' }      // close 4404 (gateway disabled)
+  | { kind: 'tryLater' }         // close 1013, 1012, 1001, or mint 5xx
+  | { kind: 'heartbeatLost' }    // the vendored client's heartbeat deadline passed
+  | { kind: 'networkLost'; cause: string }
+  | { kind: 'closedByUs' }
+```
+
+The gateway refuses upgrades before accepting (an HTTP 403) or right after (close codes `4401` auth,
+`4403` host or origin, `4408` peer, `4404` disabled; `hermes_cli/web_server_chat.py`).
+
+**Origin.** React Native on Android sends an `Origin` built from the URL it dials; it matches the
+host, so the gate passes it. Electron's renderer sends `app://xolo`, a non-web origin the gate
+trusts. A proxy that rewrites `Host` without `Origin` turns every dial into `upgradeRefused`, as the
+spike found (ADR 0005, Spike results item 3).
+
+### 6.3 The loop
 
 ```
-Idle ──start()──▶ Connecting ──gateway.ready──▶ Open ──dial ends──▶ Waiting ──timer/network──▶ Connecting
-                      │                                                ▲
-                      └──────────────── dial fails ───────────────────┘
-any ──Credentials SignedOut──▶ SignInRequired          any ──stop()──▶ Stopped
+idle ──start()──▶ connecting ──open──▶ open ──dial ends──▶ waiting ──timer / wake()──▶ connecting
+                     │                                        ▲
+                     └──────────── dial fails ────────────────┘
+any ──auth signedOut / sessionExpired──▶ signInRequired        any ──stop()──▶ stopped
 ```
 
-- Delay: `ReconnectBackoff.delay(attempt)` (full jitter, 300 ms base, 15 s cap). The attempt
-  counter resets when a socket stayed open for `STABLE_OPEN` (5 s).
-- `TicketRefused` or `UpgradeRefused`: force a credential refresh, then retry. If the refresh says
-  `SessionExpired`, go to `SignInRequired` and stop looping.
-- `Unavailable`: wait at the backoff cap; it rarely fixes itself quickly.
-- `NetworkMonitor` (implemented by `:app`) reports availability. While the network is down, stay in
-  `Waiting` without dialling; when it returns, dial immediately instead of finishing the timer.
-- `:app` decides when the client runs (foreground, or while a turn is streaming); this module only
-  exposes `start` and `stop`.
+- Delay: full jitter, 300 ms base, 15 s cap. The attempt counter resets when a socket stayed open
+  for 5 s.
+- `ticketRefused` or `upgradeRefused`: the next mint refreshes credentials first. If that says
+  `sessionExpired`, go to `signInRequired` and stop looping.
+- `unavailable`: wait at the cap.
+- The app decides when the connection runs (foreground, or while a turn streams); this package only
+  exposes `start`, `stop` and `wake`.
 
-### 6.3 Cursors
+### 6.4 Resync after a reconnect
 
-- Per session: `lastSeenSeq` (from each event's `seq`) and, when the event carries one, the
-  session's own `replay_epoch`. Per process: the epoch from `gateway.ready`'s
-  `payload.replay_epoch`.
-- A session's own epoch outranks the process epoch. When the process epoch changes (Hermes
-  restarted), cursors of sessions without their own epoch are dropped; when a session's epoch
-  changes, that session's cursor is dropped.
-- At most 256 cursors, least recently advanced retired first. A retired cursor emits a synthetic
-  `session.replay_gap` for its session, so a screen still showing it re-snapshots.
-- Cursors live in memory. After the process dies, screens load history fresh ([design 0002 §6.3](0002-device-data-and-first-app.md#63-after-process-death)).
+The vendored client already replays: on every open after the first it asks `session.events.since`
+for each session it has a cursor for, parks live frames until that answer is in, and never emits an
+event twice. Three outcomes are not a complete replay, and it reports them in its own way:
 
-### 6.4 Replay after a reconnect
+- the server's ring overflowed (`truncated`): the client skips to the server's head;
+- the epoch changed or the server asks for a snapshot: the client drops the cursor and emits
+  `session.replay_gap`;
+- the server freed the ring: the answer is empty and `truncated`.
 
-On every `Open` after the first, for each session with a cursor, in parallel:
+The last one is the common case after a real network drop, not a corner. At the pin, when a
+session's last socket drops, a session created without `close_on_disconnect` is parked for a grace
+window (`ws_orphan_reap_grace_s`, 20 s by default) and then reaped, which frees its ring
+(`tui_gateway/session_lifecycle.py`, `forget_session`). So replay covers drops shorter than the
+window, and nothing longer.
 
-1. **Park** live events for that session that arrive before its replay finishes.
-2. Call `session.events.since {session_id, last_seen, replay_epoch?}` (the session's own epoch
-   only, never the process epoch), with a 10-second timeout.
-3. Interpret the answer:
-   - epoch changed, or `snapshot_required`: drop the cursor and emit `session.replay_gap`;
-   - `truncated: true`: the server lost part of the window; skip to its `latest_seq` and emit
-     `session.replay_gap` so the screen re-snapshots;
-   - otherwise emit each returned event with `replayed = true`, but only if its `seq` is above the
-     cursor.
-   - error `not_found`: the session is gone; drop the cursor.
-   - any other error or timeout: keep the cursor; the next reconnect tries again.
-4. **Flush** the parked events, again only those above the cursor.
+Hence the rule from ADR 0005: **after every reconnect, each session the UI shows is resynced.**
+`GatewayConnection` emits `onResync(sessionIds)` once the vendored replay barrier has settled for
+them. For each, the screen's store:
 
-`open_requests` in the answer are re-delivered by `JsonRpcChannel` already. A dial that ends during
-replay cancels it (a generation counter), and nothing from the old dial is emitted afterwards.
+1. calls `session.resume` with the stored session id. That re-attaches the session to the new
+   socket, so events of a turn that is still running reach it, and returns the transcript and
+   whether a turn is running;
+2. adopts the **runtime session id** the answer returns, which can differ from the one before the
+   drop; later events use it;
+3. repaints from the returned transcript, which is authoritative.
 
-**Invariant:** each `(session, seq)` is emitted at most once, in increasing `seq` order per session.
-A gap the client cannot fill is always reported as `session.replay_gap`, never silently skipped.
+A session dropped before its first event has no cursor and no replay; `session.resume` is the only
+thing that recovers it. Hermes Desktop works the same way ("reconnect backstop", #94779 in
+`apps/desktop/src/app/contrib/hooks/use-background-sync.ts`). Sessions are created without
+`close_on_disconnect`, so a short drop keeps the session and its ring.
 
-### 6.5 Replay barrier
+### 6.5 Waking up
 
-A screen that loads history over REST while a replay is in flight could paint stale state.
-`replayBarrier(sessionId)` suspends until that session's replay and parked events are flushed, and
-returns `true` (proceed) or `false` (the socket dropped; read again after the next `Open`). It
-returns `true` immediately for sessions without a cursor.
+A socket can survive a suspended app or a sleeping laptop as a zombie: open on our side, dead on the
+server's. `wake()` probes it with a cheap request (2 s deadline); if that fails, it drops the socket
+and dials now instead of waiting for the heartbeat. Either way it emits `onResync` for the sessions
+on screen, since replies may have completed while the app slept (Hermes Desktop's #125532). The
+mobile app calls `wake()` on returning to the foreground and on regaining the network; the desktop
+app on resume from sleep, on `online`, and when a window is shown again.
 
-### 6.6 Differences from json-rpc-gateway.ts
+## 7. Desktop: two processes
 
-- The reconnect loop lives here; in Hermes' TypeScript it lives in the desktop app's hooks.
-- Flows and coroutines instead of callback sets.
-- The 256-cursor limit, epoch rules and replay timeouts are kept as they are.
+Hermes' CORS admits only the host's own loopback pages, so the renderer cannot call a remote host
+over HTTP, and Chromium's `WebSocket` cannot set headers (ADR 0005, Spike results item 3). The
+desktop app therefore splits the package along `HostApi`: the trusted half runs in Electron main,
+the gateway half in the renderer. Hermes Desktop is built the same way
+(`ipcMain.handle('hermes:api')`).
 
-## 7. HermesHostClient
+### 7.1 Main
 
-`HermesHostClient(config, credentialStore, browser, network, scope)` assembles the parts for one
-host and exposes `http`, `auth` (`AuthState`, sign-in, sign-out) and `gateway`. It owns a child
-`CoroutineScope`; `close()` cancels it, stops the gateway and releases nothing else (the OkHttp
-client is shared). One instance per host, held by `:app`.
+Main holds one `HostSession` per host, with `net.fetch` as its `HttpTransport` and `safeStorage`'s
+async API as its `SecretStore`. `@xolo/hermes-client/ipc` exports
+`serveHostApi(handle, sessions)`, which answers `HostApi` calls by host id. Errors cross as
+`HermesErrorDetail`.
+
+### 7.2 Renderer
+
+The preload script exposes one function, `invoke(hostId, method, args)`, through `contextBridge`;
+`createHostApiProxy(invoke, hostId)` turns it back into a `HostApi`. The renderer is sandboxed, with
+context isolation on, and loads from `app://xolo`, a privileged non-HTTP scheme the gateway's origin
+check trusts.
+
+### 7.3 Socket headers
+
+`socketPrep` (§5.3) registers the host's custom headers with main, keyed by the socket URL prefix.
+Main adds them to the upgrade request in `session.webRequest.onBeforeSendHeaders`. The renderer's
+`SocketOpener` is `new WebSocket(url, protocols)`, and secret header values never enter the
+renderer.
 
 ## 8. Security and privacy
 
-- Tokens, refresh tokens, tickets and secret header values are `Secret` everywhere in the module.
-  They are unwrapped only at the point of writing an HTTP header or subprotocol.
-- No secret appears in `toString()`, logs, exception messages or `HermesError`. Tests assert this
-  by scanning captured logs and exception messages for the known test token.
-- No HTTP logging interceptor in release builds; in debug builds, headers are redacted.
-- The PKCE verifier and `state` never leave the process except as the protocol requires.
-- The loopback receiver binds `127.0.0.1` only and accepts one valid callback.
+- Tokens, refresh tokens, tickets and secret header values are `Secret`: a class whose
+  `toString()`, `toJSON()` and Node `inspect` give `Secret(***)`. The value is revealed only where
+  an HTTP header, a subprotocol or the store's write needs it.
+- No secret appears in logs, error messages, `HermesErrorDetail` or UI state. Tests assert this by
+  scanning captured logs and errors for the known test token.
+- On desktop, tokens and refresh tokens exist only in main. The renderer sees tickets (single-use,
+  30 s), except a pasted session token on a host that mints no ticket for it, which reaches the
+  renderer inside one socket URL (§5.2 step 3).
+- Socket URLs are never logged.
+- No HTTP logging in release builds; debug logging redacts headers.
+- The PKCE verifier and `state` never leave the trusted runtime except as the protocol requires.
+- The loopback receiver binds `127.0.0.1` only.
+- Lint rejects shadowed names (`no-shadow`): the spike found Metro's web minifier binding a
+  shadowed default parameter to the wrong variable (ADR 0005, Spike results item 8).
 
 ## 9. Testing
 
 | Part | How |
 |---|---|
-| HTTP, sign-in, tickets | OkHttp `MockWebServer`: status codes, malformed bodies, header handling |
-| Cleartext policy | Table-driven unit tests over addresses and names |
-| Loopback receiver | Real socket on `127.0.0.1` in a JVM test: wrong `state`, `error=`, stray paths, timeout |
-| Refresh | Virtual time: expiry ahead of time, single-flight with N callers, `session_expired`, 503 |
-| Dial | `MockWebServer` WebSocket: subprotocols, no ticket in the URL, round trip, refusals |
-| Reconnect and replay | A scripted fake gateway (in `src/testFixtures`) that can drop, restart with a new epoch, truncate and answer `session.events.since`; virtual time throughout |
-| Against real Hermes | `:hermes-client:liveTest`, opt-in via `XOLO_LIVE_URL` and `XOLO_LIVE_TOKEN`; never part of `check` |
+| Requests, errors, sign-in, tickets | A fake `HttpTransport` with scripted answers: status codes, malformed bodies, header handling, the 404 fallback |
+| Cleartext gate | Table-driven tests over URLs |
+| Path rule (§3.3) | Table-driven: absolute URLs, `//host`, backslashes, `..`, encoded separators, prefix escapes; each rejected before the transport sees a request, and never with a token attached |
+| Refresh | Fake timers: early refresh, single-flight with N callers, `session_expired`, 503 |
+| `GatewayConnection` | A scripted fake gateway behind a fake `SocketOpener`: drop, restart with a new epoch, truncate, free the ring, answer `session.resume`; fake timers throughout |
+| IPC split | `serveHostApi` and `createHostApiProxy` wired through an in-memory `invoke`; errors and the no-token rule checked across it |
+| Vendored client | Hermes' own tests, unchanged (ADR 0006) |
+| Adapters | Desktop main's receiver and store in Node tests; the mobile native module by its platform's unit tests where cheap, and on devices |
+| Against a real Hermes | `pnpm test:live`, opt-in via `XOLO_LIVE_URL` and `XOLO_LIVE_TOKEN`; never part of `pnpm check` |
 
-The live suite covers status and providers, session-token sign-in, minting and dialling,
-`client.capabilities`, listing sessions, a prompt streamed to completion, and a mid-stream drop with
-replay. It cleans up the sessions it creates. How to run a local Hermes for it goes in
-`docs/LIVE_TESTS.md`.
+The live suite covers status and providers, session-token sign-in, minting (and the fallback) and
+dialling, `client.capabilities`, listing sessions, a prompt streamed to completion, and a mid-stream
+drop longer than the grace window, recovered by `session.resume`. It cleans up the sessions it
+creates. How to run a local Hermes for it goes in `docs/LIVE_TESTS.md`.
+
+On devices, sign-in, the dial and a recovered drop are checked on Android, iOS and desktop before a
+release, as in the spike.
 
 ## 10. Alternatives considered
 
-- **Ktor client instead of OkHttp.** Multiplatform, but we target Android only, OkHttp is what the
-  platform ecosystem standardises on, and `MockWebServer` is the best fake we have for both HTTP and
-  WebSocket.
-- **`/api/auth/ws-ticket`.** Not socket-scoped, no profile binding, and needs a provider session
-  (§5.1).
-- **Queueing calls across reconnects.** Hides failures from the UI and can send a stale action
-  (an approval) minutes late. Callers retry explicitly instead.
-- **Persisting replay cursors.** Only helps after process death, when screens re-snapshot anyway.
-  Revisit if Phase 1 shows a need.
+- **The whole client in the renderer on desktop**, tokens included. One process, but a compromised
+  renderer would hold long-lived tokens, and every HTTP call would still need main because of CORS.
+- **Our own reconnect and replay** (the Kotlin design's §6). Hermes maintains replay in the vendored
+  client and fixes it there; we add only what it leaves out: when to dial, and resync.
+- **Replay only, no resync.** Fails for any drop longer than the host's grace window, which is most
+  real drops (ADR 0005, Spike results item 4).
+- **`/api/auth/ws-ticket` only.** Not socket-scoped and no profile binding; the webapp ticket is
+  preferred where the host offers it (§5.2).
+- **Queueing calls across reconnects.** Hides failures and can send a stale approval late.
+- **Resolving host names for the cleartext gate.** Not possible from React Native without a native
+  module; the opt-in covers the risk (§3.2).
 
 ## 11. Open questions and task map
 
 Open questions (the task that meets one answers it in its PR and updates this section):
 
-- Result type or exceptions for the public API (§3.5): decided in #1.
 - Whether `gateway.ready` always carries `replay_epoch` on canonical gateways, or only per session:
-  observed in #4 and in the live suite.
+  observed in the gateway task and the live suite.
+- Whether `POST /api/auth/ws-ticket` mints a ticket for a deployment session token
+  (`_require_session` in `dashboard_auth/routes.py`). If it does, §5.2 step 3 is never needed and is
+  removed: checked by the live suite with a session token.
+- Whether to create sessions with a longer orphan grace, if Hermes lets a client ask for one: checked
+  in the gateway task.
+
+Tasks are sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29); this table
+gets their numbers then.
 
 | Section | Issue |
 |---|---|
-| §3 HTTP foundation, `HermesError`, `Secret`, module setup | [#1](https://github.com/AzaelCC/xolo-archive/issues/1) |
-| §4 Sign-in, `Credentials`, `CredentialStore`, `BrowserLauncher` | [#2](https://github.com/AzaelCC/xolo-archive/issues/2) |
-| §5 One dial | [#3](https://github.com/AzaelCC/xolo-archive/issues/3) |
-| §6 `GatewayClient`: loop, cursors, replay, barrier; §7 | [#4](https://github.com/AzaelCC/xolo-archive/issues/4) |
-| §9 Live suite | [#6](https://github.com/AzaelCC/xolo-archive/issues/6) |
+| §3 Foundation, `HermesError`, `Secret`, cleartext gate | (#29) |
+| §4 Sign-in, `Credentials`, adapters for sign-in | (#29) |
+| §5 `HostApi`, tickets, socket preparation | (#29) |
+| §6 `GatewayConnection`: dial, loop, resync, wake | (#29) |
+| §7 Desktop IPC split | (#29) |
+| §9 Live suite | (#29) |
 | Wrap-up: mark Implemented, reconcile `ARCHITECTURE.md` | [#11](https://github.com/AzaelCC/xolo-archive/issues/11) |
