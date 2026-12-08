@@ -205,10 +205,9 @@ Implemented; its closing notes (§11) list where the code differs from the desig
   call `session.resume` and repaint from its transcript. `wake()`, for the app to call on returning
   to the foreground, on resume from sleep or when the network comes back, probes the socket with
   `gateway.ping` (2 s) and replaces it if it does not answer.
-- **Not wired yet.** No screen runs a `GatewayConnection` yet; the sessions screens do
-  ([#49](https://github.com/AzaelCC/xolo-archive/issues/49)). The connection does not watch the auth
-  state: after a sign-out an open socket stays open until its owner calls `stop()`
-  ([#97](https://github.com/AzaelCC/xolo-archive/issues/97)).
+- **Sign-out.** The connection does not watch the auth state. The app's connections store hears a
+  sign-out or expiry from `AppApi.onAuthState` and closes the host's connection at once, holding a
+  replacement in `signInRequired` until the host signs in again (design 0002 §7.5).
 - Proxies: custom headers per host, for example Cloudflare Access service tokens.
 
 ## On-device data

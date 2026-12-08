@@ -339,6 +339,8 @@ connection goes through `@xolo/hermes-client`: that is a rule in `AGENTS.md`.
   30 s or more away it stops and rebuilds the connection, whether or not the timer ran.
 - **Desktop:** the connection runs while the app runs. `powerMonitor`'s `resume` (main, forwarded)
   and the renderer's `online` and `visibilitychange` call `wake()`.
+- On `signedOut` or `expired` from `AppApi.onAuthState`, the app closes the host's connection at
+  once and holds its replacement in `signInRequired` until the host signs in again.
 - Background work and notifications are Phase 2.
 
 ### 7.6 Screens

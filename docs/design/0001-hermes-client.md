@@ -735,12 +735,12 @@ the PR that explains it, or the issue that now tracks it.
   straight to `stopped`, and a failed wake probe dials again at once
   ([#98](https://github.com/AzaelCC/xolo-archive/issues/98)).
 - **§6.3 Sign-out.** `GatewayConnection` does not watch the auth state; `HostApi` has no auth
-  event. The owner hears of it from `AppApi.onAuthState` (design 0002 §6) and is meant to stop the
-  connection ([#61](https://github.com/AzaelCC/xolo-archive/pull/61)). Until it does, an open socket stays
-  open after a sign-out; the next dial's mint fails with `sessionExpired` and the loop goes to
-  `signInRequired`. `start()` after `signInRequired` starts over, for the app to call once the
-  user has signed in again ([#77](https://github.com/AzaelCC/xolo-archive/pull/77)). Who stops the
-  connection is open in [#97](https://github.com/AzaelCC/xolo-archive/issues/97).
+  event. The app's connections store hears of it from `AppApi.onAuthState` (design 0002 §6), closes
+  the socket at once on `signedOut` or `expired`, and holds a replacement until the host signs in
+  again ([#61](https://github.com/AzaelCC/xolo-archive/pull/61),
+  [#102](https://github.com/AzaelCC/xolo-archive/pull/102)). `start()` after `signInRequired` starts over,
+  for the app to call once the user has signed in again
+  ([#77](https://github.com/AzaelCC/xolo-archive/pull/77)).
 - **§8 Logging.** The package logs nothing, so there is no HTTP logging to redact.
 - **§9 Live suite.** It runs against `gateway run`'s private loopback listener with a deployment
   token ([LIVE_TESTS.md](../LIVE_TESTS.md)). It proves the `urlToken` fallback, not browser sign-in

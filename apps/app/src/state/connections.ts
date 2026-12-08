@@ -22,6 +22,11 @@ interface Live {
   refs: number
   /** The host settings it was built for, once known; a change replaces the connection. */
   settings?: string
+  /**
+   * The host signed out: the connection is closed and waits for sign-in (design 0002 §7.5). While
+   * set, the store's `signInRequired` state is the authority; the gateway itself is idle.
+   */
+  awaitingSignIn?: boolean
 }
 
 export interface Acquired {
@@ -74,11 +79,32 @@ export function createConnectionsStore(api: AppApi, build: GatewayFactory) {
   }
 
   /** A new connection in place of `entry`, for the same screens. */
-  function replace(hostId: HostId, entry: Live, settings = entry.settings): void {
+  function replace(
+    hostId: HostId,
+    entry: Live,
+    settings = entry.settings,
+    awaitingSignIn = entry.awaitingSignIn
+  ): void {
     retire(entry)
     const next = connect(hostId, entry.refs, settings)
-    if (!suspended) next.gateway.start()
+    next.awaitingSignIn = awaitingSignIn
+    if (next.awaitingSignIn) {
+      // The new connection reported its idle state; the banner shows sign-in required, not a
+      // network error, until `signedIn` starts it (design 0002 §7.5).
+      setState({ byHost: new Map(getState().byHost).set(hostId, { kind: 'signInRequired' }) })
+    } else if (!suspended) {
+      next.gateway.start()
+    }
     emit(replacedHandlers, hostId, next.gateway)
+  }
+
+  /**
+   * The host signed out or its sign-in expired: close its socket at once and hold a replacement in
+   * sign-in required until the host signs in again. `stop()` is final (design 0001 §6.5), and a
+   * screen still holds the connection it acquired, so a replacement is how it can connect later.
+   */
+  function holdForSignIn(hostId: HostId, entry: Live): void {
+    replace(hostId, entry, entry.settings, true)
   }
 
   function drop(hostId: HostId, entry: Live): void {
@@ -115,13 +141,23 @@ export function createConnectionsStore(api: AppApi, build: GatewayFactory) {
     getState,
     subscribe,
 
-    /** Follows sign-in: a connection that needed it starts again once the host is signed in. */
+    /**
+     * Follows sign-in: a sign-out closes the host's connection and holds it until the host signs in
+     * again, then starts it.
+     */
     start(): () => void {
       const stopAuth = api.onAuthState((hostId, auth) => {
         const entry = live.get(hostId)
-        if (auth.kind === 'signedIn' && !suspended && entry?.gateway.state.kind === 'signInRequired') {
-          entry.gateway.start()
+        if (!entry) return
+        if (auth.kind === 'signedIn') {
+          const waited = entry.awaitingSignIn === true
+          entry.awaitingSignIn = false
+          if (!suspended && (waited || entry.gateway.state.kind === 'signInRequired')) {
+            entry.gateway.start()
+          }
+          return
         }
+        if (!entry.awaitingSignIn) holdForSignIn(hostId, entry)
       })
       const stopHosts = api.hosts.onChange(() => { void syncHosts() })
       return () => {
@@ -168,13 +204,15 @@ export function createConnectionsStore(api: AppApi, build: GatewayFactory) {
     /** The app went to the background long enough: close every connection. */
     suspend(): void {
       suspended = true
-      for (const entry of live.values()) entry.gateway.stop()
+      // A connection held for sign-in is already closed and must not report a lost network.
+      for (const entry of live.values()) if (!entry.awaitingSignIn) entry.gateway.stop()
     },
 
-    /** Back from `suspend()`: a new connection for every host that had one. */
+    /** Back from `suspend()`: a new connection for every host that had one, unless it waits for sign-in. */
     resume(): void {
       suspended = false
       for (const [hostId, entry] of [...live]) {
+        if (entry.awaitingSignIn) continue
         if (entry.gateway.state.kind === 'stopped') replace(hostId, entry)
         else if (entry.gateway.state.kind === 'idle') entry.gateway.start()
       }

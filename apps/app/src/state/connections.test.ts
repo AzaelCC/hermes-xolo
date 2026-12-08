@@ -58,11 +58,101 @@ it('starts a connection again once its host is signed in', () => {
   connections.acquire(testHost.id)
   const fake = platform.latest()
   fake.setState({ kind: 'signInRequired' })
+  fake.gateway.start.mockClear()
+
+  emitAuth(testHost.id, { kind: 'signedIn', identity: { userId: 'tester', provider: 'basic' } })
+  expect(fake.gateway.start).toHaveBeenCalledOnce()
+})
+
+it.each(['signedOut', 'expired'] as const)('closes the socket and holds sign-in after %s', kind => {
+  const { connections, platform, emitAuth } = setup()
+  connections.acquire(testHost.id)
+  const first = platform.latest()
+  first.open()
+  const replaced = vi.fn()
+  connections.onReplaced(replaced)
+
+  emitAuth(testHost.id, { kind })
+
+  expect(first.gateway.stop).toHaveBeenCalledOnce()
+  expect(connections.getState().byHost.get(testHost.id)).toEqual({ kind: 'signInRequired' })
+  const second = platform.latest()
+  expect(second).not.toBe(first)
+  expect(second.gateway.start).not.toHaveBeenCalled()
+  expect(replaced).toHaveBeenCalledExactlyOnceWith(testHost.id, second.gateway)
+
+  // The held connection connects on the next sign-in without the screen acquiring it again.
+  emitAuth(testHost.id, { kind: 'signedIn', identity: { userId: 'tester', provider: 'basic' } })
+  expect(second.gateway.start).toHaveBeenCalledOnce()
+  expect(connections.getState().byHost.get(testHost.id)).toEqual({ kind: 'connecting', attempt: 1 })
+})
+
+it('holds a reconnecting connection for sign-in when its sign-in expires', () => {
+  const { connections, platform, emitAuth } = setup()
+  connections.acquire(testHost.id)
+  const first = platform.latest()
+  first.open()
+  first.drop()
+  expect(connections.getState().byHost.get(testHost.id)?.kind).toBe('waiting')
 
   emitAuth(testHost.id, { kind: 'expired' })
-  expect(fake.gateway.start).toHaveBeenCalledOnce()
+
+  expect(first.gateway.stop).toHaveBeenCalledOnce()
+  expect(connections.getState().byHost.get(testHost.id)).toEqual({ kind: 'signInRequired' })
+  const second = platform.latest()
+  expect(second).not.toBe(first)
+  expect(second.gateway.start).not.toHaveBeenCalled()
+})
+
+it('closes and holds a suspended connection on sign-out, then connects it on sign-in', () => {
+  const { connections, platform, emitAuth } = setup()
+  connections.acquire(testHost.id)
+  const first = platform.latest()
+  first.open()
+  connections.suspend()
+
+  // The sign-out arrives while suspended: the held connection stays closed, not reconnecting.
+  emitAuth(testHost.id, { kind: 'signedOut' })
+  const second = platform.latest()
+  expect(second).not.toBe(first)
+  expect(connections.getState().byHost.get(testHost.id)).toEqual({ kind: 'signInRequired' })
+
+  connections.resume()
+  expect(second.gateway.start).not.toHaveBeenCalled()
+  expect(connections.getState().byHost.get(testHost.id)).toEqual({ kind: 'signInRequired' })
+
   emitAuth(testHost.id, { kind: 'signedIn', identity: { userId: 'tester', provider: 'basic' } })
-  expect(fake.gateway.start).toHaveBeenCalledTimes(2)
+  expect(second.gateway.start).toHaveBeenCalledOnce()
+  expect(connections.getState().byHost.get(testHost.id)).toEqual({ kind: 'connecting', attempt: 1 })
+})
+
+it('connects a held connection on resume when the host signed in while suspended', () => {
+  const { connections, platform, emitAuth } = setup()
+  connections.acquire(testHost.id)
+  platform.latest().open()
+  connections.suspend()
+
+  emitAuth(testHost.id, { kind: 'signedOut' })
+  const held = platform.latest()
+  emitAuth(testHost.id, { kind: 'signedIn', identity: { userId: 'tester', provider: 'basic' } })
+  expect(held.gateway.start).not.toHaveBeenCalled()
+
+  connections.resume()
+  expect(held.gateway.start).toHaveBeenCalledOnce()
+  expect(connections.getState().byHost.get(testHost.id)).toEqual({ kind: 'connecting', attempt: 1 })
+})
+
+it('leaves a replacement held for sign-in when the host settings change meanwhile', async () => {
+  const { connections, platform, emitAuth, setHosts } = setup()
+  connections.acquire(testHost.id)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  emitAuth(testHost.id, { kind: 'expired' })
+
+  setHosts([{ ...testHost, baseUrl: 'https://moved.example.test' }])
+  await vi.waitFor(() => expect(platform.built).toHaveLength(3))
+  const rebuilt = platform.latest()
+  expect(rebuilt.gateway.start).not.toHaveBeenCalled()
+  expect(connections.getState().byHost.get(testHost.id)).toEqual({ kind: 'signInRequired' })
 })
 
 it('declines approval and clarify events once, and reports them', async () => {

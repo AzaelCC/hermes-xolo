@@ -96,7 +96,10 @@ export class HostSession implements HostApi {
     await signIn.result.catch(() => { /* The original caller receives the rejection. */ })
   }
 
-  /** Local only. GatewayConnection subscribes to auth changes and stops on signedOut (§6). */
+  /**
+   * Local only. The app's connections store hears the sign-out from `AppApi.onAuthState` and closes
+   * the host's connection (design 0002 §7.5); this session does not touch it.
+   */
   async signOut(): Promise<void> {
     this.#signIn?.controller.abort()
     await this.#credentials?.signOut()
