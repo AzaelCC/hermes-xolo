@@ -6,7 +6,7 @@ import { serialize } from './queue'
 
 export const SECRET_HOST_INDEX = 'xolo.hosts'
 
-const isHostId = (value: unknown): value is HostId =>
+export const isHostId = (value: unknown): value is HostId =>
   typeof value === 'string' && /^[A-Za-z0-9_-]+$/.test(value)
 
 function checkHostId(hostId: HostId): void {
@@ -104,6 +104,23 @@ export class IndexedSecretStore implements SecretStore {
         if (remaining.length) await this.#store.set(SECRET_HOST_INDEX, JSON.stringify(remaining))
         else await this.#store.delete(SECRET_HOST_INDEX)
       }
+    })
+  }
+
+  /**
+   * The confirmed Reset Xolo flow only: deletes every key of every indexed host and of `hostIds`,
+   * then the index. It does not need a readable install document, and an unreadable index is
+   * deleted too, since nothing could ever read it again. The next operation re-initializes.
+   */
+  reset(hostIds: readonly HostId[] = []): Promise<void> {
+    return this.#run(async () => {
+      let indexed: HostId[] = []
+      try { indexed = await this.#readIndex() } catch (error) {
+        if (!(error instanceof DataError) || error.kind !== 'unreadableIndex') throw error
+      }
+      for (const id of new Set([...indexed, ...hostIds.filter(isHostId)])) await this.#deleteHostKeys(id)
+      await this.#store.delete(SECRET_HOST_INDEX)
+      this.#install = undefined
     })
   }
 

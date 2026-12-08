@@ -1,12 +1,19 @@
 # @xolo/data
 
 Platform-free storage in the trusted runtime: [design 0002 §3–§4](../../docs/design/0002-device-data-and-first-app.md).
-On desktop these objects run only in Electron main. Repositories and `AppApi` come with their task.
+On desktop these objects run only in Electron main.
 
 - `@xolo/data` exports the document types, `DocumentStore`, shared schemas, `createDocumentStore`,
-  `INSTALL_DOCUMENT_KEY`, and `IndexedSecretStore`.
+  `INSTALL_DOCUMENT_KEY`, `IndexedSecretStore`, and `createAppApi` with the `AppApi`,
+  `HostRepository`, `HostDraft` and `HostSummary` types (design 0002 §5–§6).
 - `@xolo/data/testing` exports `MemoryDocumentStore`. Its `values` map contains raw JSON so tests
   can seed unreadable or future documents. It uses the same decoding and write policy as adapters.
+  `createTestAppApi` builds an `AppApi` over in-memory stores and a `FakeTransport`.
+
+The composition root of each app builds one `AppApi` with `createAppApi({ documents, secrets,
+adapters, secretsPersist })`, after `secrets.initialize()`. The UI gets only that object (on
+desktop, its IPC proxy). Its repository and cache queue every change to the hosts document and the
+session cache together; secret writes keep the secret store's own queue.
 
 Platform document adapters provide the four raw `DocumentStorage` operations and wrap them with
 `createDocumentStore`. Reads distinguish absent, unreadable, future and valid documents. Migrations

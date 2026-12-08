@@ -212,10 +212,28 @@ export interface HostDraft {
 screen shows each host's sign-in state from that host's `HostApi.authState()` (§6), not from this
 repository.
 
+`HostSummary` is `{ id, displayName, baseUrl, allowCleartext, profile?, headerNames, lastUsedAt }`:
+what the edit form needs, and never a header value. Because the UI never sees header values, an
+update replaces all of them. A URL is stored as `scheme://host[:port][/prefix]` without a trailing
+slash, `http` or `https` only, with no user name, query or fragment, and must pass design 0001
+§3.2's gate through the same `hostUrl` check every request uses. Header names must be valid HTTP
+tokens, unique regardless of case and not one Hermes Agent manages (`MANAGED_HEADERS`); values are
+non-empty and on one line. An empty display name becomes the URL's host.
+
+- **A changed URL signs the host out.** `update` deletes the stored `AuthSession` when the URL
+  changes, after aborting any sign-in under way, so a token is never sent to a host that did not
+  issue it.
+- **A missing header value is an error.** If a header's value cannot be read (§4.3), `config()`
+  fails with `missingSecret` and the host must be edited, rather than sending requests the proxy
+  would refuse with a less useful error.
+- Failures are `DataError`s with fixed messages that never repeat what the user typed.
+
 ### 5.2 Session cache
 
 `SessionCache` keeps the latest `session.list` answer per host, so the session list opens instantly
-and refreshes when the connection is open. It caches only list rows, never transcripts.
+and refreshes when the connection is open. It caches only list rows, never transcripts. It shares
+the hosts document's queue: a list stored for a host that is gone, even one that arrives while the
+host is being removed, is refused, so no cache entry outlives its host.
 
 ### 5.3 After a restart
 
@@ -233,9 +251,25 @@ export interface AppApi {
               store(hostId: HostId, list: SessionListDocument): Promise<void> }
   host(hostId: HostId): HostApi                // design 0001 §5.1
   onAuthState(handler: (hostId: HostId, state: AuthState) => void): () => void   // design 0001 §4.5
+  secretsPersist(): Promise<boolean>           // false: secrets last only until the app quits (§4.2)
   reset(): Promise<void>                       // §3: deletes every document and secret
 }
 ```
+
+`createAppApi` builds it from the `DocumentStore`, the `IndexedSecretStore` and the platform's
+`HostSession` adapters. `host(id)` serves one `HostSession` per host, built on first use from
+`config()`. After an `update` that keeps the URL, the session is rebuilt from the new configuration
+once no call is under way on it: two sessions for one host would each hold their own view of the
+stored `AuthSession`, so a sign-in that finishes on the old one would be lost. `onAuthState`
+reports the changes of every session it has built, which is every session that can change state.
+`secretsPersist()` is the platform's answer, and a required option of `createAppApi`:
+desktop passes `false` under Linux's `basic_text` backend, and the hosts screen then says that
+sign-in and header values will not survive a restart until a keyring is available.
+
+`reset()` signs out every live session, deletes every key of every host in the secret index and in
+the hosts document (when it can be read), then the index, and only then calls
+`DocumentStore.reset()`. It needs neither a readable install document nor a readable index, so it
+works in exactly the states that offer it (§3); the next start is a fresh install.
 
 On desktop it crosses IPC with design 0001 §7's bridge. `onChange` becomes an event main sends to
 the renderer. `HostDraft`'s header values cross once, from the add-host form to main, and are not

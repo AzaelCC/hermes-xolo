@@ -1,0 +1,42 @@
+import { FakeTransport, MemorySecretStore } from '@xolo/hermes-client/testing'
+import { createAppApi, type AppApiOptions } from '../app-api'
+import type { InstallDocument } from '../model'
+import { IndexedSecretStore } from '../secrets'
+import { MemoryDocumentStore } from './memory-document-store'
+
+const install: InstallDocument = { schema: 1, installId: 'test-install', createdAt: 1 }
+
+let calls = 0
+
+/** Distinct bytes for host ids without real randomness, even across instances. */
+export function countingRandom() {
+  return {
+    // Each call's bytes end in a counter shared by every instance, so no two calls repeat.
+    bytes: (n: number) => {
+      calls += 1
+      return Uint8Array.from({ length: n }, (_, i) => i < n - 4 ? i : (calls >>> (8 * (n - 1 - i))) & 0xff)
+    },
+    sha256: async () => new Uint8Array(32)
+  }
+}
+
+/** An AppApi over in-memory stores with an installed `install` document. */
+export function createTestAppApi(options: Partial<Pick<AppApiOptions, 'secretsPersist' | 'now'>> & {
+  documents?: MemoryDocumentStore
+  store?: MemorySecretStore
+  transport?: FakeTransport
+} = {}) {
+  const documents = options.documents ?? new MemoryDocumentStore()
+  if (!documents.values.has('install')) documents.values.set('install', JSON.stringify(install))
+  const store = options.store ?? new MemorySecretStore()
+  const transport = options.transport ?? new FakeTransport()
+  const secrets = new IndexedSecretStore({ store, documents, createInstall: () => install })
+  const api = createAppApi({
+    documents,
+    secrets,
+    adapters: { transport, random: countingRandom() },
+    secretsPersist: options.secretsPersist ?? true,
+    now: options.now ?? (() => 1_000)
+  })
+  return { api, documents, store, transport, secrets }
+}

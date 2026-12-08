@@ -103,7 +103,8 @@ keep the HTTP handling apart from Expo, so the Kotlin one runs in JVM unit tests
 Sign-in, protected credential storage, refresh and local sign-out are built (§4).
 `HostApi`, fresh gateway tickets and socket URL/header preparation are built (§5).
 The package's desktop IPC server/proxy and main-only socket-header registration are built (§7).
-`@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4); the apps are placeholders. Dependencies point downward only, and packages are platform-free: what a platform
+`@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4); the apps are placeholders.
+`HostRepository`, `SessionCache` and `AppApi` are built (design 0002 §5–§6). Dependencies point downward only, and packages are platform-free: what a platform
 provides comes in through adapter interfaces the apps implement. Lint enforces both for
 `packages/`.
 
@@ -163,8 +164,8 @@ Designed in [design 0001](design/0001-hermes-client.md). Built: the foundation (
 
 ## On-device data
 
-Designed in [design 0002](design/0002-device-data-and-first-app.md); document and secret-index logic
-and desktop stores are built, with mobile adapters and repositories to follow.
+Designed in [design 0002](design/0002-device-data-and-first-app.md); document and secret-index logic,
+the desktop and mobile stores, the host repository, the session cache and `AppApi` are built.
 
 - Hosts and the session-list cache are small versioned JSON documents: in `expo-sqlite`'s key-value
   store on mobile, in one atomically written file in Electron's main process on desktop.

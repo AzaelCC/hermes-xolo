@@ -8,6 +8,15 @@ export {
 } from './documents'
 export { decodeDocument, type DocumentSchema } from './schema'
 export { DataError, type DataErrorKind } from './errors'
+export { createAppApi, type AppApi, type AppApiOptions } from './app-api'
+export {
+  HOSTS_DOCUMENT_KEY,
+  normalizeBaseUrl,
+  sessionListKey,
+  type HostDraft,
+  type HostRepository,
+  type HostSummary
+} from './hosts'
 export {
   hostsSchema,
   INSTALL_DOCUMENT_KEY,

@@ -1,0 +1,199 @@
+// Design 0002 §6: everything the UI asks of the trusted runtime. On mobile the UI holds this object;
+// on desktop it lives in Electron main and the renderer reaches it over IPC.
+import {
+  HostSession,
+  type AuthState,
+  type HostApi,
+  type HostId,
+  type HostSessionAdapters,
+  type Random
+} from '@xolo/hermes-client/host'
+import type { DocumentStore } from './documents'
+import { DataError } from './errors'
+import { DocumentHostRepository, validateDraft, type HostRepository } from './hosts'
+import type { SessionListDocument } from './model'
+import type { IndexedSecretStore } from './secrets'
+import { SessionCache } from './session-cache'
+
+export interface AppApi {
+  hosts: Pick<HostRepository, 'list' | 'onChange' | 'add' | 'update' | 'remove' | 'markUsed'>
+  sessions: {
+    cached(hostId: HostId): Promise<SessionListDocument | undefined>
+    store(hostId: HostId, list: SessionListDocument): Promise<void>
+  }
+  host(hostId: HostId): HostApi
+  onAuthState(handler: (hostId: HostId, state: AuthState) => void): () => void
+  /** False when secrets last only until the app quits (Linux without a keyring, §4.2). */
+  secretsPersist(): Promise<boolean>
+  reset(): Promise<void>
+}
+
+export interface AppApiOptions {
+  documents: DocumentStore
+  /** The indexed wrapper; the raw platform store stays with the composition root. */
+  secrets: IndexedSecretStore
+  /** Every HostSession adapter but the secret store, which is always `secrets`. */
+  adapters: Omit<HostSessionAdapters, 'secretStore'> & { random: Random }
+  /**
+   * From the platform's SecretStore; desktop reports false for Linux's `basic_text`. Required, so
+   * every composition root decides.
+   */
+  secretsPersist: boolean
+  now?: () => number
+}
+
+interface Live {
+  session: Promise<HostSession>
+  unsubscribe?: () => void
+  /** Calls under way on this session, sign-ins and the refreshes inside requests included. */
+  busy: number
+  /** Built from a configuration since edited; replaced once no call is under way. */
+  stale: boolean
+}
+
+/** Builds the trusted runtime's AppApi: one HostSession per host, from `HostRepository.config()`. */
+export function createAppApi(options: AppApiOptions): AppApi {
+  const { documents, secrets, adapters } = options
+  const repository = new DocumentHostRepository({
+    documents, secrets, random: adapters.random, ...(options.now ? { now: options.now } : {})
+  })
+  const cache = new SessionCache(documents, repository)
+  const live = new Map<HostId, Live>()
+  const authHandlers = new Set<(hostId: HostId, state: AuthState) => void>()
+  const changeHandlers = new Set<() => void>()
+
+  function emitChange(): void {
+    for (const handler of changeHandlers) {
+      try { handler() } catch { /* One observer cannot keep the others from hearing of a change. */ }
+    }
+  }
+  repository.onChange(emitChange)
+
+  function emitAuth(hostId: HostId, state: AuthState): void {
+    for (const handler of authHandlers) {
+      try { handler(hostId, state) } catch { /* As HostSession does for its own observers. */ }
+    }
+  }
+
+  /** Forgets an entry; its observer goes with it. */
+  function retire(hostId: HostId, entry: Live): void {
+    entry.unsubscribe?.()
+    if (live.get(hostId) === entry) live.delete(hostId)
+  }
+
+  function entryFor(hostId: HostId): Live {
+    const existing = live.get(hostId)
+    if (existing) return existing
+    const entry: Live = {
+      busy: 0,
+      stale: false,
+      session: repository.config(hostId).then(config => {
+        const built = new HostSession(config, { ...adapters, secretStore: secrets })
+        // A session dropped while its config was loading is never observed.
+        if (live.get(hostId) === entry) entry.unsubscribe = built.onAuthState(state => emitAuth(hostId, state))
+        return built
+      })
+    }
+    live.set(hostId, entry)
+    // A failed build (unknown host, missing header value) is not cached; the next call retries.
+    entry.session.catch(() => { if (live.get(hostId) === entry) live.delete(hostId) })
+    return entry
+  }
+
+  /**
+   * Runs one HostApi call. A stale session keeps serving until it is idle: two sessions for one
+   * host would each hold their own view of the stored AuthSession, and a sign-in that finished on
+   * the old one would reach neither the new one nor onAuthState.
+   */
+  async function call<T>(hostId: HostId, work: (current: HostSession) => Promise<T>): Promise<T> {
+    const entry = entryFor(hostId)
+    entry.busy += 1
+    try {
+      return await work(await entry.session)
+    } finally {
+      entry.busy -= 1
+      if (entry.stale && entry.busy === 0) retire(hostId, entry)
+    }
+  }
+
+  /** After an edit that keeps the URL: rebuild from the new configuration once nothing is under way. */
+  function markStale(hostId: HostId): void {
+    const entry = live.get(hostId)
+    if (!entry) return
+    entry.stale = true
+    if (entry.busy === 0) retire(hostId, entry)
+  }
+
+  /**
+   * Aborts a host's sign-in, clears its stored session and forgets its live session, so a flow
+   * that finishes later cannot store a token for a URL or host that is gone.
+   */
+  async function signOutAndDrop(hostId: HostId): Promise<void> {
+    const entry = live.get(hostId)
+    if (!entry) return
+    try { await (await entry.session).signOut() } catch { /* Nothing was loaded, or the store is gone. */ }
+    retire(hostId, entry)
+  }
+
+  const hostApi = (hostId: HostId): HostApi => ({
+    status: () => call(hostId, current => current.status()),
+    providers: () => call(hostId, current => current.providers()),
+    authState: () => call(hostId, current => current.authState()),
+    signInWithBrowser: provider => call(hostId, current => current.signInWithBrowser(provider)),
+    signInWithToken: token => call(hostId, current => current.signInWithToken(token)),
+    signOut: () => call(hostId, current => current.signOut()),
+    mintTicket: () => call(hostId, current => current.mintTicket()),
+    request: (method, path, body) => call(hostId, current => current.request(method, path, body)),
+    socketPrep: () => call(hostId, current => current.socketPrep())
+  })
+
+  return {
+    hosts: {
+      list: () => repository.list(),
+      onChange(handler) {
+        changeHandlers.add(handler)
+        return () => { changeHandlers.delete(handler) }
+      },
+      add: draft => repository.add(draft),
+      async update(id, draft) {
+        const valid = validateDraft(draft)
+        const current = (await repository.list()).find(host => host.id === id)
+        if (!current) throw new DataError('unknownHost')
+        // A new URL aborts any sign-in first, so no token issued by the old host can be stored.
+        if (current.baseUrl !== valid.baseUrl) await signOutAndDrop(id)
+        const { baseUrlChanged } = await repository.updateHost(id, valid)
+        if (baseUrlChanged) {
+          // A call that started meanwhile may have built a session from the old configuration, and
+          // begun a sign-in whose token must not outlive the old URL.
+          await signOutAndDrop(id)
+          // The stored session went with the old URL, whether or not a live session reported it.
+          emitAuth(id, { kind: 'signedOut' })
+        } else {
+          markStale(id)
+        }
+      },
+      async remove(id) {
+        await signOutAndDrop(id)
+        await repository.remove(id)
+        // As for update: no sign-in that began meanwhile may store a token for a removed host.
+        await signOutAndDrop(id)
+      },
+      markUsed: id => repository.markUsed(id)
+    },
+    sessions: {
+      cached: hostId => cache.cached(hostId),
+      store: (hostId, list) => cache.store(hostId, list)
+    },
+    host: hostApi,
+    onAuthState(handler) {
+      authHandlers.add(handler)
+      return () => { authHandlers.delete(handler) }
+    },
+    secretsPersist: async () => options.secretsPersist,
+    async reset() {
+      for (const hostId of [...live.keys()]) await signOutAndDrop(hostId)
+      await repository.reset()
+      for (const hostId of [...live.keys()]) await signOutAndDrop(hostId)
+    }
+  }
+}
