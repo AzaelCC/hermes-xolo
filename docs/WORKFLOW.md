@@ -141,7 +141,8 @@ The agent's loop:
    - a decision small enough to take: take it, and add a **Proposed** ADR to the PR;
    - work outside the task: open a new issue. It never goes into this PR.
 6. **Mark the PR ready for review.** This starts the Claude PR review, which skips drafts.
-7. **Wait for the review and act on it:** fix real findings, answer the rest on the PR, and push.
+7. **Wait for the review and act on it:** fix `blocking` findings, fix or answer `should-fix`
+   ones on the PR, and push; `nit`s are optional ([REVIEW.md](REVIEW.md#3-severity)).
    Each push to a ready PR starts a new review; the agent repeats until the latest one flags
    nothing new and CI is green. A finding that comes back after it was answered is left for the
    maintainer. The exact commands are in the Tracking section of `AGENTS.md`.
@@ -149,7 +150,8 @@ The agent's loop:
 ### 6. Review and merge
 
 CI must be green. The Claude PR review runs on its own when the PR leaves draft and again on every
-push after that; the maintainer reviews once the agent has dealt with its findings.
+push after that, following [REVIEW.md](REVIEW.md); the maintainer reviews once the agent has dealt
+with its findings.
 **Definition of done:**
 
 - every acceptance criterion is met and the verify command passes;

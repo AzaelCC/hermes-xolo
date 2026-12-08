@@ -1,0 +1,117 @@
+# Reviewing a pull request
+
+How the Claude PR review (`.github/workflows/claude-review.yml`) reviews a PR, and how anyone can
+review one by hand. The rules a change must follow are in [AGENTS.md](../AGENTS.md); this file says
+how to check them and what else to look for.
+
+## 1. Read before you judge
+
+In this order:
+
+1. The PR: its title, body and diff.
+2. The issue it closes (`Closes #N`): the goal, the scope, the acceptance criteria.
+3. The design section the issue names, in [docs/design/](design/), and the ADRs that section
+   links, in [docs/adr/](adr/).
+4. The code around the change: the rest of each touched file, its callers, and the module next to
+   it that does something similar. Most duplication and inconsistency is only visible from there.
+5. Earlier reviews on this PR and the replies to them (see [§5](#5-re-reviews)).
+
+A PR with no issue (a process or docs change the maintainer asked for directly) is judged against
+its own description.
+
+## 2. What to look for
+
+In order of importance.
+
+### Correctness
+
+- Bugs: wrong results, unhandled cases, off-by-one, wrong error mapping.
+- Async and lifecycle: races, missing cancellation, promises neither awaited nor handled,
+  listeners, timers and sockets that are never cleaned up, state that goes stale across a
+  reconnect. In React: effects without cleanup, effects that depend on the wrong values.
+- Error paths: every failure the design names is handled; nothing is swallowed; errors carry what
+  the caller needs and no secret.
+
+### The issue and the design
+
+- Every acceptance criterion is met, and the verify command would pass.
+- Nothing outside the issue's scope.
+- The change does what the design says, the way the design says. A departure the design did not
+  cover needs a Proposed ADR in the PR; one that contradicts the design or an ADR is `blocking`.
+
+### The rules in AGENTS.md
+
+Every item under "Rules" in [AGENTS.md](../AGENTS.md). Leave to `pnpm check` what it already
+catches (type errors, lint): do not report those.
+
+### Architecture
+
+Question the approach, not only the code:
+
+- **Is it in the right place?** Screens render and dispatch; domain logic and state live in
+  `@xolo/data`; host protocol lives in `@xolo/hermes-client`; platform specifics sit behind the
+  adapter interfaces (design 0001 §3.6, design 0002 §7.2) and are implemented in the apps. Logic
+  in a screen, or a platform check in a package, is in the wrong place.
+- **Do the boundaries hold?** Types from the vendored files or the host's wire format should not
+  leak past `@xolo/hermes-client` unless the design says so. A package exports what its callers
+  need and no more.
+- **Is there one way to do it?** A new helper, store or pattern where the codebase already has
+  one is a finding. So is copying a block that should be shared.
+- **Is it as simple as the task allows?** Abstractions, options and extension points for needs
+  that neither the issue, the design nor [ROADMAP.md](ROADMAP.md) mention are speculative.
+- **Does it work on every platform?** iOS, Android, web (desktop renderer) and Electron main where
+  it applies. Desktop IPC added to the preload is minimal and validates what it receives.
+
+### Clean code
+
+- Types model the domain: a discriminated union over a set of booleans or optional fields that
+  only make sense together; no `as` casts or `any` to paper over a gap.
+- Names say what a thing is in the domain's words, the ones the design uses. "Hermes Agent" or
+  "the host" for the server, "the Hermes engine" for the JavaScript engine.
+- A function or module does one thing; a long function mixing levels of detail is worth splitting.
+- Comments say why, not what. A port from Hermes Agent names its source file.
+- No dead code, leftover debugging or commented-out code.
+
+### Tests
+
+- New logic has tests, and they test behaviour through the public interface, not internals.
+- Edge cases and failure paths are covered, not just the happy path.
+- Tests are deterministic: fake timers, no real sleeps, no order dependence.
+
+### Docs
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) is updated if the change alters how the system works.
+- A Proposed ADR has its line in [docs/adr/README.md](adr/README.md).
+
+## 3. Severity
+
+Every finding carries one label, first thing in the comment:
+
+| Label | Means | The author |
+|---|---|---|
+| `blocking` | A bug, a broken rule, an unmet acceptance criterion, a contradiction of the design or an ADR | Fixes it |
+| `should-fix` | A design or clean-code problem with a concrete cost: harder to change, test or read, or likely to cause a bug later | Fixes it, or replies saying why not |
+| `nit` | A small improvement that costs little either way | May ignore it |
+
+Report a `should-fix` only when you can say what it costs. A preference you cannot justify is not
+a finding.
+
+## 4. Writing findings
+
+- `blocking` and `should-fix` go in inline comments on the line they concern. Each says what is
+  wrong, why it matters here, and what to do instead, and cites the rule, design section or ADR
+  it rests on when there is one.
+- `nit`s go in the summary only, as a short list, never inline.
+- Then one short summary comment: the overall verdict, the count of findings by label, and the
+  nits. If there is nothing to flag, say so in one sentence.
+- Prefer few findings you are sure of over many you are not. Do not comment on formatting.
+
+## 5. Re-reviews
+
+Every push to a ready PR is reviewed again. Before writing findings, read the earlier reviews and
+the replies to them:
+
+- Do not repeat a finding that was fixed.
+- Do not raise again a finding the author answered, unless the new commits give new evidence. If
+  you disagree with the answer, say so once in the summary and leave it to the maintainer.
+- Review the whole PR, but look hardest at what changed since the last review.

@@ -37,35 +37,17 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
 
-            Review this pull request. First read AGENTS.md and follow the rules in it.
+            Review this pull request. Read AGENTS.md, then follow docs/REVIEW.md: it says
+            what to read first, what to look for, how to label each finding (blocking,
+            should-fix, nit), how to write findings, and how to treat earlier reviews.
 
-            Check, in order of importance:
-            1. Correctness bugs and missing tests (pure logic needs Vitest unit tests;
-               time-dependent code uses fake timers, never real sleeps).
-            2. The PR's linked issue (`Closes #N`): are all acceptance criteria met and is
-               the change inside the issue's scope?
-            3. Violations of AGENTS.md "Rules". In particular:
-               - dependency direction `apps/*` -> @xolo/data -> @xolo/hermes-client ->
-                 @xolo/hermes-vendored, and packages stay platform-free (no React Native,
-                 Expo, Electron, DOM or Node API);
-               - all traffic to a host goes through @xolo/hermes-client;
-               - secrets stay in Secret: never in UI state, stores, logs, error messages
-                 or toString();
-               - strict TypeScript: no @ts-ignore, and any suppression is narrow with a
-                 comment saying why;
-               - no shadowed names, and no platform detection from the user agent;
-               - no hand edits to the vendored Hermes files or spec/hermes/;
-               - Expo packages added with expo install; no checked-in generated code or
-                 native android/ and ios/ projects;
-               - no Conduit names, routes, URL scheme or branding (Hermes Agent, or the
-                 host).
-            4. docs/ARCHITECTURE.md updated if the change alters how the system works;
-               any Proposed ADR has its line in docs/adr/README.md.
+            Read the linked issue with `gh issue view`, earlier inline comments with
+            `gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments`,
+            and the summary comments with `gh pr view --comments`.
 
-            Do not comment on style or formatting. Prefer few, high-confidence findings.
-            Post inline comments on specific lines with the inline comment tool, then one
-            short summary comment. If there is nothing to flag, say so in one sentence.
+            Post blocking and should-fix findings as inline comments with the inline comment
+            tool, then one summary comment with `gh pr comment`.
           claude_args: |
             --model claude-opus-5-5
             --effort medium
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Read,Grep,Glob"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Read,Grep,Glob"

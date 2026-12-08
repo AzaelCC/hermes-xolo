@@ -19,6 +19,7 @@ server "Hermes Agent" or "the host", and the engine "the Hermes engine".
 | Why it is that way | The ADRs that section links, in [docs/adr/](docs/adr/) |
 | The system as it is today | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Where the project is going | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| How a PR is reviewed | [docs/REVIEW.md](docs/REVIEW.md) |
 
 Decisions live in those files, not in issue threads: if a thread settles something, record it in the
 PR that acts on it, as a Proposed ADR or an edit to the design. If your change contradicts a design
@@ -70,7 +71,9 @@ other than `decision`, and do not write task lists or status into repo files.
      newer push is not a result: wait for the newer one;
    - `gh pr view <pr> --comments` shows the summary, and
      `gh api repos/{owner}/{repo}/pulls/<pr>/comments` shows the inline comments;
-   - fix every real finding in new commits, and reply to any you do not act on, saying why;
+   - each finding is labelled ([docs/REVIEW.md](docs/REVIEW.md#3-severity)): fix every
+     `blocking` one in new commits; fix each `should-fix` one or reply saying why not; a `nit`
+     may be ignored;
    - push the fixes together: every push to a ready PR starts a new review, so wait for it
      and repeat until the latest review flags nothing new and CI is green. A finding that
      comes back after you answered it is left for the maintainer.
