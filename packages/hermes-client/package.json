@@ -1,0 +1,19 @@
+{
+  "name": "@xolo/hermes-client",
+  "private": true,
+  "type": "module",
+  "description": "Connect to a Hermes Agent host, sign in and stay connected (design 0001).",
+  "exports": {
+    "./host": "./src/host.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

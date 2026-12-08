@@ -1,0 +1,20 @@
+// @xolo/hermes-client/host: the trusted runtime's entry point (design 0001 §2). On mobile it runs in
+// the app's JavaScript runtime; on desktop only in Electron main.
+
+export type {
+  BrowserLauncher,
+  HttpRequest,
+  HttpResponse,
+  HttpTransport,
+  LoopbackReceiver,
+  Random,
+  SecretStore,
+  SocketOpener
+} from './adapters'
+export { isLocalHostName, isTransportAllowed } from './cleartext'
+export type { CustomHeader, HostConfig, HostId } from './config'
+export { HermesError, type HermesErrorDetail } from './errors'
+export { HostSession, type HostSessionAdapters } from './host-session'
+export type { HostStatus, Provider } from './public-endpoints'
+export { CONNECT_TIMEOUT_MS, MANAGED_HEADERS, RESPONSE_TIMEOUT_MS, checkPath, hostUrl } from './request'
+export { Secret } from './secret'

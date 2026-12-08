@@ -1,0 +1,10 @@
+{
+  // The tests run in Node under Vitest and may use Node's API; the package's code may not, so only
+  // this config sees Node's types.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src"],
+  "exclude": []
+}

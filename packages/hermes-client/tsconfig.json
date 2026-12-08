@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The DOM lib only for the types every Xolo runtime provides: AbortController, URL, timers and
+    // WebSocket (§3.6's SocketOpener). Calling fetch or opening a socket here breaks the traffic
+    // rule: requests go through the adapters.
+    "lib": ["ES2023", "DOM"],
+    "types": []
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}
