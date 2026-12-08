@@ -14,9 +14,11 @@ export type HostApiReply =
 export type HostApiHandler = (hostId: unknown, method: unknown, args: unknown) => Promise<HostApiReply>
 export type HostApiHandle = (handler: HostApiHandler) => void
 export type HostApiInvoke = (hostId: HostId, method: keyof HostApi, args: unknown[]) => Promise<unknown>
+/** The sessions served, by host id: a Map, or a lookup that builds them on demand (AppApi.host). */
+export type HostApiSessions = Pick<ReadonlyMap<HostId, HostApi>, 'get'>
 
 /** Registers one handler; the app owns its IPC channel, sender checks and teardown. */
-export function serveHostApi(handle: HostApiHandle, sessions: ReadonlyMap<HostId, HostApi>): void {
+export function serveHostApi(handle: HostApiHandle, sessions: HostApiSessions): void {
   handle(async (hostId, method, args) => {
     try {
       if (typeof hostId !== 'string' || !Array.isArray(args)) throw invalidCall()

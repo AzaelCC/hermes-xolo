@@ -21,6 +21,16 @@ export const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'"
 ].join('; ')
 
+/** Whether a frame showing `url` is the app's own page: the only sender main answers. */
+export function isAppUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return `${parsed.protocol}//${parsed.host}` === APP_ORIGIN && parsed.username === '' && parsed.password === ''
+  } catch {
+    return false
+  }
+}
+
 /**
  * The file under `webRoot` that an `app://xolo/…` request asks for, or `null` if the request is for
  * another host, or its decoded path has a `..` segment, a backslash or a NUL, or would leave `webRoot`. A path without an extension is a client-side route and gets

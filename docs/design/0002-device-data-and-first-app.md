@@ -271,9 +271,12 @@ the hosts document (when it can be read), then the index, and only then calls
 `DocumentStore.reset()`. It needs neither a readable install document nor a readable index, so it
 works in exactly the states that offer it (§3); the next start is a fresh install.
 
-On desktop it crosses IPC with design 0001 §7's bridge. `onChange` becomes an event main sends to
-the renderer. `HostDraft`'s header values cross once, from the add-host form to main, and are not
-kept in renderer state after the call returns.
+On desktop it crosses IPC with design 0001 §7's bridge, through `serveAppApi` in main and
+`createAppApiProxy` in the renderer (`@xolo/data/ipc`). `onChange` and `onAuthState` become events
+main sends to the renderer. `HostDraft`'s header values cross once, from the add-host form to main,
+and are not kept in renderer state after the call returns. Main checks every call's arguments and
+passes on only `HostDraft`'s own fields. A failure crosses as its `DataError` kind alone; any other
+failure in main as `storage`, and a failed or malformed exchange as `ipc`.
 
 ## 7. The first app
 

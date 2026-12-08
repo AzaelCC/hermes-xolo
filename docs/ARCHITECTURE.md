@@ -64,8 +64,8 @@ docs/        roadmap, workflow, architecture, PRDs, designs, ADRs
 Decided in [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) and proven by spike
 [#22](https://github.com/AzaelCC/xolo-archive/issues/22). Built so far: the placeholder Expo app, and the
 Electron shell that serves its web build from `app://xolo` to a sandboxed window with a strict
-Content-Security-Policy. Main-process platform adapters are built; the IPC bridge and UI
-wiring of the two halves below follow in their own tasks.
+Content-Security-Policy. Main-process platform adapters and the IPC bridge are built; the screens
+follow in their own tasks.
 
 | Platform | How it runs |
 |---|---|
@@ -83,6 +83,14 @@ IPC bridge in the preload script. This split is forced, not chosen: Hermes Agent
 renderer's HTTP calls to a remote host, and Chromium's `WebSocket` cannot set headers. Hermes
 Desktop is built the same way. The gateway socket stays in the renderer; main adds the host's custom
 headers to its upgrade request.
+
+On desktop, main builds the `AppApi` and serves it, with every host's `HostApi`, on one IPC
+channel, answering only the top frame of the app's own window. The preload exposes
+`window.xoloDesktop`: `invoke`, the host-change, auth-state and resume-from-sleep events, and the
+platform, and nothing else. The renderer rebuilds an `AppApi` from it with `@xolo/data/ipc`.
+Socket headers registered by `socketPrep` are used once, by the next upgrade from the app's window
+to exactly that socket endpoint; hosts that share a base URL take turns, so each dial gets its own
+host's headers (design 0001 §7.3).
 
 Desktop main also provides `net.request` without following redirects (redirect bodies are empty), `node:crypto` randomness and hashing,
 `shell.openExternal`, and a `node:http` loopback receiver bound only to `127.0.0.1`. The receiver
@@ -105,7 +113,7 @@ Sign-in, protected credential storage, refresh and local sign-out are built (§4
 `GatewayConnection`'s dial, reconnect loop, shown-session resync and wake probe are built (§6).
 The package's desktop IPC server/proxy and main-only socket-header registration are built (§7).
 `@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4); the apps are placeholders.
-`HostRepository`, `SessionCache` and `AppApi` are built (design 0002 §5–§6). Dependencies point downward only, and packages are platform-free: what a platform
+`HostRepository`, `SessionCache` and `AppApi` are built (design 0002 §5–§6), and so is `AppApi` over IPC. Dependencies point downward only, and packages are platform-free: what a platform
 provides comes in through adapter interfaces the apps implement. Lint enforces both for
 `packages/`.
 

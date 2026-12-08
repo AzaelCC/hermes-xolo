@@ -12,6 +12,7 @@ export type DataErrorKind =
   | 'tooManyHeaders'
   | 'unknownHost'
   | 'missingSecret'
+  | 'ipc'
 
 const messages: Record<DataErrorKind, string> = {
   unreadable: 'Xolo data could not be read. Reset Xolo to continue.',
@@ -27,7 +28,12 @@ const messages: Record<DataErrorKind, string> = {
   tooManyHosts: 'Xolo holds at most 32 hosts.',
   tooManyHeaders: 'A host has at most 8 custom headers.',
   unknownHost: 'That host is no longer in Xolo.',
-  missingSecret: 'A custom header value of this host is missing. Edit the host and enter it again.'
+  missingSecret: 'A custom header value of this host is missing. Edit the host and enter it again.',
+  ipc: "Xolo's window could not reach its background process. Restart Xolo."
+}
+
+export function isDataErrorKind(value: unknown): value is DataErrorKind {
+  return typeof value === 'string' && Object.hasOwn(messages, value)
 }
 
 /** Fixed messages never include a document, secret value or adapter error. */

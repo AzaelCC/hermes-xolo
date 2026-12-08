@@ -5,6 +5,7 @@
   "description": "Stored documents and secrets in the trusted runtime (design 0002).",
   "exports": {
     ".": "./src/index.ts",
+    "./ipc": "./src/ipc.ts",
     "./testing": "./src/testing/index.ts"
   },
   "scripts": {

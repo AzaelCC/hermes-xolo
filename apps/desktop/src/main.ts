@@ -1,15 +1,81 @@
 // Electron main: serves the react-native-web build of @xolo/app from app://xolo in a sandboxed
-// window. Design 0001 §7 adds the trusted half (HTTP, secrets, sign-in) here.
-import { app, BrowserWindow, net, protocol } from 'electron'
+// window, and holds the trusted half (design 0001 §7): the AppApi and every host's HostApi, served
+// to the renderer over IPC, and the socket headers added to its gateway upgrades.
+import {
+  app, BrowserWindow, ipcMain, net, powerMonitor, protocol, session,
+  type IpcMainInvokeEvent, type WebContents
+} from 'electron'
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { APP_ORIGIN, CONTENT_SECURITY_POLICY, resolveAppFile } from './app-protocol'
+import { createAppApi, IndexedSecretStore } from '@xolo/data'
+import { serveAppApi, type AppApiHandler } from '@xolo/data/ipc'
+import { createDesktopAdapters } from './adapters'
+import { APP_ORIGIN, CONTENT_SECURITY_POLICY, isAppUrl, resolveAppFile } from './app-protocol'
+import { AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, RESUME_CHANNEL } from './channels'
+import { SocketHeaderRegistry, upgradeHeaders } from './socket-headers'
 
 const webRoot = path.join(__dirname, 'web')
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ])
+
+/** The app's windows, by webContents id: the only senders main answers and sends events to. */
+const appContents = new Map<number, WebContents>()
+
+function broadcast(channel: string, ...args: unknown[]): void {
+  for (const contents of appContents.values()) {
+    if (!contents.isDestroyed()) contents.send(channel, ...args)
+  }
+}
+
+/** A call from the top frame of one of the app's windows, showing the app's own page. */
+function fromApp(event: IpcMainInvokeEvent): boolean {
+  const frame = event.senderFrame
+  return appContents.get(event.sender.id) === event.sender && frame !== null &&
+    frame === event.sender.mainFrame && isAppUrl(frame.url)
+}
+
+async function serveTrustedHalf(): Promise<void> {
+  const adapters = await createDesktopAdapters(app.getPath('userData'))
+  const secrets = new IndexedSecretStore({
+    store: adapters.secrets,
+    documents: adapters.documents,
+    createInstall: () => ({ schema: 1, installId: randomUUID(), createdAt: Date.now() })
+  })
+  const sockets = new SocketHeaderRegistry()
+  const api = createAppApi({
+    documents: adapters.documents,
+    secrets,
+    adapters: {
+      transport: adapters.http,
+      receiver: adapters.loopback,
+      browser: adapters.browser,
+      random: adapters.random,
+      registerSocketHeaders: (urlPrefix, headers) => sockets.register(urlPrefix, headers)
+    },
+    // Linux's basic_text backend keeps secrets in memory only (design 0002 §4.2).
+    secretsPersist: adapters.secrets.persists
+  })
+
+  let handler: AppApiHandler | undefined
+  serveAppApi(registered => { handler = registered }, api, {
+    change: () => broadcast(CHANGE_CHANNEL),
+    authState: (hostId, state) => broadcast(AUTH_STATE_CHANNEL, hostId, state)
+  })
+  ipcMain.handle(INVOKE_CHANNEL, (event, method: unknown, args: unknown) => {
+    // The proxy turns any rejection into a fixed error, so this message never reaches a screen.
+    if (!fromApp(event) || !handler) throw new Error('Refused')
+    return handler(method, args)
+  })
+
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    callback({ requestHeaders: upgradeHeaders(sockets, details, id => appContents.has(id)) })
+  })
+  // Design 0002 §7.5: the renderer calls wake() on resume from sleep.
+  powerMonitor.on('resume', () => broadcast(RESUME_CHANNEL))
+}
 
 async function openWindow(): Promise<void> {
   const win = new BrowserWindow({
@@ -22,9 +88,13 @@ async function openWindow(): Promise<void> {
       nodeIntegration: false
     }
   })
+  const contents = win.webContents
+  const id = contents.id
+  appContents.set(id, contents)
+  contents.once('destroyed', () => { appContents.delete(id) })
   // The app never navigates away from itself or opens windows; links open in the browser later.
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', event => {
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.on('will-navigate', event => {
     if (!event.url.startsWith(`${APP_ORIGIN}/`)) event.preventDefault()
   })
   await win.loadURL(`${APP_ORIGIN}/`)
@@ -43,6 +113,7 @@ void app.whenReady().then(async () => {
     headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY)
     return new Response(response.body, { status: response.status, headers })
   })
+  await serveTrustedHalf()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void openWindow()
   })

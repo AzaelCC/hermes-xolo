@@ -544,17 +544,36 @@ an empty redirect body was approved for [#46](https://github.com/AzaelCC/xolo-ar
 
 ### 7.2 Renderer
 
-The preload script exposes one function, `invoke(hostId, method, args)`, through `contextBridge`;
-`createHostApiProxy(invoke, hostId)` turns it back into a `HostApi`. The renderer is sandboxed, with
-context isolation on, and loads from `app://xolo`, a privileged non-HTTP scheme the gateway's origin
-check trusts.
+The preload script exposes one bridge, `window.xoloDesktop`, through `contextBridge`: an
+`invoke(method, args)` function, the events main sends (host changes, auth state, resume from
+sleep), and the platform. Design 0002 §6's `AppApi` crosses on it (`@xolo/data/ipc`), and a
+`HostApi` call is its `host` method with `[hostId, method, args]`: `createHostApiProxy` turns that
+back into a `HostApi`, and `serveHostApi` answers it in main. Main answers only the top frame of the
+app's own window. The renderer is sandboxed, with context isolation on, and loads from
+`app://xolo`, a privileged non-HTTP scheme the gateway's origin check trusts.
 
 ### 7.3 Socket headers
 
-`socketPrep` (§5.3) registers the host's custom headers with main, keyed by the socket URL prefix.
-Main adds them to the upgrade request in `session.webRequest.onBeforeSendHeaders`. The renderer's
-`SocketOpener` is `new WebSocket(url, protocols)`, and secret header values never enter the
-renderer.
+`socketPrep` (§5.3) registers the host's custom headers with main, keyed by the socket URL prefix:
+the socket URL without its query. Main adds them to the upgrade request in
+`session.webRequest.onBeforeSendHeaders`. The renderer's `SocketOpener` is
+`new WebSocket(url, protocols)`, and secret header values never enter the renderer.
+
+The upgrade is matched by its URL and the window that opened it, and nothing else:
+`onBeforeSendHeaders` does not see `Sec-WebSocket-Protocol`, so it cannot read the ticket
+(checked with Electron 45.6.1). It does see the URL's query (the profile, and `token=` for a pasted
+token), but a registration carries only the prefix, so the query is not matched either. Hosts that
+share a base URL therefore share the prefix, whatever their profile or credentials. So:
+
+- An upgrade matches a registration only if it is a WebSocket request from one of the app's
+  windows, and its URL without query or fragment equals the prefix exactly. Sibling paths
+  (`/api/ws-other`), longer paths, other schemes, ports and hosts never match.
+- A registration is used once: the next matching upgrade takes the oldest one. One left unused
+  expires after 10 s; every dial calls `socketPrep` again.
+- A registration whose headers differ from one still waiting on the same prefix waits, and
+  `socketPrep` with it, until that one is taken or expires. Registrations with the same headers do
+  not wait. Two hosts on one base URL thus take turns, and each dial gets its own host's headers,
+  at the cost of one dial waiting for the other's upgrade to start.
 
 ## 8. Security and privacy
 

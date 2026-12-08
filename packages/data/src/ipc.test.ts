@@ -1,0 +1,291 @@
+import { describe, expect, it, vi } from 'vitest'
+import { HermesError, type AuthState, type HostId } from '@xolo/hermes-client/host'
+import { FakeTransport, jsonResponse, MemorySecretStore } from '@xolo/hermes-client/testing'
+import { createAppApi, type AppApi } from './app-api'
+import { DataError } from './errors'
+import type { HostDraft } from './hosts'
+import {
+  createAppApiProxy, serveAppApi,
+  type AppApiBridge, type AppApiHandler, type AppApiMethod
+} from './ipc'
+import type { InstallDocument, SessionListDocument } from './model'
+import { IndexedSecretStore } from './secrets'
+import { countingRandom, MemoryDocumentStore } from './testing'
+
+const HEADER_VALUE = 'ipc-header-value-only-in-main-5d1e'
+const TOKEN = 'ipc-session-token-only-in-main-a04b'
+const ME = jsonResponse(200, { user_id: 'u1', provider: 'token', display_name: 'Ada' })
+const install: InstallDocument = { schema: 1, installId: 'test-install', createdAt: 1 }
+const LIST: SessionListDocument = { schema: 1, fetchedAt: 5, sessions: [{ sessionId: 's-1', updatedAt: 4 }] }
+
+const draft = (overrides: Partial<HostDraft> = {}): HostDraft => ({
+  baseUrl: 'https://hermes.example', allowCleartext: false, profile: 'work',
+  headers: [{ name: 'CF-Access-Client-Secret', value: HEADER_VALUE }], ...overrides
+})
+
+/** Main's AppApi as desktop builds it: socket headers are registered, never returned. */
+function mainApi(transport = new FakeTransport()) {
+  const documents = new MemoryDocumentStore()
+  const store = new MemorySecretStore()
+  const secrets = new IndexedSecretStore({ store, documents, createInstall: () => install })
+  const registered: Array<[string, Record<string, string>]> = []
+  const api = createAppApi({
+    documents, secrets, secretsPersist: false, now: () => 1_000,
+    adapters: { transport, random: countingRandom(), registerSocketHeaders: (url, headers) => { registered.push([url, headers]) } }
+  })
+  return { api, transport, store, registered }
+}
+
+/** Main and renderer joined by an in-memory channel that clones as Electron's IPC does. */
+function wire(api: AppApi) {
+  let handler: AppApiHandler = async () => { throw new Error('No handler registered') }
+  const crossed: unknown[] = []
+  const changeListeners = new Set<() => void>()
+  const authListeners = new Set<(hostId: unknown, state: unknown) => void>()
+  const stop = serveAppApi(registered => { handler = registered }, api, {
+    change: () => { for (const listener of changeListeners) listener() },
+    authState: (hostId, state) => {
+      const cloned = structuredClone([hostId, state] as const)
+      crossed.push(cloned)
+      for (const listener of authListeners) listener(...cloned)
+    }
+  })
+  const bridge = {
+    invoke: vi.fn(async (method: AppApiMethod, args: unknown[]) => {
+      const call = structuredClone({ method, args })
+      const reply: unknown = await handler(call.method, call.args)
+      expect(reply).not.toBeInstanceOf(Error)
+      const cloned: unknown = structuredClone(reply)
+      expect(cloned).toEqual(reply)
+      crossed.push(cloned)
+      return cloned
+    }),
+    onChange: vi.fn((listener: () => void) => {
+      changeListeners.add(listener)
+      return () => { changeListeners.delete(listener) }
+    }),
+    onAuthState: vi.fn((listener: (hostId: unknown, state: unknown) => void) => {
+      authListeners.add(listener)
+      return () => { authListeners.delete(listener) }
+    })
+  } satisfies AppApiBridge
+  return {
+    proxy: createAppApiProxy(bridge), bridge, crossed, stop, changeListeners, authListeners,
+    raw: (method: unknown, args: unknown) => handler(method, args)
+  }
+}
+
+function expectNoSecrets(value: unknown) {
+  // What crosses is plain data, so its JSON is all of it.
+  const printed = JSON.stringify(value)
+  for (const secret of [HEADER_VALUE, TOKEN]) expect(printed).not.toContain(secret)
+}
+
+async function kindOf(promise: Promise<unknown>): Promise<string> {
+  const error = await promise.then(() => undefined, (caught: unknown) => caught)
+  expect(error).toBeInstanceOf(DataError)
+  return (error as DataError).kind
+}
+
+describe('AppApi over IPC', () => {
+  it('returns no secret from any method, event or error', async () => {
+    const main = mainApi(new FakeTransport(ME, jsonResponse(200, { ticket: 'one-use-ticket', ttl_seconds: 30 })))
+    const { proxy, crossed } = wire(main.api)
+    const states: Array<[HostId, AuthState]> = []
+    proxy.onAuthState((hostId, state) => states.push([hostId, state]))
+
+    const id = await proxy.hosts.add(draft())
+    const other = await proxy.hosts.add(draft({ baseUrl: 'https://other.example' }))
+    const host = proxy.host(id)
+    await host.signInWithToken(TOKEN)
+    expect(await host.authState()).toMatchObject({ kind: 'signedIn' })
+    expect(await host.mintTicket()).toMatchObject({ kind: 'ticket', ticket: 'one-use-ticket' })
+    expect(await host.socketPrep()).toEqual({ url: 'wss://hermes.example/api/ws?profile=work', headers: {} })
+    expect(main.registered).toEqual([['wss://hermes.example/api/ws', { 'CF-Access-Client-Secret': HEADER_VALUE }]])
+
+    const list = await proxy.hosts.list()
+    expect(list.map(summary => summary.headerNames)).toEqual([['CF-Access-Client-Secret'], ['CF-Access-Client-Secret']])
+    await proxy.hosts.markUsed(id)
+    await proxy.sessions.store(id, LIST)
+    expect(await proxy.sessions.cached(id)).toEqual(LIST)
+    expect(await proxy.secretsPersist()).toBe(false)
+    await proxy.hosts.update(other, draft({ baseUrl: 'https://third.example' }))
+    expect(await kindOf(proxy.hosts.add(draft({ headers: [{ name: 'Bad Name', value: HEADER_VALUE }] }))))
+      .toBe('invalidHeader')
+    await proxy.hosts.remove(other)
+    await host.signOut()
+    await proxy.reset()
+    expect(await proxy.hosts.list()).toEqual([])
+
+    expect(states[0]).toEqual([id, { kind: 'signedIn', identity: { userId: 'u1', provider: 'token', displayName: 'Ada' } }])
+    // The URL change, the removal, the sign-out and the reset each report signedOut.
+    expect(states.slice(1).map(([, state]) => state.kind)).toEqual(states.slice(1).map(() => 'signedOut'))
+    expect(crossed.length).toBeGreaterThan(15)
+    expectNoSecrets(crossed)
+    expectNoSecrets(states)
+  })
+
+  it('serves each host’s HostApi through the same channel', async () => {
+    const { proxy, raw } = wire(mainApi(new FakeTransport(jsonResponse(200, { version: '2.0' }))).api)
+    const id = await proxy.hosts.add(draft())
+    expect(await proxy.host(id).status()).toEqual({ version: '2.0' })
+    // A malformed host call is refused in HostApi's own reply shape.
+    expect(await raw('host', [id, 'status'])).toEqual({ ok: false, error: { kind: 'malformed', detail: 'Invalid HostApi call' } })
+    expect(await raw('host', [id, 'onAuthState', []])).toMatchObject({ ok: false, error: { kind: 'malformed' } })
+    const error = await proxy.host('missing').status().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(HermesError)
+  })
+
+  it('carries a DataError’s kind, and only its kind', async () => {
+    const { proxy, crossed } = wire(mainApi().api)
+    expect(await kindOf(proxy.hosts.add(draft({ baseUrl: 'ftp://hermes.example' })))).toBe('invalidUrl')
+    expect(await kindOf(proxy.hosts.remove('missing-host'))).toBe('unknownHost')
+    expect(crossed.at(-1)).toEqual({ ok: false, error: { kind: 'unknownHost' } })
+  })
+
+  it('reports any other failure in main as storage, without its message', async () => {
+    const api = mainApi().api
+    vi.spyOn(api.hosts, 'list').mockRejectedValue(new Error(`disk said ${HEADER_VALUE}`))
+    const { proxy, crossed } = wire(api)
+    expect(await kindOf(proxy.hosts.list())).toBe('storage')
+    expectNoSecrets(crossed)
+  })
+
+  it.each<[string, unknown, unknown]>([
+    ['an unknown method', 'hosts.config', ['id']],
+    ['a prototype key', 'constructor', []],
+    ['the event methods', 'hosts.onChange', []],
+    ['arguments that are not an array', 'hosts.list', { length: 0 }],
+    ['too many arguments', 'hosts.list', [1]],
+    ['a host id that is not a string', 'hosts.remove', [{ id: 'x' }]],
+    ['a draft that is not a record', 'hosts.add', ['https://hermes.example']],
+    ['a draft without allowCleartext', 'hosts.add', [{ baseUrl: 'https://hermes.example', headers: [] }]],
+    ['a header that is not a record', 'hosts.add', [{ ...draft(), headers: ['X-A: 1'] }]],
+    ['a header value that is not a string', 'hosts.add', [{ ...draft(), headers: [{ name: 'X-A', value: 1 }] }]]
+  ])('refuses %s', async (_name, method, args) => {
+    const api = mainApi().api
+    const add = vi.spyOn(api.hosts, 'add')
+    const { raw } = wire(api)
+    expect(await raw(method, args)).toEqual({ ok: false, error: { kind: 'ipc' } })
+    expect(add).not.toHaveBeenCalled()
+  })
+
+  it('refuses a session list that is not a valid document', async () => {
+    const { proxy } = wire(mainApi().api)
+    const id = await proxy.hosts.add(draft())
+    const invalid = { ...LIST, sessions: [{ sessionId: 1 }] } as unknown as SessionListDocument
+    expect(await kindOf(proxy.sessions.store(id, invalid))).toBe('invalidDocument')
+  })
+
+  it('passes main only HostDraft’s own fields', async () => {
+    const api = mainApi().api
+    const add = vi.spyOn(api.hosts, 'add')
+    const { raw } = wire(api)
+    await raw('hosts.add', [{ ...draft(), extra: 'dropped', headers: [{ name: 'X-A', value: 'v', more: 1 }] }])
+    expect(add).toHaveBeenCalledWith({
+      baseUrl: 'https://hermes.example', allowCleartext: false, profile: 'work', headers: [{ name: 'X-A', value: 'v' }]
+    })
+  })
+})
+
+describe('createAppApiProxy', () => {
+  function bridgeReplying(reply: () => Promise<unknown>): AppApiBridge {
+    return { invoke: reply, onChange: () => () => {}, onAuthState: () => () => {} }
+  }
+
+  it('turns a failed channel into an ipc error, without Electron’s message', async () => {
+    const proxy = createAppApiProxy(bridgeReplying(async () => { throw new Error(`Error invoking remote method ${TOKEN}`) }))
+    const error = await proxy.hosts.list().catch((caught: unknown) => caught)
+    expect(error).toEqual(new DataError('ipc'))
+    expectNoSecrets(error)
+  })
+
+  it.each<[string, unknown]>([
+    ['nothing', undefined],
+    ['an Error', new Error('boom')],
+    ['an unknown error kind', { ok: false, error: { kind: 'boom' } }],
+    ['a prototype key as error kind', { ok: false, error: { kind: 'toString' } }],
+    ['a reply without ok', { value: [] }]
+  ])('refuses a reply that is %s', async (_name, reply) => {
+    const proxy = createAppApiProxy(bridgeReplying(async () => reply))
+    expect(await kindOf(proxy.hosts.list())).toBe('ipc')
+  })
+
+  it('accepts a void reply whose value the channel dropped', async () => {
+    const proxy = createAppApiProxy(bridgeReplying(async () => ({ ok: true })))
+    await expect(proxy.hosts.markUsed('id')).resolves.toBeUndefined()
+  })
+})
+
+describe('events', () => {
+  it('tells the renderer of host changes and auth changes', async () => {
+    const main = mainApi(new FakeTransport(ME))
+    const { proxy } = wire(main.api)
+    const changes = vi.fn()
+    const states = vi.fn()
+    proxy.hosts.onChange(changes)
+    proxy.onAuthState(states)
+    const id = await proxy.hosts.add(draft())
+    expect(changes).toHaveBeenCalledOnce()
+    await proxy.host(id).signInWithToken(TOKEN)
+    expect(states).toHaveBeenCalledWith(id, { kind: 'signedIn', identity: { userId: 'u1', provider: 'token', displayName: 'Ada' } })
+  })
+
+  it('holds one bridge listener per event however many handlers subscribe', () => {
+    const { proxy, bridge, changeListeners } = wire(mainApi().api)
+    const one = vi.fn()
+    const two = vi.fn()
+    const stopOne = proxy.hosts.onChange(one)
+    const stopTwo = proxy.hosts.onChange(two)
+    expect(bridge.onChange).toHaveBeenCalledOnce()
+    for (const listener of changeListeners) listener()
+    expect([one.mock.calls.length, two.mock.calls.length]).toEqual([1, 1])
+    stopOne()
+    expect(changeListeners.size).toBe(1)
+    stopTwo()
+    expect(changeListeners.size).toBe(0)
+    proxy.hosts.onChange(one)
+    expect(bridge.onChange).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps telling the other handlers when one throws', () => {
+    const { proxy, changeListeners } = wire(mainApi().api)
+    const after = vi.fn()
+    proxy.hosts.onChange(() => { throw new Error('one bad observer') })
+    proxy.hosts.onChange(after)
+    for (const listener of changeListeners) listener()
+    expect(after).toHaveBeenCalledOnce()
+  })
+
+  it.each<[string, unknown, unknown]>([
+    ['a host id that is not a string', 7, { kind: 'signedOut' }],
+    ['an unknown state', 'h', { kind: 'refreshing' }],
+    ['an identity without a user id', 'h', { kind: 'signedIn', identity: { provider: 'p' } }]
+  ])('drops an auth event with %s', (_name, hostId, state) => {
+    const { proxy, authListeners } = wire(mainApi().api)
+    const states = vi.fn()
+    proxy.onAuthState(states)
+    for (const listener of authListeners) listener(hostId, state)
+    expect(states).not.toHaveBeenCalled()
+  })
+
+  it('forwards only AuthState’s own fields', () => {
+    const api = mainApi().api
+    let emit: (hostId: HostId, state: AuthState) => void = () => {}
+    vi.spyOn(api, 'onAuthState').mockImplementation(handler => { emit = handler; return () => {} })
+    const sent = vi.fn()
+    serveAppApi(() => {}, api, { change: () => {}, authState: sent })
+    const leaky = { kind: 'signedIn', identity: { userId: 'u', provider: 'p', token: TOKEN }, extra: TOKEN }
+    emit('h', leaky as unknown as AuthState)
+    expect(sent).toHaveBeenCalledWith('h', { kind: 'signedIn', identity: { userId: 'u', provider: 'p' } })
+  })
+
+  it('stops forwarding once main stops serving', async () => {
+    const { proxy, stop } = wire(mainApi().api)
+    const changes = vi.fn()
+    proxy.hosts.onChange(changes)
+    stop()
+    await proxy.hosts.add(draft())
+    expect(changes).not.toHaveBeenCalled()
+  })
+})

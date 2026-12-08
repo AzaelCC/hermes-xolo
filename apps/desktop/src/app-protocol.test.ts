@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { resolveAppFile } from './app-protocol'
+import { isAppUrl, resolveAppFile } from './app-protocol'
 
 const root = path.resolve('/srv/web')
 
@@ -29,5 +29,18 @@ describe('resolveAppFile', () => {
   it('keeps .. and %2e%2e inside the root: the URL parser resolves them first', () => {
     expect(resolveAppFile(root, 'app://xolo/../web2/x.js')).toBe(path.join(root, 'web2/x.js'))
     expect(resolveAppFile(root, 'app://xolo/%2e%2e/%2e%2e/etc/passwd.txt')).toBe(path.join(root, 'etc/passwd.txt'))
+  })
+})
+
+describe('isAppUrl', () => {
+  it.each(['app://xolo/', 'app://xolo/index.html', 'app://xolo/hosts?x=1#y'])('accepts %s', url => {
+    expect(isAppUrl(url)).toBe(true)
+  })
+
+  it.each([
+    'app://xolo.evil/', 'app://other/', 'app://user@xolo/', 'https://xolo/', 'file:///index.html',
+    'about:blank', 'devtools://devtools/', '', 'not a url'
+  ])('refuses %s', url => {
+    expect(isAppUrl(url)).toBe(false)
   })
 })
