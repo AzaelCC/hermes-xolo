@@ -164,7 +164,7 @@ export type HermesErrorDetail =
 ### 3.6 Platform adapters
 
 ```ts
-export interface HttpTransport {          // mobile: fetch; desktop main: net.request
+export interface HttpTransport {          // mobile: expo/fetch; desktop main: net.request
   send(req: { method: string; url: string; headers: Record<string, string>; body?: string;
               signal: AbortSignal }): Promise<{ status: number; headers: Record<string, string>; body: string }>
 }

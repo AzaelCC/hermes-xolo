@@ -16,7 +16,7 @@ export interface HttpResponse {
   body: string
 }
 
-/** Mobile: fetch; desktop main: net.request. */
+/** Mobile: expo/fetch; desktop main: net.request. */
 export interface HttpTransport {
   /**
    * Sends one request and resolves with any HTTP answer, whatever its status. Rejects only when no

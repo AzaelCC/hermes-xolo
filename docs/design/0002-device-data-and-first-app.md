@@ -257,13 +257,17 @@ kept in renderer state after the call returns.
 
 | Adapter | Mobile | Desktop |
 |---|---|---|
-| `HttpTransport` | `fetch` | `net.request` in main; redirects return status/headers with an empty body (design 0001 §7.1) |
+| `HttpTransport` | `expo/fetch` | `net.request` in main; redirects return status/headers with an empty body (design 0001 §7.1) |
 | `SecretStore` | `expo-secure-store` (§4.1) | `safeStorage` in main (§4.2) |
 | `LoopbackReceiver` | our Expo module: `ServerSocket` (Kotlin), `NWListener` (Swift); Android holds a `shortService` foreground service while it waits | `node:http` in main |
 | `BrowserLauncher` | `expo-web-browser` (Custom Tab, `SFSafariViewController`) | `shell.openExternal` |
 | `Random` | `expo-crypto` | `node:crypto` in main |
 | `SocketOpener` | React Native's `WebSocket(url, protocols, { headers })` | `new WebSocket(url, protocols)`, headers added by main |
 | `DocumentStore` | `expo-sqlite/kv-store` | JSON file in main (§3) |
+
+`expo/fetch`, not React Native's global `fetch`: the global one is the XHR polyfill, which cannot
+set `redirect: 'manual'`, so the native layer would follow a 3xx and could carry the host's custom
+headers to another origin. `expo/fetch` passes the redirect mode to OkHttp and NSURLSession.
 
 ### 7.3 State
 
@@ -276,9 +280,10 @@ open session's transcript.
 
 The platforms are configured to allow cleartext and rely on design 0001 §3.2 as the only gate:
 Android's network security config permits cleartext (an Android release build refuses it otherwise,
-as the spike found), and iOS sets `NSAllowsArbitraryLoads` with a usage note. Desktop has no such
-layer. This holds only while every connection goes through `@xolo/hermes-client`: that is a rule in
-`AGENTS.md`.
+as the spike found), and iOS sets `NSAllowsArbitraryLoads`. The ATS usage note, for App Review: a
+host may be a plain-HTTP address on a LAN or the tailnet, and the client's cleartext check is what
+decides whether a request may go there. Desktop has no such layer. This holds only while every
+connection goes through `@xolo/hermes-client`: that is a rule in `AGENTS.md`.
 
 ### 7.5 Connection lifecycle
 
@@ -356,9 +361,13 @@ real UI is Phase 1.
 
 ## 11. Open questions and task map
 
-- Whether `expo-sqlite/kv-store` works in the react-native-web build, or desktop needs only its own
-  `DocumentStore` (it does by this design; the question is whether web tests can use the same one):
-  settled in [#45](https://github.com/AzaelCC/xolo-archive/issues/45).
+- `expo-sqlite/kv-store` in the react-native-web build: it builds once Metro lists `wasm` as an
+  asset extension (`apps/app/metro.config.js`), and the export then carries a Web Worker and the
+  641 KB `wa-sqlite.wasm`. The asynchronous API the app uses needs no `SharedArrayBuffer` (only the
+  synchronous calls do). Desktop still uses its own `DocumentStore` (§3), because its trusted half
+  is Electron main; web tests cannot use it either, since under Node the module is a no-op stub,
+  so they keep the in-memory store of §9. Settled in
+  [#45](https://github.com/AzaelCC/xolo-archive/issues/45).
 
 Tasks were sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29). The
 issues carry the order (blocked-by links) and the scope of each.

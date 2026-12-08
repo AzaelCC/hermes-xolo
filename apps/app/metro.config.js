@@ -6,6 +6,10 @@ const { getDefaultConfig } = require('expo/metro-config')
 const config = getDefaultConfig(__dirname)
 const upstream = config.resolver.resolveRequest
 
+// expo-sqlite's web implementation loads a WebAssembly build; without this the react-native-web
+// export cannot resolve wa-sqlite.wasm (design 0002 §11).
+config.resolver.assetExts.push('wasm')
+
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const resolve = upstream ?? context.resolveRequest
   if (moduleName.startsWith('.') && moduleName.endsWith('.js')) {
