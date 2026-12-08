@@ -1,4 +1,4 @@
-import type { AuthState, Identity } from '@xolo/hermes-client/host'
+import { HermesError, type AuthState, type Identity } from '@xolo/hermes-client/host'
 import { expect, it, vi } from 'vitest'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { createAuthStore } from './auth'
@@ -54,4 +54,39 @@ it('shares the browser receiver but lets a different host sign in with a token',
   expect(store.getState().signingIn.size).toBe(0)
   expect(JSON.stringify(snapshots.mock.results)).not.toContain('fake-token-for-test')
   unsubscribe()
+})
+
+it.each(['browser', 'token'] as const)('allows a %s retry as soon as browser cancellation completes', async method => {
+  const { api, host } = fakeAppApi()
+  const store = createAuthStore(api)
+  const browser = Promise.withResolvers<Identity>()
+  const cancellation = Promise.withResolvers<void>()
+  host.signInWithBrowser.mockReturnValueOnce(browser.promise)
+  host.cancelSignIn.mockReturnValue(cancellation.promise)
+  const first = store.signInWithBrowser(testHost.id, 'basic')
+
+  await store.cancelSignIn('other-host')
+  expect(host.cancelSignIn).not.toHaveBeenCalled()
+  const cancel = store.cancelSignIn(testHost.id)
+  cancellation.resolve()
+  await Promise.resolve()
+  await store.signInWithBrowser('other-host', 'basic')
+  expect(host.signInWithBrowser).toHaveBeenCalledOnce()
+  expect(store.getState().signingIn.get(testHost.id)).toBe('browser')
+  browser.reject(new HermesError({ kind: 'signInAborted' }))
+  await cancel
+
+  await expect(first).resolves.toBeUndefined()
+  expect(store.getState().signingIn.size).toBe(0)
+  const identity = { userId: 'tester', provider: 'basic' }
+  if (method === 'browser') {
+    host.signInWithBrowser.mockResolvedValueOnce(identity)
+    await store.signInWithBrowser(testHost.id, 'basic')
+    expect(host.signInWithBrowser).toHaveBeenCalledTimes(2)
+  } else {
+    host.signInWithToken.mockResolvedValueOnce(identity)
+    await store.signInWithToken(testHost.id, 'fake-token-for-test')
+    expect(host.signInWithToken).toHaveBeenCalledExactlyOnceWith('fake-token-for-test')
+  }
+  expect(store.getState().byHost.get(testHost.id)).toEqual({ kind: 'signedIn', identity })
 })

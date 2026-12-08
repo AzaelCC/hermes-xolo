@@ -115,6 +115,33 @@ it('shows auth changes and disables other sign-in buttons while the browser is o
   expect(screen.getByText('Signed in as Test user.')).toBeOnTheScreen()
 })
 
+it('cancels browser sign-in without an error notice and allows a session token immediately', async () => {
+  const fake = fakeAppApi()
+  const pending = Promise.withResolvers<Identity>()
+  fake.host.signInWithBrowser.mockReturnValue(pending.promise)
+  const cancellation = Promise.withResolvers<void>()
+  fake.host.cancelSignIn.mockReturnValue(cancellation.promise)
+  fake.host.signInWithToken.mockResolvedValue({ userId: 'tester', displayName: 'Test user', provider: 'basic' })
+  await mount(<SignInScreen host={testHost} onBack={vi.fn()} />, fake)
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Sign in with Password' }))
+  await fireEvent.press(button('Cancel'))
+
+  expect(fake.host.cancelSignIn).toHaveBeenCalledOnce()
+  expect(button('Cancel')).toBeDisabled()
+  await act(() => {
+    pending.reject(new HermesError({ kind: 'signInAborted' }))
+    cancellation.resolve()
+  })
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(button('Sign in with Password')).toBeEnabled()
+  await fireEvent.press(button('Paste a session token'))
+  await fireEvent.changeText(screen.getByLabelText('Session token'), 'fake-token-for-test')
+  await fireEvent.press(button('Sign in with session token'))
+  expect(screen.getByText('Signed in as Test user.')).toBeOnTheScreen()
+})
+
 it('keeps token sign-in available without providers and clears the token on failure', async () => {
   const fake = fakeAppApi()
   const pending = Promise.withResolvers<Identity>()
@@ -152,7 +179,8 @@ it('explains why the browser button is disabled on another host and leaves token
     </StoresProvider>
   )
   expect(await screen.findByRole('button', { name: 'Sign in with Password' })).toBeDisabled()
-  expect(screen.getByText('Browser sign-in is in progress for another host.')).toBeOnTheScreen()
+  expect(screen.getByText('Finishing sign-in to Test host in the browser…')).toBeOnTheScreen()
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
   expect(button('Paste a session token')).toBeEnabled()
 
   fake.host.providers.mockResolvedValueOnce([])
@@ -163,7 +191,7 @@ it('explains why the browser button is disabled on another host and leaves token
     </StoresProvider>
   )
   expect(await screen.findByText('Browser sign-in is unavailable for this host.')).toBeOnTheScreen()
-  expect(screen.queryByText('Browser sign-in is in progress for another host.')).toBeNull()
+  expect(screen.getByText('Finishing sign-in to Test host in the browser…')).toBeOnTheScreen()
   expect(button('Paste a session token')).toBeEnabled()
   await act(() => pending.resolve({ userId: 'tester', provider: 'basic' }))
 })

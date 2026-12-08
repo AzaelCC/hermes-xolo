@@ -180,6 +180,7 @@ export class FakeHostApi implements HostApi {
   status(): never { throw new Error('not used by the gateway') }
   providers(): never { throw new Error('not used by the gateway') }
   signInWithBrowser(): never { throw new Error('not used by the gateway') }
+  cancelSignIn(): never { throw new Error('not used by the gateway') }
   signInWithToken(): never { throw new Error('not used by the gateway') }
   signOut(): never { throw new Error('not used by the gateway') }
   request(): never { throw new Error('not used by the gateway') }

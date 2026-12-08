@@ -43,6 +43,7 @@ function stub(): HostApi {
     authState: vi.fn(async () => ({ kind: 'signedIn' as const, identity: IDENTITY })),
     signInWithBrowser: vi.fn(async () => IDENTITY),
     signInWithToken: vi.fn(async () => IDENTITY),
+    cancelSignIn: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
     mintTicket: vi.fn(async () => ({ kind: 'ticket' as const, ticket: 'one-use-ticket', expiresAt: 123456 })),
     request: vi.fn(async () => ({ sessions: [{ id: 's-1' }], count: 1, enabled: true, empty: null })),
@@ -91,7 +92,7 @@ describe('desktop HostApi IPC', () => {
       status: await proxy.status(), providers: await proxy.providers(), authState: await proxy.authState(),
       signInWithBrowser: await proxy.signInWithBrowser('password'),
       signInWithToken: await proxy.signInWithToken('token-submitted-by-user'),
-      signOut: await proxy.signOut(), mintTicket: await proxy.mintTicket(),
+      cancelSignIn: await proxy.cancelSignIn(), signOut: await proxy.signOut(), mintTicket: await proxy.mintTicket(),
       request: await proxy.request('POST', '/api/sessions', body), socketPrep: await proxy.socketPrep()
     } satisfies Record<keyof HostApi, unknown>
     for (const fn of Object.values(host)) expect(fn).toHaveBeenCalledOnce()
@@ -99,7 +100,7 @@ describe('desktop HostApi IPC', () => {
       status: { version: '1' },
       providers: [{ name: 'password', displayName: 'Password', supportsPassword: true }],
       authState: { kind: 'signedIn', identity: IDENTITY },
-      signInWithBrowser: IDENTITY, signInWithToken: IDENTITY, signOut: undefined,
+      signInWithBrowser: IDENTITY, signInWithToken: IDENTITY, cancelSignIn: undefined, signOut: undefined,
       mintTicket: { kind: 'ticket', ticket: 'one-use-ticket', expiresAt: 123456 },
       request: { sessions: [{ id: 's-1' }], count: 1, enabled: true, empty: null },
       socketPrep: { url: 'wss://host.example/team/hermes/api/ws', headers: {} }
@@ -165,7 +166,7 @@ describe('desktop HostApi IPC', () => {
   it.each([
     ['constructor', []], ['__proto__', []], ['toString', []], ['onAuthState', []], ['status', ['extra']],
     ['providers', [null]], ['authState', [1]], ['signOut', [true]], ['mintTicket', [{}]], ['socketPrep', [0]],
-    ['signInWithToken', []], ['signInWithToken', [123]], ['signInWithToken', ['token', 'extra']],
+    ['cancelSignIn', [true]], ['signInWithToken', []], ['signInWithToken', [123]], ['signInWithToken', ['token', 'extra']],
     ['signInWithBrowser', [null]], ['signInWithBrowser', ['password', {}]],
     ['request', ['PATCH', '/api/x']], ['request', ['GET']], ['request', ['GET', 1]],
     ['request', ['GET', '/api/x', null, 'extra']], ['status', {}], [null, []]
@@ -285,6 +286,7 @@ describe('desktop sessions over IPC', () => {
     )
     const results = {
       signInWithToken: await proxy.signInWithToken(TEST_TOKEN),
+      cancelSignIn: await proxy.cancelSignIn(),
       signOut: await proxy.signOut(), signInWithBrowser: await proxy.signInWithBrowser('password'),
       status: await proxy.status(), providers: await proxy.providers(), authState: await proxy.authState(),
       mintTicket: await proxy.mintTicket(), socketPrep: await proxy.socketPrep(),

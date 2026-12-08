@@ -343,7 +343,7 @@ and sessions lists sit beside the session.
 |---|---|
 | Hosts | Lists hosts; add, remove; tap to open |
 | Add host | URL, optional display name, custom headers, cleartext opt-in (offered only when the URL qualifies). The URL field uses the URL keyboard with autocorrect off: Samsung Keyboard rewrote host names otherwise (ADR 0005, Spike results item 2) |
-| Sign in | Shows `providers()`: one button per provider (browser sign-in, disabled while a flow runs), plus "Paste a session token" |
+| Sign in | Shows one browser sign-in button per provider and "Paste a session token". While this host has a browser sign-in in progress, shows "Cancel" and disables sign-in. On another host, identifies which host has a browser sign-in in progress and disables browser sign-in. |
 | Sessions | `session.list` for the host, from the cache first; refresh on open and on pull; new session |
 | Session | The transcript as plain text, the reply streaming in (`message.start`, `message.delta`, `message.complete`), a composer that calls `prompt.submit`; the connection state in a banner |
 

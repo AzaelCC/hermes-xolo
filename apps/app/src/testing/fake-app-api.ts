@@ -33,6 +33,7 @@ export function fakeAppApi(initial: HostSummary[] = [testHost]) {
     authState: vi.fn(async (): Promise<AuthState> => ({ kind: 'signedOut' })),
     signInWithBrowser: vi.fn<HostApi['signInWithBrowser']>(),
     signInWithToken: vi.fn<HostApi['signInWithToken']>(),
+    cancelSignIn: vi.fn<HostApi['cancelSignIn']>(),
     signOut: vi.fn<HostApi['signOut']>(),
     mintTicket: vi.fn<HostApi['mintTicket']>(),
     request: vi.fn<HostApi['request']>(),

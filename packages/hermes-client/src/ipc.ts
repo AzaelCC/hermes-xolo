@@ -58,6 +58,7 @@ async function dispatch(session: HostApi, method: unknown, args: unknown[]): Pro
     case 'status':
     case 'providers':
     case 'authState':
+    case 'cancelSignIn':
     case 'signOut':
     case 'mintTicket':
       if (args.length !== 0) throw invalidCall()
@@ -104,6 +105,7 @@ function readErrorDetail(value: unknown): HermesErrorDetail {
   if (!isRecord(value)) throw invalidReply()
   switch (value.kind) {
     case 'cleartextRefused':
+    case 'signInAborted':
     case 'signInFailed':
     case 'unauthorized':
     case 'sessionExpired':
@@ -179,6 +181,7 @@ export function createHostApiProxy(
     authState: () => call('authState', []),
     signInWithBrowser: provider => call('signInWithBrowser', provider === undefined ? [] : [provider]),
     signInWithToken: token => call('signInWithToken', [token]),
+    cancelSignIn: () => call('cancelSignIn', []),
     signOut: () => call('signOut', []),
     mintTicket: () => call('mintTicket', []),
     request: (method, path, body) => call('request', body === undefined ? [method, path] : [method, path, body]),

@@ -2,7 +2,7 @@ import type { HostSummary } from '@xolo/data'
 import { HermesError, type Provider } from '@xolo/hermes-client/host'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Button, Text } from 'react-native'
-import { browserSignInInProgress } from '../state/auth'
+import { browserSignInHost } from '../state/auth'
 import { useStores } from '../state/provider'
 import { Field, Notice, Screen } from './components'
 
@@ -22,18 +22,20 @@ function signInError(error: unknown): string {
 }
 
 export function SignInScreen({ host, onBack }: { host: HostSummary; onBack(): void }) {
-  const { auth } = useStores()
+  const { auth, hosts } = useStores()
   const { byHost, signingIn } = useSyncExternalStore(auth.subscribe, auth.getState)
+  const { list } = useSyncExternalStore(hosts.subscribe, hosts.getState)
   const state = byHost.get(host.id)
   const busy = signingIn.has(host.id)
-  const browserBusy = browserSignInInProgress(signingIn)
+  const browserHostId = browserSignInHost(signingIn)
+  const otherBrowserHost = list.kind === 'ready' ? list.hosts.find(item => item.id === browserHostId) : undefined
   const signedIn = state?.kind === 'signedIn'
   const [providers, setProviders] = useState<ProviderState>({ kind: 'loading' })
   const [retry, setRetry] = useState(0)
   const [showToken, setShowToken] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [token, setToken] = useState('')
   const [error, setError] = useState<string>()
-  const showBrowserBusy = browserBusy && !busy && providers.kind === 'ready' && providers.providers.length > 0
 
   useEffect(() => {
     let active = true
@@ -65,6 +67,13 @@ export function SignInScreen({ host, onBack }: { host: HostSummary; onBack(): vo
     void auth.signInWithBrowser(host.id, provider).catch(failure => setError(signInError(failure)))
   }
 
+  function cancelSignIn(): void {
+    setCancelling(true)
+    void auth.cancelSignIn(host.id)
+      .catch(failure => setError(signInError(failure)))
+      .finally(() => setCancelling(false))
+  }
+
   function tokenSignIn(): void {
     if (busy || !token.trim()) return
     setError(undefined)
@@ -91,14 +100,18 @@ export function SignInScreen({ host, onBack }: { host: HostSummary; onBack(): vo
               }} />
             </>
           )}
-          {showBrowserBusy && <Text>Browser sign-in is in progress for another host.</Text>}
+          {browserHostId !== undefined && browserHostId !== host.id && (
+            <Text accessibilityLiveRegion="polite">
+              {`Finishing sign-in to ${otherBrowserHost?.displayName ?? 'another host'} in the browser…`}
+            </Text>
+          )}
           {providers.kind === 'ready' && (providers.providers.length === 0
             ? <Text>Browser sign-in is unavailable for this host.</Text>
             : providers.providers.map(provider => (
               <Button
                 key={provider.name}
                 title={`Sign in with ${provider.displayName}`}
-                disabled={busy || browserBusy}
+                disabled={busy || browserHostId !== undefined}
                 onPress={() => browserSignIn(provider.name)}
               />
             )))}
@@ -119,6 +132,9 @@ export function SignInScreen({ host, onBack }: { host: HostSummary; onBack(): vo
         </>
       )}
       {busy && <Text accessibilityLiveRegion="polite">Signing in…</Text>}
+      {browserHostId === host.id && (
+        <Button title="Cancel" disabled={cancelling} onPress={cancelSignIn} />
+      )}
       {error && !signedIn && <Notice>{error}</Notice>}
       <Button title="Back to hosts" onPress={onBack} />
     </Screen>

@@ -38,7 +38,10 @@ export interface SecretStore {
 
 /** Mobile: our Expo module; desktop main: node:http. Its contract is §4.3. */
 export interface LoopbackReceiver {
-  /** Binds 127.0.0.1 on a free port; every request is answered with `page`. Returns the port. */
+  /**
+   * Binds 127.0.0.1 on a free port and answers every request with `page`. Returns the port.
+   * The promise settles even if stop() is called before the bind completes.
+   */
   start(page: string): Promise<number>
   /** The request target (path and query) of the next GET request; rejects after `timeoutMs`. */
   next(timeoutMs: number): Promise<string>

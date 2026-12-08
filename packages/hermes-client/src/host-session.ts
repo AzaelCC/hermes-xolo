@@ -23,13 +23,19 @@ export interface HostSessionAdapters {
   registerSocketHeaders?: (urlPrefix: string, headers: Record<string, string>) => void | Promise<void>
 }
 
+interface PendingSignIn {
+  controller: AbortController
+  cancelled: boolean
+  result: Promise<Identity>
+}
+
 export class HostSession implements HostApi {
   readonly #config: HostConfig
   readonly #transport: HttpTransport
   readonly #adapters: HostSessionAdapters
   readonly #credentials: Credentials | undefined
   readonly #tickets: Tickets | undefined
-  #signIn: AbortController | undefined
+  #signIn: PendingSignIn | undefined
 
   constructor(config: HostConfig, adapters: HostSessionAdapters) {
     this.#config = config
@@ -73,18 +79,26 @@ export class HostSession implements HostApi {
   }
 
   signInWithBrowser(provider?: string, signal?: AbortSignal): Promise<Identity> {
-    return this.#runSignIn(flowSignal => {
+    return this.#runSignIn((flowSignal, cancelled) => {
       const { receiver, browser, random } = this.#adapters
       if (!receiver || !browser || !random) throw signInFailed()
       const credentials = this.#auth()
       return signInWithBrowser(this.#config, { transport: this.#transport, receiver, browser, random },
-        credentials, provider, flowSignal)
+        credentials, provider, flowSignal, cancelled)
     }, signal)
+  }
+
+  async cancelSignIn(): Promise<void> {
+    const signIn = this.#signIn
+    if (!signIn) return
+    signIn.cancelled = true
+    signIn.controller.abort()
+    await signIn.result.catch(() => { /* The original caller receives the rejection. */ })
   }
 
   /** Local only. GatewayConnection subscribes to auth changes and stops on signedOut (§6). */
   async signOut(): Promise<void> {
-    this.#signIn?.abort()
+    this.#signIn?.controller.abort()
     await this.#credentials?.signOut()
   }
 
@@ -124,19 +138,32 @@ export class HostSession implements HostApi {
     return this.#credentials
   }
 
-  async #runSignIn(work: (signal: AbortSignal) => Promise<Identity>, external?: AbortSignal): Promise<Identity> {
-    if (this.#signIn) throw signInFailed()
+  #runSignIn(
+    work: (signal: AbortSignal, cancelled: () => boolean) => Promise<Identity>,
+    external?: AbortSignal
+  ): Promise<Identity> {
+    if (this.#signIn) return Promise.reject(signInFailed())
     const controller = new AbortController()
     const abort = () => controller.abort()
     external?.addEventListener('abort', abort, { once: true })
     if (external?.aborted) abort()
-    this.#signIn = controller
-    try {
-      if (controller.signal.aborted) throw signInFailed()
-      return await work(controller.signal)
-    } finally {
-      external?.removeEventListener('abort', abort)
-      if (this.#signIn === controller) this.#signIn = undefined
+    const signIn: PendingSignIn = {
+      controller,
+      cancelled: false,
+      result: Promise.resolve().then(async () => {
+        try {
+          if (controller.signal.aborted) throw signInFailed()
+          return await work(controller.signal, () => signIn.cancelled)
+        } catch (error) {
+          if (signIn.cancelled) throw new HermesError({ kind: 'signInAborted' })
+          throw error
+        } finally {
+          external?.removeEventListener('abort', abort)
+          this.#signIn = undefined
+        }
+      })
     }
+    this.#signIn = signIn
+    return signIn.result
   }
 }

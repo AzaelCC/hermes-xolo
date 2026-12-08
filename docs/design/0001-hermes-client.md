@@ -145,6 +145,7 @@ export type HermesErrorDetail =
   | { kind: 'unreachable'; cause: string }           // DNS, connect, timeout, offline
   | { kind: 'tls'; cause: string }
   | { kind: 'cleartextRefused' }
+  | { kind: 'signInAborted' }                        // cancelled through HostApi
   | { kind: 'signInFailed' }                         // generic browser callback/exchange failure
   | { kind: 'unauthorized' }                         // 401 other than session_expired
   | { kind: 'sessionExpired' }                       // must sign in again (§4)
@@ -250,7 +251,8 @@ callback fail with Hermes' "Sign-in failed" page. Retrying works.
 Every implementation binds `127.0.0.1` only, on port 0, and never another interface. It reads at
 most 8 KiB per request, times out an idle connection after 10 s, and answers every request with
 `page`. It keeps accepting until `stop()`, so a stray request does not end the flow; §4.2 decides
-which request counts.
+which request counts. A pending `start()` settles even if `stop()` is called before the bind
+finishes, so cancellation can wait for the receiver to be released.
 
 ### 4.4 AuthSession and storage
 
@@ -314,6 +316,7 @@ export interface HostApi {
   authState(): Promise<AuthState>
   signInWithBrowser(provider?: string): Promise<Identity>
   signInWithToken(token: string): Promise<Identity>   // the token enters here and goes to the store
+  cancelSignIn(): Promise<void>
   signOut(): Promise<void>
   mintTicket(): Promise<GatewayTicket>                 // §5.2
   request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<unknown>
@@ -323,6 +326,9 @@ export type GatewayTicket =
   | { kind: 'ticket'; ticket: string; expiresAt: number }  // single-use, 30 s
   | { kind: 'urlToken' }                                    // §5.2 step 3: socketPrep's URL carries the token
 ```
+
+`cancelSignIn()` aborts this host’s pending sign-in, if any, and resolves after it has settled
+and released the loopback receiver. Stored credentials are preserved.
 
 A ticket is a short-lived, single-use credential for one socket; it crosses into the UI runtime
 because the socket lives there. A token does not, with the one exception in §5.2 step 3.

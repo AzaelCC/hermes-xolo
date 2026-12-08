@@ -182,6 +182,103 @@ describe('browser sign-in', () => {
     expect(receiver.start).toHaveBeenCalledTimes(2)
   })
 
+  it('cancels an active flow without signing out and ignores its callback even on the reused receiver', async () => {
+    const { host, store, receiver, browser, random, transport } = browserHost(tokenResponse(), jsonResponse(200, ME))
+    const onAuthState = vi.fn()
+    host.onAuthState(onAuthState)
+    const first = failure(host.signInWithBrowser())
+    await flush()
+
+    await host.cancelSignIn()
+    expect(receiver.stop).toHaveBeenCalledOnce()
+    expect(browser.close).toHaveBeenCalledOnce()
+    expect((await first).detail.kind).toBe('signInAborted')
+    expect(onAuthState).not.toHaveBeenCalled()
+
+    // The same receiver and port may handle a callback with the previous attempt's state.
+    receiver.push(CALLBACK)
+    vi.mocked(random.bytes).mockImplementation(n => new Uint8Array(n).fill(1))
+    const second = host.signInWithBrowser()
+    await flush()
+    receiver.push(CALLBACK)
+    await flush()
+    expect(transport.requests).toHaveLength(0)
+    expect(store.values.has(KEY)).toBe(false)
+    const url = vi.mocked(browser.open).mock.lastCall?.[0]
+    expect(url).toBeDefined()
+    const state = new URL(url ?? '').searchParams.get('state')
+    expect(state).not.toBe(STATE)
+    receiver.push(`/callback?code=${CODE}&state=${state}`)
+    expect(await second).toEqual(IDENTITY)
+  })
+
+  it('does nothing when no flow is pending and preserves a stored session', async () => {
+    const { host, store, receiver, browser } = browserHost()
+    const saved = JSON.stringify({ method: 'sessionToken', accessToken: ACCESS })
+    store.values.set(KEY, saved)
+    const writes = vi.spyOn(store, 'set')
+    const deletes = vi.spyOn(store, 'delete')
+
+    await host.cancelSignIn()
+
+    expect(store.values.get(KEY)).toBe(saved)
+    expect(writes).not.toHaveBeenCalled()
+    expect(deletes).not.toHaveBeenCalled()
+    expect(receiver.stop).not.toHaveBeenCalled()
+    expect(browser.close).not.toHaveBeenCalled()
+  })
+
+  it('waits for a receiver that binds after explicit cancellation', async () => {
+    const { host, receiver, browser } = browserHost()
+    const started = deferred<number>()
+    receiver.start.mockReturnValueOnce(started.promise)
+    const first = failure(host.signInWithBrowser())
+    await flush()
+    const settled = vi.fn()
+    const cancel = host.cancelSignIn().then(settled)
+    await flush()
+    expect(settled).not.toHaveBeenCalled()
+
+    started.resolve(42317)
+    await cancel
+    expect((await first).detail.kind).toBe('signInAborted')
+    expect(receiver.stop).toHaveBeenCalledTimes(2)
+    expect(browser.open).not.toHaveBeenCalled()
+    const second = failure(host.signInWithBrowser())
+    await flush()
+    expect(browser.open).toHaveBeenCalledOnce()
+    await host.cancelSignIn()
+    expect((await second).detail.kind).toBe('signInAborted')
+  })
+
+  it('waits for pending credential writes to be rolled back before releasing the flow', async () => {
+    const { host, store, receiver, transport } = browserHost(tokenResponse(), jsonResponse(200, ME))
+    const writing = deferred<void>()
+    const originalSet = store.set.bind(store)
+    vi.spyOn(store, 'set').mockImplementationOnce(async (key, value) => {
+      await writing.promise
+      await originalSet(key, value)
+    })
+    const onAuthState = vi.fn()
+    host.onAuthState(onAuthState)
+    receiver.push(CALLBACK)
+    const pending = failure(host.signInWithBrowser())
+    await flush()
+    expect(store.set).toHaveBeenCalledOnce()
+    const settled = vi.fn()
+    const cancel = host.cancelSignIn().then(settled)
+    await flush()
+    expect(settled).not.toHaveBeenCalled()
+
+    writing.resolve(undefined)
+    await cancel
+    expect((await pending).detail.kind).toBe('signInAborted')
+    expect(store.values.has(KEY)).toBe(false)
+    expect(onAuthState).not.toHaveBeenCalled()
+    expect(transport.requests).toHaveLength(1)
+    expect(await host.signInWithToken(ACCESS)).toEqual(IDENTITY)
+  })
+
   it('does no work for an already aborted signal', async () => {
     const { host, receiver, browser } = browserHost()
     const controller = new AbortController()

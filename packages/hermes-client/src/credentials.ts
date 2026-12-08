@@ -123,7 +123,11 @@ export class Credentials {
       this.#publish({ kind: 'signedIn', identity })
       return identity
     } catch (error) {
-      if (generation === this.#generation) await this.#clear('signedOut')
+      if (generation === this.#generation) {
+        // An aborted candidate must be removed without replacing the prior public auth state.
+        if (signal?.aborted) await this.#write(() => this.#store.delete(this.#key))
+        else await this.#clear('signedOut')
+      }
       if (is401(error)) throw expired()
       throw error instanceof HermesError ? error : signInFailed()
     }

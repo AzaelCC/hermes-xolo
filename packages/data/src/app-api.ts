@@ -141,6 +141,7 @@ export function createAppApi(options: AppApiOptions): AppApi {
     authState: () => call(hostId, current => current.authState()),
     signInWithBrowser: provider => call(hostId, current => current.signInWithBrowser(provider)),
     signInWithToken: token => call(hostId, current => current.signInWithToken(token)),
+    cancelSignIn: () => call(hostId, current => current.cancelSignIn()),
     signOut: () => call(hostId, current => current.signOut()),
     mintTicket: () => call(hostId, current => current.mintTicket()),
     request: (method, path, body) => call(hostId, current => current.request(method, path, body)),

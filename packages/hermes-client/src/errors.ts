@@ -5,6 +5,7 @@ export type HermesErrorDetail =
   | { kind: 'unreachable'; cause: string } // DNS, connect, timeout, offline
   | { kind: 'tls'; cause: string }
   | { kind: 'cleartextRefused' }
+  | { kind: 'signInAborted' }
   | { kind: 'signInFailed' } // browser sign-in failed; no callback or exchange details
   | { kind: 'unauthorized' } // 401 other than session_expired
   | { kind: 'sessionExpired' } // must sign in again (§4)
@@ -34,6 +35,8 @@ export function describe(detail: HermesErrorDetail): string {
       return `The host's secure connection failed: ${detail.cause}`
     case 'cleartextRefused':
       return 'Plain HTTP is not allowed for this host'
+    case 'signInAborted':
+      return 'Sign-in cancelled'
     case 'signInFailed':
       return 'Sign-in failed; try again'
     case 'unauthorized':

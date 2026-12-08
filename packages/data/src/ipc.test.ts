@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { HermesError, type AuthState, type HostId } from '@xolo/hermes-client/host'
+import { HermesError, type AuthState, type HostId, type HostSessionAdapters } from '@xolo/hermes-client/host'
 import { FakeTransport, jsonResponse, MemorySecretStore } from '@xolo/hermes-client/testing'
 import { createAppApi, type AppApi } from './app-api'
 import { DataError } from './errors'
@@ -24,14 +24,17 @@ const draft = (overrides: Partial<HostDraft> = {}): HostDraft => ({
 })
 
 /** Main's AppApi as desktop builds it: socket headers are registered, never returned. */
-function mainApi(transport = new FakeTransport()) {
+function mainApi(
+  transport = new FakeTransport(),
+  signInAdapters: Pick<HostSessionAdapters, 'receiver' | 'browser'> = {}
+) {
   const documents = new MemoryDocumentStore()
   const store = new MemorySecretStore()
   const secrets = new IndexedSecretStore({ store, documents, createInstall: () => install })
   const registered: Array<[string, Record<string, string>]> = []
   const api = createAppApi({
     documents, secrets, secretsPersist: false, now: () => 1_000,
-    adapters: { transport, random: countingRandom(), registerSocketHeaders: (url, headers) => { registered.push([url, headers]) } }
+    adapters: { ...signInAdapters, transport, random: countingRandom(), registerSocketHeaders: (url, headers) => { registered.push([url, headers]) } }
   })
   return { api, transport, store, registered }
 }
@@ -88,6 +91,33 @@ async function kindOf(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('AppApi over IPC', () => {
+  it('cancels a pending browser sign-in through AppApi and releases the host for token sign-in', async () => {
+    let browserOpened = () => {}
+    const opened = new Promise<void>(resolve => { browserOpened = resolve })
+    const receiver = {
+      start: vi.fn(async () => 42317),
+      next: () => new Promise<string>(() => {}),
+      stop: vi.fn()
+    }
+    const { api, transport } = mainApi(new FakeTransport(ME), {
+      receiver, browser: { open: () => browserOpened(), close: vi.fn() }
+    })
+    const { proxy } = wire(api)
+    const id = await proxy.hosts.add(draft())
+    const host = proxy.host(id)
+    const signIn = host.signInWithBrowser().catch((error: unknown) => error)
+    await opened
+
+    await host.cancelSignIn()
+
+    const aborted = await signIn
+    expect(aborted).toBeInstanceOf(HermesError)
+    expect(aborted).toMatchObject({ detail: { kind: 'signInAborted' } })
+    expect(receiver.stop).toHaveBeenCalledOnce()
+    expect(transport.requests).toHaveLength(0)
+    expect(await host.signInWithToken(TOKEN)).toMatchObject({ userId: 'u1' })
+  })
+
   it('returns no secret from any method, event or error', async () => {
     const main = mainApi(new FakeTransport(ME, jsonResponse(200, { ticket: 'one-use-ticket', ttl_seconds: 30 })))
     const { proxy, crossed } = wire(main.api)

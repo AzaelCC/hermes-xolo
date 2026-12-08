@@ -167,7 +167,8 @@ Designed in [design 0001](design/0001-hermes-client.md). Built: the foundation (
 - Several hosts per install from day one in the data model, even if the first UI shows one.
 - Sign-in: every interactive provider (password and OIDC alike) through the browser, with PKCE and
   a loopback redirect; the app never shows a password field. Otherwise, a pasted session token
-  ([ADR 0004](adr/0004-native-sign-in-with-loopback-redirect.md)).
+  ([ADR 0004](adr/0004-native-sign-in-with-loopback-redirect.md)). Cancel stops a pending browser
+  sign-in and frees the shared loopback receiver for another attempt.
 - Tickets for the socket: the web app's ticket where the host mints one, `/api/auth/ws-ticket`
   where it does not (a host running `gateway run`).
 - Proxies: custom headers per host, for example Cloudflare Access service tokens.

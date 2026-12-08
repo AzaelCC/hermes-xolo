@@ -314,6 +314,7 @@ describe('HostApi requests and results', () => {
       status: await api.status(), providers: await api.providers(), authState: await api.authState(),
       mintTicket: await api.mintTicket(), socketPrep: await api.socketPrep(),
       request: await api.request('GET', '/api/sessions'),
+      cancelSignIn: await api.cancelSignIn(),
       signOut: await api.signOut(), signInWithBrowser: await browserHost.signInWithBrowser()
     } satisfies Record<keyof HostApi, unknown>
     expectNoCredentials(results)

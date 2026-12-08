@@ -9,6 +9,7 @@ export interface HostApi {
   authState(): Promise<AuthState>
   signInWithBrowser(provider?: string): Promise<Identity>
   signInWithToken(token: string): Promise<Identity>
+  cancelSignIn(): Promise<void>
   signOut(): Promise<void>
   mintTicket(): Promise<GatewayTicket>
   request(method: HttpMethod, path: string, body?: unknown): Promise<unknown>

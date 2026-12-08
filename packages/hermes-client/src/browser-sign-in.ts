@@ -52,8 +52,9 @@ export async function signInWithBrowser(
   config: HostConfig,
   adapters: BrowserSignInAdapters,
   credentials: Credentials,
-  provider?: string,
-  signal?: AbortSignal
+  provider: string | undefined,
+  signal: AbortSignal,
+  cancelled: () => boolean
 ): Promise<Identity> {
   const { receiver, browser, random, transport } = adapters
   if (ACTIVE_RECEIVERS.has(receiver)) throw signInFailed()
@@ -68,7 +69,7 @@ export async function signInWithBrowser(
   }
   const deadline = Date.now() + SIGN_IN_TIMEOUT_MS
   const timer = setTimeout(() => { failure = new HermesError({ kind: 'timeout' }); cancel() }, SIGN_IN_TIMEOUT_MS)
-  signal?.addEventListener('abort', cancel, { once: true })
+  signal.addEventListener('abort', cancel, { once: true })
   const wait = <T>(work: Promise<T>) => Promise.race([work, cancellation])
   let starting: Promise<number> | undefined
   let started = false
@@ -78,7 +79,7 @@ export async function signInWithBrowser(
     if (opened) { opened = false; try { browser.close() } catch { /* Best-effort cleanup. */ } }
   }
   try {
-    if (signal?.aborted) throw failure
+    if (signal.aborted) throw failure
     if ((await wait(credentials.authState())).kind === 'signedIn') throw signInFailed()
     // Validate the host before binding a listener or opening a browser.
     const authorize = hostUrl(config, '/auth/native/authorize')
@@ -118,7 +119,8 @@ export async function signInWithBrowser(
       method: 'POST', path: '/auth/native/token', body: { code: code.reveal(), code_verifier: verifier.reveal() },
       secrets: [code, verifier, state], signal: controller.signal
     })))
-    return await wait(credentials.signIn(session, controller.signal))
+    // Wait for credential writes and any rollback before another sign-in can start.
+    return await credentials.signIn(session, controller.signal)
   } catch (error) {
     if (controller.signal.aborted) throw failure
     // Do not echo callbacks, consumed codes, PKCE values, adapter errors or exchange responses.
@@ -126,10 +128,11 @@ export async function signInWithBrowser(
     throw signInFailed()
   } finally {
     clearTimeout(timer)
-    signal?.removeEventListener('abort', cancel)
+    signal.removeEventListener('abort', cancel)
     cleanup()
     if (starting) {
-      void starting.finally(() => ACTIVE_RECEIVERS.delete(receiver)).catch(() => {})
+      const released = starting.finally(() => ACTIVE_RECEIVERS.delete(receiver)).catch(() => {})
+      if (cancelled()) await released
     } else ACTIVE_RECEIVERS.delete(receiver)
   }
 }
