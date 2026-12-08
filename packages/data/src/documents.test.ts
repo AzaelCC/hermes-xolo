@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  createDocumentStore,
   decodeDocument,
+  INSTALL_DOCUMENT_KEY,
   type DocumentSchema,
   type HostsDocument,
   type InstallDocument,
@@ -35,6 +37,50 @@ describe('documents', () => {
     await store.delete('sessions.host-a')
     await store.delete('sessions.host-a')
     expect(await store.get('sessions.host-a')).toEqual({ kind: 'absent' })
+  })
+
+  it('resets valid, unreadable, future and unknown documents without decoding them', async () => {
+    const store = new MemoryDocumentStore()
+    await store.set(INSTALL_DOCUMENT_KEY, install)
+    await store.set('hosts', hosts)
+    store.values.set('sessions.host-a', '{invalid')
+    store.values.set('future', '{"schema":2,"extra":true}')
+    await store.reset()
+    expect(await store.keys('')).toEqual([])
+    expect(await store.get(INSTALL_DOCUMENT_KEY)).toEqual({ kind: 'absent' })
+    await store.set(INSTALL_DOCUMENT_KEY, install)
+    expect(await store.get(INSTALL_DOCUMENT_KEY)).toEqual({ kind: 'ok', value: install })
+  })
+
+  it('serializes reset between writes, including across wrappers sharing storage', async () => {
+    const values = new Map<string, string>()
+    const storage = {
+      get: async (key: string) => values.get(key) ?? null,
+      set: async (key: string, value: string) => { values.set(key, value) },
+      delete: async (key: string) => { values.delete(key) },
+      keys: async (prefix: string) => [...values.keys()].filter(key => key.startsWith(prefix))
+    }
+    const store = createDocumentStore(storage)
+    const other = createDocumentStore(storage)
+    await Promise.all([store.set('hosts', hosts), other.reset(), store.set(INSTALL_DOCUMENT_KEY, install)])
+    expect(await store.keys('')).toEqual([INSTALL_DOCUMENT_KEY])
+    expect(await store.get(INSTALL_DOCUMENT_KEY)).toEqual({ kind: 'ok', value: install })
+  })
+
+  it('uses a platform reset without enumerating or deleting keys and can retry failures', async () => {
+    const storage = {
+      get: async () => null,
+      set: async () => {},
+      delete: vi.fn(async () => {}),
+      keys: vi.fn(async () => { throw new Error('Unreadable container') }),
+      reset: vi.fn<() => Promise<void>>().mockRejectedValueOnce(new Error('Reset failed')).mockResolvedValue(undefined)
+    }
+    const store = createDocumentStore(storage)
+    await expect(store.reset()).rejects.toThrow('Reset failed')
+    await store.reset()
+    expect(storage.reset).toHaveBeenCalledTimes(2)
+    expect(storage.keys).not.toHaveBeenCalled()
+    expect(storage.delete).not.toHaveBeenCalled()
   })
 
   it('copies values on both write and read, like real JSON storage', async () => {

@@ -23,4 +23,5 @@ export class MemoryDocumentStore implements DocumentStore {
   set<T>(key: string, value: T): Promise<void> { return this.#documents.set(key, value) }
   delete(key: string): Promise<void> { return this.#documents.delete(key) }
   keys(prefix: string): Promise<string[]> { return this.#documents.keys(prefix) }
+  reset(): Promise<void> { return this.#documents.reset() }
 }

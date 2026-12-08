@@ -1,7 +1,7 @@
 import type { HostId, SecretStore } from '@xolo/hermes-client/host'
 import type { DocumentRead, DocumentStore } from './documents'
 import { DataError } from './errors'
-import { installSchema, MAX_HEADERS, type InstallDocument } from './model'
+import { INSTALL_DOCUMENT_KEY, installSchema, MAX_HEADERS, type InstallDocument } from './model'
 import { serialize } from './queue'
 
 export const SECRET_HOST_INDEX = 'xolo.hosts'
@@ -118,7 +118,7 @@ export class IndexedSecretStore implements SecretStore {
 
   async #initialize(): Promise<InstallRead> {
     if (this.#install) return { kind: 'ok', value: this.#install }
-    const result = await this.#documents.get<InstallDocument>('install')
+    const result = await this.#documents.get<InstallDocument>(INSTALL_DOCUMENT_KEY)
     if (result.kind === 'unreadable' || result.kind === 'newer') return result
     if (result.kind === 'ok') {
       this.#install = result.value
@@ -129,7 +129,7 @@ export class IndexedSecretStore implements SecretStore {
     const ids = await this.#readIndex()
     for (const id of ids) await this.#deleteHostKeys(id)
     await this.#store.delete(SECRET_HOST_INDEX)
-    await this.#documents.set('install', install)
+    await this.#documents.set(INSTALL_DOCUMENT_KEY, install)
     this.#install = install
     return { kind: 'ok', value: install }
   }

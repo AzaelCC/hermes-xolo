@@ -1,6 +1,8 @@
 import type { HostId } from '@xolo/hermes-client/host'
 import { isRecord, type DocumentSchema } from './schema'
 
+export const INSTALL_DOCUMENT_KEY = 'install'
+
 export const MAX_HOSTS = 32
 export const MAX_HEADERS = 8
 
@@ -59,7 +61,7 @@ export const installSchema: DocumentSchema<InstallDocument> = {
 
 export function schemaForDocument(key: string): DocumentSchema<unknown> {
   if (key === 'hosts') return hostsSchema
-  if (key === 'install') return installSchema
+  if (key === INSTALL_DOCUMENT_KEY) return installSchema
   if (key.startsWith('sessions.') && key.length > 'sessions.'.length) return sessionListSchema
   // Unknown keys cannot be interpreted or overwritten by this version of the app.
   return { version: 1, isValid: (_value): _value is never => false }

@@ -164,7 +164,7 @@ export type HermesErrorDetail =
 ### 3.6 Platform adapters
 
 ```ts
-export interface HttpTransport {          // mobile: fetch; desktop main: net.fetch
+export interface HttpTransport {          // mobile: fetch; desktop main: net.request
   send(req: { method: string; url: string; headers: Record<string, string>; body?: string;
               signal: AbortSignal }): Promise<{ status: number; headers: Record<string, string>; body: string }>
 }
@@ -494,10 +494,21 @@ the gateway half in the renderer. Hermes Desktop is built the same way
 
 ### 7.1 Main
 
-Main holds one `HostSession` per host, with `net.fetch` as its `HttpTransport` and `safeStorage`'s
+Main holds one `HostSession` per host, with `net.request` as its `HttpTransport` and `safeStorage`'s
 async API as its `SecretStore`. `@xolo/hermes-client/ipc` exports
 `serveHostApi(handle, sessions)`, which answers `HostApi` calls by host id. Errors cross as
 `HermesErrorDetail`.
+
+The transport uses Chromium's network stack with `redirect: 'manual'` and `credentials: 'omit'`.
+Normal HTTP responses retain their status, headers and body. On the `redirect` event it returns
+that status and those headers with an empty body, then aborts without calling `followRedirect`:
+host credentials must never follow a redirect. Redirect bodies are not used by the client.
+`AbortSignal` cancels the underlying transaction, including while its body is arriving.
+
+`net.fetch` cannot implement this contract: with the pinned Electron 45.6.1, a real 302 response
+in manual mode rejects with "Redirect was cancelled", as in
+[Electron #43715](https://github.com/electron/electron/issues/43715). Using `net.request` and allowing
+an empty redirect body was approved for [#46](https://github.com/AzaelCC/xolo-archive/issues/46).
 
 ### 7.2 Renderer
 

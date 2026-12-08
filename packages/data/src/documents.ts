@@ -15,6 +15,8 @@ export interface DocumentStore {
   set<T>(key: string, value: T): Promise<void>
   delete(key: string): Promise<void>
   keys(prefix: string): Promise<string[]>
+  /** Deletes every document; called only by the confirmed Reset Xolo flow. */
+  reset(): Promise<void>
 }
 
 /** The platform's JSON storage; desktop writes atomically, mobile uses expo-sqlite/kv-store. */
@@ -23,6 +25,8 @@ export interface DocumentStorage {
   set(key: string, value: string): Promise<void>
   delete(key: string): Promise<void>
   keys(prefix: string): Promise<string[]>
+  /** Overrides key enumeration when a whole container must be reset without reading it. */
+  reset?(): Promise<void>
 }
 
 export type DocumentSchemas = (key: string) => DocumentSchema<unknown>
@@ -50,8 +54,12 @@ export function createDocumentStore(
       }
       await storage.set(key, JSON.stringify(value))
     }),
-    // Deletion is explicit (including Reset Xolo); it is allowed to remove a broken document.
+    // Per-key deletion may remove a broken document, but never an unreadable container.
     delete: (key: string) => serialize(storage, () => storage.delete(key)),
-    keys: (prefix: string) => storage.keys(prefix)
+    keys: (prefix: string) => storage.keys(prefix),
+    reset: () => serialize(storage, async () => {
+      if (storage.reset) { await storage.reset(); return }
+      for (const key of await storage.keys('')) await storage.delete(key)
+    })
   }
 }

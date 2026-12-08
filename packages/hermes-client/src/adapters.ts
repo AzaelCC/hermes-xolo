@@ -16,15 +16,15 @@ export interface HttpResponse {
   body: string
 }
 
-/** Mobile: fetch; desktop main: net.fetch. */
+/** Mobile: fetch; desktop main: net.request. */
 export interface HttpTransport {
   /**
    * Sends one request and resolves with any HTTP answer, whatever its status. Rejects only when no
    * answer arrived: DNS, connect, TLS, offline, or `signal` aborted. It may reject with a
    * `HermesError` of kind `tls` or `unreachable` when the platform says which it was.
    *
-   * Does not follow redirects: a 3xx is returned as is. Following one to another origin would
-   * carry the host's custom headers there.
+   * Does not follow redirects: a 3xx returns its status and headers (desktop may omit its body).
+   * Following one to another origin would carry the host's custom headers there.
    */
   send(req: HttpRequest): Promise<HttpResponse>
 }

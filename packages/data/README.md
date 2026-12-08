@@ -4,7 +4,7 @@ Platform-free storage in the trusted runtime: [design 0002 §3–§4](../../docs
 On desktop these objects run only in Electron main. Repositories and `AppApi` come with their task.
 
 - `@xolo/data` exports the document types, `DocumentStore`, shared schemas, `createDocumentStore`,
-  and `IndexedSecretStore`.
+  `INSTALL_DOCUMENT_KEY`, and `IndexedSecretStore`.
 - `@xolo/data/testing` exports `MemoryDocumentStore`. Its `values` map contains raw JSON so tests
   can seed unreadable or future documents. It uses the same decoding and write policy as adapters.
 
@@ -12,8 +12,14 @@ Platform document adapters provide the four raw `DocumentStorage` operations and
 `createDocumentStore`. Reads distinguish absent, unreadable, future and valid documents. Migrations
 run one version at a time in memory on read; they do not rewrite stored bytes. All current documents
 start at schema 1, with no historical migrations. Writes refuse unreadable or future documents;
-explicit deletion remains available for Reset Xolo. A desktop adapter must make each raw write
-atomic and serialize writes to its shared JSON file.
+per-key deletion never discards a corrupt container. After the user confirms Reset Xolo, the
+trusted `AppApi` clears secrets and calls `DocumentStore.reset()` to remove all documents.
+
+Reset shares the write queue and, by default, enumerates and deletes every raw key without schema
+checks. This default is not atomic: a failed deletion can leave a partial reset; retry removes
+the remaining keys. A platform may supply `DocumentStorage.reset()` to replace a broken container without
+reading it. Desktop uses this hook for an atomic reset of its JSON file; ordinary deletion and
+key enumeration reject when that file is unreadable. A failed atomic reset preserves the file.
 
 Create one `IndexedSecretStore` around the platform's raw `SecretStore`, supplying the documents
 and a `createInstall` callback that generates a UUID and epoch timestamp. Call `initialize()` at

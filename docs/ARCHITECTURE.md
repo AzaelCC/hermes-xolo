@@ -64,7 +64,8 @@ docs/        roadmap, workflow, architecture, PRDs, designs, ADRs
 Decided in [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) and proven by spike
 [#22](https://github.com/AzaelCC/xolo-archive/issues/22). Built so far: the placeholder Expo app, and the
 Electron shell that serves its web build from `app://xolo` to a sandboxed window with a strict
-Content-Security-Policy. The two halves below are not built yet.
+Content-Security-Policy. Main-process platform adapters are built; the IPC bridge and UI
+wiring of the two halves below follow in their own tasks.
 
 | Platform | How it runs |
 |---|---|
@@ -82,6 +83,12 @@ IPC bridge in the preload script. This split is forced, not chosen: Hermes Agent
 renderer's HTTP calls to a remote host, and Chromium's `WebSocket` cannot set headers. Hermes
 Desktop is built the same way. The gateway socket stays in the renderer; main adds the host's custom
 headers to its upgrade request.
+
+Desktop main also provides `net.request` without following redirects (redirect bodies are empty), `node:crypto` randomness and hashing,
+`shell.openExternal`, and a `node:http` loopback receiver bound only to `127.0.0.1`. The receiver
+caps requests at 8 KiB, closes idle connections after 10 s, answers requests with the sign-in page
+and delivers only GET targets to the sign-in flow. `createDesktopAdapters` composes these adapters
+for the trusted runtime after Electron is ready.
 
 Native code (Swift, Kotlin) is thin and sits in Expo modules behind TypeScript interfaces. The spike
 needed two: the loopback receiver for sign-in, with a foreground service on Android, and the
@@ -155,15 +162,19 @@ Designed in [design 0001](design/0001-hermes-client.md). Built: the foundation (
 
 ## On-device data
 
-Designed in [design 0002](design/0002-device-data-and-first-app.md); document and secret-index logic is built, with platform adapters and repositories to follow.
+Designed in [design 0002](design/0002-device-data-and-first-app.md); document and secret-index logic
+and desktop stores are built, with mobile adapters and repositories to follow.
 
 - Hosts and the session-list cache are small versioned JSON documents: in `expo-sqlite`'s key-value
   store on mobile, in one atomically written file in Electron's main process on desktop.
 - Secrets: `expo-secure-store` on mobile, never in backups. Electron's `safeStorage` on desktop, in
-  main only. On Linux without a keyring, secrets are not stored at all, and sign-in does not survive
-  a restart.
+  main only. Desktop stores serialise changes and atomically replace `data.json` and the encrypted,
+  base64-encoded `secrets.json` (mode `0600`) in `userData`. With Linux’s `basic_text` backend, secrets
+  stay in memory; the adapter reports that sign-in will not survive a restart.
 - A document the app cannot read, or one from a newer version, is never overwritten; the user can
-  reset the app instead.
+  reset the app instead. Per-key deletion preserves a corrupt desktop container; only the explicit
+  `DocumentStore.reset()` operation atomically replaces it without reading it. Secret-file corruption
+  is erased and treated as signed out.
 
 ## Live voice
 

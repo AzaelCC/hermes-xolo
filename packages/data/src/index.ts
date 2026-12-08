@@ -10,6 +10,7 @@ export { decodeDocument, type DocumentSchema } from './schema'
 export { DataError, type DataErrorKind } from './errors'
 export {
   hostsSchema,
+  INSTALL_DOCUMENT_KEY,
   installSchema,
   MAX_HEADERS,
   MAX_HOSTS,

@@ -54,6 +54,7 @@ export interface DocumentStore {      // mobile: expo-sqlite's key-value store; 
   set<T>(key: string, value: T): Promise<void>
   delete(key: string): Promise<void>
   keys(prefix: string): Promise<string[]>
+  reset(): Promise<void>                  // confirmed Reset Xolo only; deletes every document
 }
 export type DocumentRead<T> =
   | { kind: 'absent' }
@@ -72,6 +73,16 @@ read. **Absent and broken are different.** A document that is `unreadable` or `n
 treated as absent: the app does not write over it and does not run the first-launch cleanup (§4.3).
 The hosts screen says the data comes from a newer version of Xolo (or could not be read) and offers
 only "Reset Xolo", which deletes everything after a confirmation.
+
+`delete(key)` removes only that document. If the desktop container itself cannot be parsed,
+`get` reports `unreadable`, and ordinary writes, deletion and key enumeration fail without changing
+the file. Only `reset()` may replace the whole container without reading it. It shares the write
+queue and replaces the file atomically, so a failed reset leaves the previous bytes intact.
+
+`createDocumentStore` supplies reset by enumerating raw storage keys and deleting them, without
+schema checks. A platform can provide `DocumentStorage.reset()` to bypass enumeration; desktop
+uses this hook to recover corrupt containers. The confirmed `AppApi.reset()` flow clears secrets
+before calling `DocumentStore.reset()`. No ordinary repository action calls document reset.
 
 ### 3.1 Data model
 
@@ -246,7 +257,7 @@ kept in renderer state after the call returns.
 
 | Adapter | Mobile | Desktop |
 |---|---|---|
-| `HttpTransport` | `fetch` | `net.fetch` in main |
+| `HttpTransport` | `fetch` | `net.request` in main; redirects return status/headers with an empty body (design 0001 §7.1) |
 | `SecretStore` | `expo-secure-store` (§4.1) | `safeStorage` in main (§4.2) |
 | `LoopbackReceiver` | our Expo module: `ServerSocket` (Kotlin), `NWListener` (Swift); Android holds a `shortService` foreground service while it waits | `node:http` in main |
 | `BrowserLauncher` | `expo-web-browser` (Custom Tab, `SFSafariViewController`) | `shell.openExternal` |

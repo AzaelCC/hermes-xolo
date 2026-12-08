@@ -239,6 +239,13 @@ importers:
         version: 6.0.3
 
   apps/desktop:
+    dependencies:
+      '@xolo/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@xolo/hermes-client':
+        specifier: workspace:*
+        version: link:../../packages/hermes-client
     devDependencies:
       '@types/node':
         specifier: ^26.6.11
