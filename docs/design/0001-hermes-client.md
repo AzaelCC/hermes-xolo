@@ -403,7 +403,7 @@ are not queued across reconnects: a queued approval could land minutes late. `ap
 2. Give the vendored client a `socketFactory` that calls
    `openSocket(prep.url, ['hermes-gateway-v1', 'hermes-gateway-ticket.' + ticket], prep.headers)`,
    then `client.connect(prep.url)`. With `urlToken` the protocols are `['hermes-gateway-v1']` and
-   the URL carries the token. The client's connect timeout is 15 s (dial to `gateway.ready`).
+   the URL carries the token. The client's connect timeout is 15 s (dial to the socket's open).
 3. Watch the client's `onSocketClose` to learn why the socket ended:
 
 ```ts
@@ -417,8 +417,20 @@ export type DialEnd =
   | { kind: 'closedByUs' }
 ```
 
-The gateway refuses upgrades before accepting (an HTTP 403) or right after (close codes `4401` auth,
-`4403` host or origin, `4408` peer, `4404` disabled; `hermes_cli/web_server_chat.py`).
+The gateway refuses an upgrade with a close code: `4401` auth, `4403` host or origin (and, on
+`/api/ws`, chat disabled), `4408` peer, `4404` disabled, `1013` cannot serve it now
+(`_close_unless_sidecar_allowed` and `gateway_ws` in `hermes_cli/web_routers/chat_ws.py`,
+`gateway/run_api.py`). It sends them before accepting, and an ASGI server answers a close before
+accept with an HTTP 403, so a client usually sees a refused handshake, not the code. Only the
+platform's error text names that status: React Native's error message carries it on Android
+("Expected HTTP 101 response but was '403 Forbidden'") and on iOS. Chromium
+gives no detail, so in Electron a refused handshake is `networkLost`. `networkLost` carries a cause
+of our own, never the platform's text, which can hold the socket URL (§8).
+
+A mint that fails with `sessionExpired` (or `signInFailed`: no credentials at all) ends the loop in
+`signInRequired`. Other mint failures: 401 and 403 are `ticketRefused`; 5xx, 429 and an unreadable
+answer are `tryLater`; no answer is `networkLost`; `cleartextRefused` is `unavailable`, since only
+editing the host changes it.
 
 **Origin.** React Native on Android sends an `Origin` built from the URL it dials; it matches the
 host, so the gate passes it. Electron's renderer sends `app://xolo`, a non-web origin the gate
@@ -434,10 +446,16 @@ idle ──start()──▶ connecting ──open──▶ open ──dial ends�
 any ──auth signedOut / sessionExpired──▶ signInRequired        any ──stop()──▶ stopped
 ```
 
-- Delay: full jitter, 300 ms base, 15 s cap. The attempt counter resets when a socket stayed open
-  for 5 s.
-- `ticketRefused` or `upgradeRefused`: the next mint refreshes credentials first. If that says
-  `sessionExpired`, go to `signInRequired` and stop looping.
+- Delay: full jitter, 300 ms base, 15 s cap: after the n-th failed dial in a row, uniform in
+  [0, min(15 s, 300 ms × 2^(n−1))). The attempt counter resets when a socket stayed open for 5 s;
+  the dial after that drop is attempt 1 again, after a delay under 300 ms.
+- `ticketRefused` or `upgradeRefused`: the next dial asks `host.authState()` before it mints;
+  anything but `signedIn` goes to `signInRequired` and stops the loop. There is no forced refresh:
+  the mint is an authenticated call, which refreshes once on a 401 (§4.5), so a sign-in that cannot
+  be renewed shows up as `sessionExpired` from the mint, which also goes to `signInRequired`. A
+  forced refresh would rotate tokens after a refusal that was not about them (every refusal is the
+  same HTTP 403, §6.2) and would sign out a pasted session token, which cannot refresh. Decided on
+  [#38](https://github.com/AzaelCC/xolo-archive/issues/38#issuecomment-7505667100).
 - `unavailable`: wait at the cap.
 - The app decides when the connection runs (foreground, or while a turn streams); this package only
   exposes `start`, `stop` and `wake`.
@@ -581,13 +599,25 @@ release, as in the spike.
 
 Open questions (the task that meets one answers it in its PR and updates this section):
 
-- Whether `gateway.ready` always carries `replay_epoch` on canonical gateways, or only per session:
-  observed in [#38](https://github.com/AzaelCC/xolo-archive/issues/38) and the live suite ([#41](https://github.com/AzaelCC/xolo-archive/issues/41)).
 - Whether `POST /api/auth/ws-ticket` mints a ticket for a deployment session token
   (`_require_session` in `dashboard_auth/routes.py`). If it does, §5.2 step 3 is never needed and is
   removed: checked by the live suite with a session token ([#41](https://github.com/AzaelCC/xolo-archive/issues/41)).
-- Whether to create sessions with a longer orphan grace, if Hermes lets a client ask for one: checked
-  in [#38](https://github.com/AzaelCC/xolo-archive/issues/38).
+
+Answered, by reading Hermes Agent at the pin in [#38](https://github.com/AzaelCC/xolo-archive/issues/38):
+
+- **Does `gateway.ready` always carry `replay_epoch`?** Yes, the process epoch. Every `/api/ws`
+  socket ends in `handle_ws` (`tui_gateway/ws.py`), whether served by the dashboard
+  (`hermes_cli/web_routers/chat_ws.py`), the gateway (`gateway/run_api.py`) or the session relay,
+  which forwards the gateway's frames; its `gateway.ready` always includes `replay_epoch`.
+  Canonical sessions also stamp their own `replay_epoch` on each event and on the
+  `session.events.since` answer, and the vendored client lets that one outrank the process epoch.
+  The live suite ([#41](https://github.com/AzaelCC/xolo-archive/issues/41)) still observes it on a real host.
+- **Can a client ask for a longer orphan grace?** No. The grace is the host's setting
+  `dashboard.ws_orphan_reap_grace_s` (environment `HERMES_TUI_WS_ORPHAN_REAP_GRACE_S`; default
+  20 s, 0 parks sessions forever), read once at startup for the whole process
+  (`_resolve_ws_orphan_reap_grace` in `tui_gateway/server.py`). `session.create` takes no such
+  parameter (`CREATE_FIELDS` in `gateway/session_policy.py`). Resync (§6.4) stays the recovery for
+  longer drops; a host's owner can raise the grace.
 
 Tasks were sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29). The
 issues carry the order (blocked-by links) and the scope of each.

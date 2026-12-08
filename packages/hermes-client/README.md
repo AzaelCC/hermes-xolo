@@ -6,11 +6,10 @@ provides comes in through the adapter interfaces of §3.6, implemented in the ap
 
 | Entry point | Runs in | Holds |
 |---|---|---|
+| `@xolo/hermes-client/gateway` | The UI runtime (mobile: the app; desktop: the renderer) | `GatewayConnection`, its states and `DialEnd`, `HermesError`, the `HostApi` and `SocketOpener` types, the vendored event and server-request types |
 | `@xolo/hermes-client/host` | The trusted runtime (mobile: the app; desktop: Electron main) | `HostSession`, `HostApi`, `Credentials`, auth and ticket types, `Secret`, `HermesError`, the cleartext gate, the adapter interfaces |
 | `@xolo/hermes-client/ipc` | Desktop main and renderer | `serveHostApi`, `createHostApiProxy`, plain reply and adapter types, `HermesError` |
-| `@xolo/hermes-client/testing` | Tests only | `FakeTransport` (scripted answers), `MemorySecretStore` |
-
-`/gateway` (the UI runtime) comes with its task.
+| `@xolo/hermes-client/testing` | Tests only | `FakeTransport` (scripted answers), `MemorySecretStore`, `FakeGateway` (a scripted gateway behind a `SocketOpener`), `FakeHostApi` |
 
 The package's code type-checks without Node's types (`tsconfig.json`); its tests run in Node under
 Vitest and type-check with them (`tsconfig.test.json`).
@@ -61,3 +60,15 @@ The preload exposes `invoke(hostId, method, args)`, and the renderer passes it t
 `createHostApiProxy(invoke, hostId)` to get a `HostApi` that rebuilds typed `HermesError`s.
 The proxy validates reply envelopes and error details; malformed replies become a generic
 `malformed` error without quoting the received data.
+
+`GatewayConnection(host, openSocket, { random? })` owns one vendored `JsonRpcGatewayClient` for the
+host's lifetime. `start()` dials: a fresh ticket from `host.mintTicket()`, then `host.socketPrep()`,
+then `openSocket(url, ['hermes-gateway-v1', 'hermes-gateway-ticket.<ticket>'], headers)`; with
+`urlToken` only `hermes-gateway-v1`. When a dial ends, `state` is `waiting` with its `DialEnd` and
+the delay before the next one (full jitter from 300 ms to 15 s; 15 s flat when the gateway is
+`unavailable`). After a refused mint or upgrade, the next dial checks `host.authState()` first.
+`sessionExpired` or a signed-out state moves to `signInRequired`, which stops the loop until
+`start()` is called again; `stop()` closes for good. `request()` fails at once with `notConnected`
+while the socket is down, never queues, and turns a JSON-RPC error into `rpc` and a missed
+deadline (120 s; 300 s for `approval.respond`) into `timeout`. Resync and `wake()` come with their
+task.

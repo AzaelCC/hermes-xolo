@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Connect to a Hermes Agent host, sign in and stay connected (design 0001).",
   "exports": {
+    "./gateway": "./src/gateway.ts",
     "./host": "./src/host.ts",
     "./ipc": "./src/ipc.ts",
     "./testing": "./src/testing/index.ts"
@@ -11,6 +12,9 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@xolo/hermes-vendored": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
