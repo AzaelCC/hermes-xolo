@@ -1,6 +1,6 @@
 # Design 0001: hermes-client: connect, sign in and stay connected
 
-- **Status:** Accepted
+- **Status:** Implemented
 - **Feature issue:** [#9](https://github.com/AzaelCC/xolo-archive/issues/9)
 - **PRD:** n/a (infrastructure)
 - **Decisions:** [ADR 0002](../adr/0002-depend-on-hermes-only.md),
@@ -10,10 +10,14 @@
 
 Sections are numbered so tasks can point at them. Hermes facts below are from hermes-agent at the
 commit pinned in `spec/hermes/contract.properties` (`7e39facb`); file paths are in that repo. Code
-sketches show the shape other tasks rely on; names may change in review, but only together with
-this document while it is Accepted. This rewrite replaces the Kotlin design (see git history); what
+sketches show the shape other tasks relied on; while the design was Accepted, names changed in
+review only together with this document. This rewrite replaces the Kotlin design (see git history); what
 spike #22 learned is in [ADR 0005](../adr/0005-one-typescript-app-expo-and-electron.md), Spike
 results.
+
+Implemented, and frozen since [#11](https://github.com/AzaelCC/xolo-archive/issues/11). Where the code
+differs from a section below, the closing notes in §11 say how and why. The package as it is now is
+described in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ## 1. Context and goals
 
@@ -640,7 +644,7 @@ release, as in the spike.
 - **Resolving host names for the cleartext gate.** Not possible from React Native without a native
   module; the opt-in covers the risk (§3.2).
 
-## 11. Open questions and task map
+## 11. Answered questions, closing notes and task map
 
 Answered by checking the pinned host locally in [#41](https://github.com/AzaelCC/xolo-archive/issues/41),
 and by reading its source in [#38](https://github.com/AzaelCC/xolo-archive/issues/38):
@@ -669,6 +673,82 @@ and by reading its source in [#38](https://github.com/AzaelCC/xolo-archive/issue
   grace to 2 s. A canonical orphan close waits for the turn to settle, then releases its replay
   ring; recovery still calls `session.resume` for the authoritative transcript.
 
+### Closing notes
+
+Written at the wrap-up ([#11](https://github.com/AzaelCC/xolo-archive/issues/11)), from a comparison of
+this design with the merged code. Where they differ, the code is what was built; each note names
+the PR that explains it, or the issue that now tracks it.
+
+- **§3.3 One deadline.** A request gets one 45 s deadline, not 15 s plus 30 s: `HttpTransport`
+  cannot report when it connected. The deadline rejects even if the transport ignores the abort. A
+  request that runs out of time is `unreachable` with cause `timed out`; `timeout` is left for
+  gateway calls ([#58](https://github.com/AzaelCC/xolo-archive/pull/58)).
+- **§3.3 Paths and base URLs.** The path rule also refuses whitespace, control characters and `#`
+  anywhere. The query, after the first `?`, is held only to those and to the backslash. A base URL
+  with user info, a query or a fragment, or whose prefix breaks the path rule, is `invalidPath`; a
+  base URL that is not HTTP(S) is `cleartextRefused`
+  ([#58](https://github.com/AzaelCC/xolo-archive/pull/58)).
+- **§3.4 Status.** `HostStatus` is `version`, which is required, plus `gatewayRunning`,
+  `gatewayState`, `authRequired` and `authFlows` when the host sends them with the right type. A
+  provider without a display name shows its `name` ([#58](https://github.com/AzaelCC/xolo-archive/pull/58)).
+- **§3.5 Errors.** `unexpected` is any status that is not 2xx and has no kind of its own, a 3xx
+  included. An empty 2xx body reads as `null`, so `status()` and `providers()` report it as
+  `malformed`. A transport failure whose text mentions TLS, SSL, a certificate or a handshake is
+  `tls`, unless the transport threw a `HermesError` that says which it was
+  ([#58](https://github.com/AzaelCC/xolo-archive/pull/58)).
+- **§3.6 Redirects.** No `HttpTransport` follows a redirect, on any platform: a 3xx comes back as
+  it is, so a host's custom headers never go with it to another origin. Mobile uses `expo/fetch`
+  with `redirect: 'manual'`, because React Native's global `fetch` follows redirects in native code
+  ([#58](https://github.com/AzaelCC/xolo-archive/pull/58), [#72](https://github.com/AzaelCC/xolo-archive/pull/72)).
+- **§3.6, §7.3 Header registration.** Desktop main passes one more adapter,
+  `registerSocketHeaders(urlPrefix, headers)` on `HostSessionAdapters`. When it is there,
+  `socketPrep` awaits it and returns an empty header map; a registration that fails is
+  `unreachable`. `serveHostApi` refuses to send a non-empty header map to the renderer
+  ([#75](https://github.com/AzaelCC/xolo-archive/pull/75)).
+- **§4.2 One sign-in at a time.** The client enforces it as well as the UI: a second sign-in on a
+  host while one is pending, or a browser sign-in on a receiver that another host's flow still
+  holds, fails with `signInFailed` and replaces nothing. A flow that reaches the 10-minute limit
+  fails with `timeout`. A callback counts only if its target is exactly `/callback?…` and carries
+  one `state` that matches ([#61](https://github.com/AzaelCC/xolo-archive/pull/61),
+  [#94](https://github.com/AzaelCC/xolo-archive/pull/94)).
+- **§4.4 Storage.** A stored session that does not parse is deleted and read as signed out. A
+  storage failure is `unreachable` with cause `credential storage failed`. The display name is not
+  stored, so after a restart `Identity` has none until the next sign-in
+  ([#61](https://github.com/AzaelCC/xolo-archive/pull/61)).
+- **§5.1 Results crossing to the UI.** `HostApi.request`, and `providers()` when signed in,
+  redact what they return: the value of any field named `access_token` or `refresh_token` (in any
+  case, with or without the underscore), and every occurrence of the bearer, the refresh token or a
+  custom header value in a string or a key, become `***`. A short header value such as `1` can
+  therefore alter unrelated data ([#68](https://github.com/AzaelCC/xolo-archive/pull/68),
+  [#75](https://github.com/AzaelCC/xolo-archive/pull/75)).
+- **§5.2 Session-token minting.** With a pasted session token, the mint calls carry that token
+  directly and skip refresh-and-expire, so a refusal never signs it out. `urlToken` follows when
+  each endpoint answers 401, 403 or 404; only the webapp endpoint's 404 is remembered
+  ([#68](https://github.com/AzaelCC/xolo-archive/pull/68)).
+- **§6.1 Calls.** A call that names no deadline gets 120 s, the vendored client's default. An abort
+  through the caller's own `signal` rejects with the abort reason (an `AbortError`), not a
+  `HermesError`. An error answer without a numeric code is `rpc` with code −32603
+  ([#77](https://github.com/AzaelCC/xolo-archive/pull/77)).
+- **§6.2 Dial ends.** A mint that fails with any other 4xx is `tryLater`. A `SocketOpener` that
+  throws, a close with code 1006, and a socket that has not opened after 15 s are `networkLost`
+  ([#77](https://github.com/AzaelCC/xolo-archive/pull/77)). Nothing reports `closedByUs`: `stop()` goes
+  straight to `stopped`, and a failed wake probe dials again at once
+  ([#98](https://github.com/AzaelCC/xolo-archive/issues/98)).
+- **§6.3 Sign-out.** `GatewayConnection` does not watch the auth state; `HostApi` has no auth
+  event. The owner hears of it from `AppApi.onAuthState` (design 0002 §6) and is meant to stop the
+  connection ([#61](https://github.com/AzaelCC/xolo-archive/pull/61)). Until it does, an open socket stays
+  open after a sign-out; the next dial's mint fails with `sessionExpired` and the loop goes to
+  `signInRequired`. `start()` after `signInRequired` starts over, for the app to call once the
+  user has signed in again ([#77](https://github.com/AzaelCC/xolo-archive/pull/77)). Who stops the
+  connection is open in [#97](https://github.com/AzaelCC/xolo-archive/issues/97).
+- **§8 Logging.** The package logs nothing, so there is no HTTP logging to redact.
+- **§9 Live suite.** It runs against `gateway run`'s private loopback listener with a deployment
+  token ([LIVE_TESTS.md](../LIVE_TESTS.md)). It proves the `urlToken` fallback, not browser sign-in
+  or a minted ticket, which unit tests and the device checks cover
+  ([#81](https://github.com/AzaelCC/xolo-archive/pull/81)). The Swift loopback receiver has no unit tests;
+  the Android phone check is [#73](https://github.com/AzaelCC/xolo-archive/issues/73)
+  ([#66](https://github.com/AzaelCC/xolo-archive/pull/66)).
+
 Tasks were sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29). The
 issues carry the order (blocked-by links) and the scope of each.
 
@@ -683,4 +763,7 @@ issues carry the order (blocked-by links) and the scope of each.
 | §7 Desktop IPC split: Electron's side | [#47](https://github.com/AzaelCC/xolo-archive/issues/47) (feature #10) |
 | §3.6, §4.3 The platform adapters | [#44](https://github.com/AzaelCC/xolo-archive/issues/44), [#45](https://github.com/AzaelCC/xolo-archive/issues/45), [#46](https://github.com/AzaelCC/xolo-archive/issues/46) (feature #10) |
 | §9 Live suite | [#41](https://github.com/AzaelCC/xolo-archive/issues/41) |
+| Fixes from the live suite: providers on a token host, subprotocols for `urlToken` | [#84](https://github.com/AzaelCC/xolo-archive/issues/84), [#85](https://github.com/AzaelCC/xolo-archive/issues/85) |
+| §7 `DataError` kinds over IPC | [#83](https://github.com/AzaelCC/xolo-archive/issues/83) |
+| §4.2, §5.1 Cancelling browser sign-in | [#88](https://github.com/AzaelCC/xolo-archive/issues/88) |
 | Wrap-up: mark Implemented, reconcile `ARCHITECTURE.md` | [#11](https://github.com/AzaelCC/xolo-archive/issues/11) |

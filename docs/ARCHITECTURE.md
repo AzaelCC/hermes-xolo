@@ -7,9 +7,9 @@ built, and the principles it rests on. Individual decisions and their reasons ar
 [ROADMAP.md](ROADMAP.md). Update this file in the same PR as the code that changes what it
 describes.
 
-**Built so far:** the pnpm workspace and CI, the vendored Hermes Agent client, and the first app
-screens for adding and removing hosts and signing in. Until a part is built, its section describes
-the design and says so.
+**Built so far:** the pnpm workspace and CI, the vendored Hermes Agent client, `@xolo/hermes-client`
+(connect, sign in and stay connected), and the first app screens for adding and removing hosts and
+signing in. Until a part is built, its section describes the design and says so.
 
 In this document "Hermes Agent", or "the host", is the server. "The Hermes engine" is React Native's
 JavaScript engine, which shares the name.
@@ -106,13 +106,18 @@ keep the HTTP handling apart from Expo, so the Kotlin one runs in JVM unit tests
 
 ## Packages
 
-`@xolo/hermes-vendored` is built. Of `@xolo/hermes-client`, the foundation is built: `Secret`,
-`HermesError`, the cleartext gate, request building and the public endpoints (design 0001 §3).
-Sign-in, protected credential storage, refresh and local sign-out are built (§4).
-`HostApi`, fresh gateway tickets and socket URL/header preparation are built (§5).
-`GatewayConnection`'s dial, reconnect loop, shown-session resync and wake probe are built (§6).
-The package's desktop IPC server/proxy and main-only socket-header registration are built (§7).
-The opt-in Node live suite is built (§9); local pinned-host setup is in [LIVE_TESTS.md](LIVE_TESTS.md).
+`@xolo/hermes-vendored` and `@xolo/hermes-client` are built. `@xolo/hermes-client` has one entry
+point per runtime, so a runtime imports only what belongs in it:
+
+| Entry point | Runs in | Holds |
+|---|---|---|
+| `/host` | The trusted runtime | `HostSession`, which implements `HostApi`; `Credentials`; `Secret`; the cleartext gate; the adapter interfaces |
+| `/gateway` | The UI runtime | `GatewayConnection`, `DialEnd`, the `HostApi` type and the vendored event types |
+| `/ipc` | Desktop main and renderer | `serveHostApi` and `createHostApiProxy` |
+| `/testing` | Tests | `FakeTransport`, `MemorySecretStore`, `FakeGateway`, `FakeHostApi` |
+
+Every failure is a `HermesError` whose `detail` is plain JSON, so it crosses IPC as is.
+
 `@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4).
 `HostRepository`, `SessionCache` and `AppApi` are built (design 0002 §5–§6), and so is `AppApi` over IPC. Dependencies point downward only, and packages are platform-free: what a platform
 provides comes in through adapter interfaces the apps implement. Lint enforces both for
@@ -155,22 +160,50 @@ script are built; our code that reads frames is not.
   outside the vendored set. CI's `pnpm hermes:verify` fails if the copy differs from the pin.
 - The channel gives request ids, timeouts, cancellation, server-to-client requests that are always
   answered (Hermes Agent would block on an unanswered one for up to an hour), the
-  `client.capabilities` handshake and the `gateway.ping` heartbeat. The gateway client gives
-  reconnect with backoff and replay by sequence number.
+  `client.capabilities` handshake and the `gateway.ping` heartbeat. The gateway client replays
+  missed events by sequence number after a reconnect, but never decides when to reconnect:
+  `GatewayConnection` does (below).
 - Types are compile-time only. Our code that reads frames ignores unknown fields, tolerates unknown
   enum values, and reports an event it cannot read instead of dropping the connection.
 
 ## Connections and sign-in
 
-Designed in [design 0001](design/0001-hermes-client.md). Built: the foundation (§3), sign-in and credentials (§4), and `HostApi`, tickets and socket preparation (§5); connections come next.
+Built in `@xolo/hermes-client`, to [design 0001](design/0001-hermes-client.md), which is
+Implemented; its closing notes (§11) list where the code differs from the design.
 
 - Several hosts per install from day one in the data model, even if the first UI shows one.
-- Sign-in: every interactive provider (password and OIDC alike) through the browser, with PKCE and
-  a loopback redirect; the app never shows a password field. Otherwise, a pasted session token
-  ([ADR 0004](adr/0004-native-sign-in-with-loopback-redirect.md)). Cancel stops a pending browser
-  sign-in and frees the shared loopback receiver for another attempt.
-- Tickets for the socket: the web app's ticket where the host mints one, `/api/auth/ws-ticket`
-  where it does not (a host running `gateway run`).
+- **Requests.** One `HostSession` per host, in the trusted runtime, builds every request: the base
+  URL with its prefix, a path held to a rule that keeps it on that host, the host's custom headers
+  minus the ones Hermes Agent manages, and the bearer. The cleartext gate runs first. Each request
+  has one 45 s deadline, and no transport follows a redirect.
+- **Sign-in:** every interactive provider (password and OIDC alike) through the browser, with PKCE
+  and a loopback redirect; the app never shows a password field. Otherwise, a pasted session token
+  ([ADR 0004](adr/0004-native-sign-in-with-loopback-redirect.md)). One sign-in runs at a time, and
+  signing in again requires signing out first. Cancel stops a pending browser sign-in and frees the
+  shared loopback receiver for another attempt.
+- **Credentials.** The session is stored under `hermes.auth.<hostId>` in the platform's secret
+  store. `Credentials` alone hands out the bearer: it refreshes a browser sign-in within 60 s of
+  expiry, with one refresh shared by every caller, and retries a 401 once after refreshing. Screens
+  see `AuthState` and `Identity`, never a token. Sign-out is local.
+- **Tickets for the socket:** a fresh one before every dial, never cached. The web app's ticket
+  where the host mints one, `/api/auth/ws-ticket` where it does not (a host running `gateway run`).
+  A pasted session token that neither mints for goes in the socket URL instead, the one place a
+  token reaches the UI runtime. A ticket rides in `Sec-WebSocket-Protocol`, never in the URL.
+- **Staying connected.** One `GatewayConnection` per host, in the UI runtime, owns one vendored
+  gateway client for the host's lifetime, so replay cursors survive reconnects. It dials with
+  full-jitter backoff from 300 ms to 15 s, starting over after a socket stayed open for 5 s. After
+  a refused ticket or upgrade it checks the auth state, and stops in `signInRequired` once the
+  sign-in is gone. Calls fail at once with `notConnected` while the socket is down; they are never
+  queued.
+- **Resync.** The UI tells the connection which sessions are on screen. After every reconnect,
+  once the vendored replay for those sessions has settled, `onResync` names them, and their stores
+  call `session.resume` and repaint from its transcript. `wake()`, for the app to call on returning
+  to the foreground, on resume from sleep or when the network comes back, probes the socket with
+  `gateway.ping` (2 s) and replaces it if it does not answer.
+- **Not wired yet.** No screen runs a `GatewayConnection` yet; the sessions screens do
+  ([#49](https://github.com/AzaelCC/xolo-archive/issues/49)). The connection does not watch the auth
+  state: after a sign-out an open socket stays open until its owner calls `stop()`
+  ([#97](https://github.com/AzaelCC/xolo-archive/issues/97)).
 - Proxies: custom headers per host, for example Cloudflare Access service tokens.
 
 ## On-device data
@@ -215,8 +248,14 @@ Not built yet; the shape below is the plan.
 
 - Vitest unit tests for everything platform-free: the client, the data layer, stores and
   event-to-transcript logic, with fakes for the adapters and fake timers.
+  `@xolo/hermes-client/testing` provides a scripted HTTP transport, an in-memory secret store and
+  a scripted gateway behind a fake socket opener. A test scans errors and printed objects for a
+  known token, so a leaked secret fails the build.
 - Hermes Agent's own tests for the vendored files, unchanged.
-- A live suite against a real Hermes Agent, opt-in by URL and token.
+- A live suite against a real Hermes Agent, `pnpm test:live`, opt-in by URL and token and never
+  part of `pnpm check` or CI. Against `gateway run`'s private listener, at the pin, it signs in with
+  a session token, dials, streams a prompt, and recovers a drop longer than the host's orphan grace
+  with `session.resume` ([LIVE_TESTS.md](LIVE_TESTS.md)).
 - Native modules: their platform unit tests where cheap, and the phase's exit criteria run by hand
   on devices.
 - CI runs type-check, lint, unit tests, the web, Android and iOS bundles and the pin check on Linux

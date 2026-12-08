@@ -64,11 +64,19 @@ The proxy validates reply envelopes and error details; malformed replies become 
 `GatewayConnection(host, openSocket, { random? })` owns one vendored `JsonRpcGatewayClient` for the
 host's lifetime. `start()` dials: a fresh ticket from `host.mintTicket()`, then `host.socketPrep()`,
 then `openSocket(url, ['hermes-gateway-v1', 'hermes-gateway-ticket.<ticket>'], headers)`; with
-`urlToken` only `hermes-gateway-v1`. When a dial ends, `state` is `waiting` with its `DialEnd` and
-the delay before the next one (full jitter from 300 ms to 15 s; 15 s flat when the gateway is
-`unavailable`). After a refused mint or upgrade, the next dial checks `host.authState()` first.
+`urlToken` no subprotocol at all, since the host selects none on that path. When a dial ends,
+`state` is `waiting` with its `DialEnd` and the delay before the next one (full jitter from 300 ms
+to 15 s; 15 s flat when the gateway is `unavailable`). After a refused mint or upgrade, the next
+dial checks `host.authState()` first.
 `sessionExpired` or a signed-out state moves to `signInRequired`, which stops the loop until
 `start()` is called again; `stop()` closes for good. `request()` fails at once with `notConnected`
 while the socket is down, never queues, and turns a JSON-RPC error into `rpc` and a missed
-deadline (120 s; 300 s for `approval.respond`) into `timeout`. Resync and `wake()` come with their
-task.
+deadline (120 s; 300 s for `approval.respond`) into `timeout`.
+
+`setShownSessions(ids)` tells the connection which sessions are on screen. After every reconnect
+(not the first connection), once the vendored replay barriers of those sessions have settled,
+`onResync(handler)` receives the ones still shown; the stores call `session.resume` for each.
+`wake()` skips a pending retry delay, or probes an open socket with `gateway.ping` (2 s): any
+JSON-RPC answer keeps the socket and resyncs the shown sessions, anything else replaces the socket
+at once. It does nothing in `idle`, `stopped` or `signInRequired`. The connection does not watch
+the auth state: after a sign-out an open socket stays open until its owner calls `stop()` (#97).
