@@ -8,8 +8,9 @@ built, and the principles it rests on. Individual decisions and their reasons ar
 describes.
 
 **Built so far:** the pnpm workspace and CI, the vendored Hermes Agent client, `@xolo/hermes-client`
-(connect, sign in and stay connected), and the first app screens for adding and removing hosts and
-signing in. Until a part is built, its section describes the design and says so.
+(connect, sign in and stay connected), the first app screens for adding and removing hosts and
+signing in, and the sessions and session screens with the connection lifecycle. Until a part is
+built, its section describes the design and says so.
 
 In this document "Hermes Agent", or "the host", is the server. "The Hermes engine" is React Native's
 JavaScript engine, which shares the name.
@@ -63,7 +64,11 @@ docs/        roadmap, workflow, architecture, PRDs, designs, ADRs
 
 Decided in [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) and proven by spike
 [#22](https://github.com/AzaelCC/xolo-archive/issues/22). Expo Router serves the Hosts, Add host and Sign in
-screens on both builds, with stores for the host list and per-host auth state. Mobile builds its
+screens on both builds, with stores for the host list and per-host auth state. The Sessions and
+Session screens are built too, with stores for each host's `GatewayConnection` and its state, the
+session list (cache first) and the open transcript, which resumes the session after every reconnect.
+The connection runs while the app is active and stops 30 s after it goes to the background on
+mobile; on desktop it runs while the app runs (design 0002 §7.5). Mobile builds its
 `AppApi` in-process with the Expo adapters. The Electron shell serves the same screens from
 `app://xolo` to a sandboxed window with a strict Content-Security-Policy.
 

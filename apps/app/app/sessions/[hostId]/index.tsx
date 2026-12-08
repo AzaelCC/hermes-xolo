@@ -1,0 +1,24 @@
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
+import { Text } from 'react-native'
+import { Screen } from '../../../src/screens/components'
+import { SessionsScreen } from '../../../src/screens/sessions'
+import { useHost } from '../../../src/screens/use-host'
+
+export default function SessionsRoute() {
+  const router = useRouter()
+  const { hostId } = useLocalSearchParams<{ hostId: string }>()
+  const host = useHost(hostId)
+  if (host === undefined) return <Screen title="Sessions"><Text>Loading host…</Text></Screen>
+  if (host === null) return <Redirect href="/" />
+  return (
+    <SessionsScreen
+      key={host.id}
+      host={host}
+      onOpen={sessionId => router.push({
+        pathname: '/sessions/[hostId]/[sessionId]', params: { hostId: host.id, sessionId }
+      })}
+      onSignIn={() => router.push({ pathname: '/sign-in/[hostId]', params: { hostId: host.id } })}
+      onBack={() => router.dismissTo('/')}
+    />
+  )
+}

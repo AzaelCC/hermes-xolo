@@ -5,12 +5,15 @@ import type { ReactNode } from 'react'
 import { expect, it, vi } from 'vitest'
 import { StoresProvider } from '../state/provider'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
+import { fakePlatform } from '../testing/fake-gateway'
 import { AddHostScreen } from './add-host'
 import { HostsScreen } from './hosts'
 import { SignInScreen } from './sign-in'
 
+const { platform } = fakePlatform()
+
 function mount(ui: ReactNode, { api }: ReturnType<typeof fakeAppApi>) {
-  return render(<StoresProvider api={api}>{ui}</StoresProvider>)
+  return render(<StoresProvider api={api} platform={platform}>{ui}</StoresProvider>)
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
@@ -101,7 +104,8 @@ it('shows auth changes and disables other sign-in buttons while the browser is o
   const fake = fakeAppApi()
   const pending = Promise.withResolvers<Identity>()
   fake.host.signInWithBrowser.mockReturnValue(pending.promise)
-  await mount(<SignInScreen host={testHost} onBack={vi.fn()} />, fake)
+  const onOpenSessions = vi.fn()
+  await mount(<SignInScreen host={testHost} onOpenSessions={onOpenSessions} onBack={vi.fn()} />, fake)
 
   expect(await screen.findByText('Signed out.')).toBeOnTheScreen()
   await act(() => fake.emitAuth(testHost.id, { kind: 'expired' }))
@@ -113,6 +117,8 @@ it('shows auth changes and disables other sign-in buttons while the browser is o
 
   await act(() => pending.resolve({ userId: 'tester', displayName: 'Test user', provider: 'basic' }))
   expect(screen.getByText('Signed in as Test user.')).toBeOnTheScreen()
+  await fireEvent.press(button('Open sessions'))
+  expect(onOpenSessions).toHaveBeenCalledOnce()
 })
 
 it('cancels browser sign-in without an error notice and allows a session token immediately', async () => {
@@ -122,7 +128,7 @@ it('cancels browser sign-in without an error notice and allows a session token i
   const cancellation = Promise.withResolvers<void>()
   fake.host.cancelSignIn.mockReturnValue(cancellation.promise)
   fake.host.signInWithToken.mockResolvedValue({ userId: 'tester', displayName: 'Test user', provider: 'basic' })
-  await mount(<SignInScreen host={testHost} onBack={vi.fn()} />, fake)
+  await mount(<SignInScreen host={testHost} onOpenSessions={vi.fn()} onBack={vi.fn()} />, fake)
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Sign in with Password' }))
   await fireEvent.press(button('Cancel'))
@@ -147,7 +153,7 @@ it('keeps token sign-in available without providers and clears the token on fail
   const pending = Promise.withResolvers<Identity>()
   fake.host.providers.mockRejectedValue(new HermesError({ kind: 'unauthorized' }))
   fake.host.signInWithToken.mockReturnValue(pending.promise)
-  await mount(<SignInScreen host={testHost} onBack={vi.fn()} />, fake)
+  await mount(<SignInScreen host={testHost} onOpenSessions={vi.fn()} onBack={vi.fn()} />, fake)
 
   expect(await screen.findByText('Browser sign-in is unavailable for this host.')).toBeOnTheScreen()
   await fireEvent.press(button('Paste a session token'))
@@ -170,12 +176,12 @@ it('explains why the browser button is disabled on another host and leaves token
   fake.host.signInWithBrowser.mockReturnValue(pending.promise)
   const otherHost = { ...testHost, id: 'other-host', displayName: 'Other host' }
   const onBack = vi.fn()
-  const view = await mount(<SignInScreen key={testHost.id} host={testHost} onBack={onBack} />, fake)
+  const view = await mount(<SignInScreen key={testHost.id} host={testHost} onOpenSessions={vi.fn()} onBack={onBack} />, fake)
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Sign in with Password' }))
   await view.rerender(
-    <StoresProvider api={fake.api}>
-      <SignInScreen key={otherHost.id} host={otherHost} onBack={onBack} />
+    <StoresProvider api={fake.api} platform={platform}>
+      <SignInScreen key={otherHost.id} host={otherHost} onOpenSessions={vi.fn()} onBack={onBack} />
     </StoresProvider>
   )
   expect(await screen.findByRole('button', { name: 'Sign in with Password' })).toBeDisabled()
@@ -186,8 +192,8 @@ it('explains why the browser button is disabled on another host and leaves token
   fake.host.providers.mockResolvedValueOnce([])
   const tokenOnly = { ...testHost, id: 'token-only', displayName: 'Token-only host' }
   await view.rerender(
-    <StoresProvider api={fake.api}>
-      <SignInScreen key={tokenOnly.id} host={tokenOnly} onBack={onBack} />
+    <StoresProvider api={fake.api} platform={platform}>
+      <SignInScreen key={tokenOnly.id} host={tokenOnly} onOpenSessions={vi.fn()} onBack={onBack} />
     </StoresProvider>
   )
   expect(await screen.findByText('Browser sign-in is unavailable for this host.')).toBeOnTheScreen()

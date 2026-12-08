@@ -1,25 +1,54 @@
 import type { AppApi } from '@xolo/data'
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react'
 import { createAuthStore } from './auth'
+import { createConnectionsStore } from './connections'
+import type { GatewayFactory } from './gateway'
 import { createHostsStore } from './hosts'
+import { createLifecycle, type Lifecycle } from './lifecycle'
+import { createSessionStore } from './session'
+import { createSessionListStore } from './session-list'
 
-interface Stores {
-  auth: ReturnType<typeof createAuthStore>
-  hosts: ReturnType<typeof createHostsStore>
+/** What the stores need from the platform: src/runtime/platform(.native).ts, or fakes in tests. */
+export interface StoresPlatform {
+  buildGateway: GatewayFactory
+  randomId(): string
+  /** Feeds the platform's lifecycle events (design 0002 §7.5) to `lifecycle`; returns a stop function. */
+  watchLifecycle(lifecycle: Lifecycle): () => void
 }
+
+function createStores(api: AppApi, platform: StoresPlatform) {
+  const connections = createConnectionsStore(api, platform.buildGateway)
+  return {
+    auth: createAuthStore(api),
+    connections,
+    hosts: createHostsStore(api),
+    session: createSessionStore(connections, { randomId: platform.randomId }),
+    sessionList: createSessionListStore(api, connections, { randomId: platform.randomId })
+  }
+}
+
+type Stores = ReturnType<typeof createStores>
 
 const StoresContext = createContext<Stores | null>(null)
 
-export function StoresProvider({ api, children }: PropsWithChildren<{ api: AppApi }>) {
-  const [stores] = useState(() => ({ auth: createAuthStore(api), hosts: createHostsStore(api) }))
+export function StoresProvider({ api, platform, children }: PropsWithChildren<{ api: AppApi; platform: StoresPlatform }>) {
+  const [stores] = useState(() => createStores(api, platform))
   useEffect(() => {
     const stopHosts = stores.hosts.start()
     const stopAuth = stores.auth.start()
+    const stopConnections = stores.connections.start()
+    const stopSession = stores.session.start()
+    const lifecycle = createLifecycle(stores.connections)
+    const stopWatching = platform.watchLifecycle(lifecycle)
     return () => {
+      stopWatching()
+      lifecycle.dispose()
+      stopSession()
+      stopConnections()
       stopAuth()
       stopHosts()
     }
-  }, [stores])
+  }, [stores, platform])
   return <StoresContext.Provider value={stores}>{children}</StoresContext.Provider>
 }
 

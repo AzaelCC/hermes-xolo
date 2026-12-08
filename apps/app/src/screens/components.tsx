@@ -1,12 +1,19 @@
 import type { PropsWithChildren } from 'react'
-import { ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
+import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
 
-export function Screen({ title, children }: PropsWithChildren<{ title: string }>) {
+interface ScreenProps {
+  title: string
+  /** Pull to refresh, where the platform has it. */
+  refresh?: { refreshing: boolean; onRefresh(): void }
+}
+
+export function Screen({ title, refresh, children }: PropsWithChildren<ScreenProps>) {
   return (
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
+      refreshControl={refresh && <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} />}
     >
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {children}

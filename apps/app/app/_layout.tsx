@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useState } from 'react'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { createRuntimeApi } from '../src/runtime/app-api'
+import * as platform from '../src/runtime/platform'
 import { Notice, Screen } from '../src/screens/components'
 import { StoresProvider } from '../src/state/provider'
 
@@ -12,7 +13,7 @@ export default function RootLayout() {
     <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
       <StatusBar style="dark" />
       {api ? (
-        <StoresProvider api={api}>
+        <StoresProvider api={api} platform={platform}>
           <Stack screenOptions={{ headerShown: false }} />
         </StoresProvider>
       ) : (

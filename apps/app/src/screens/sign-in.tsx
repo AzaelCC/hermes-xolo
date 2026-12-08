@@ -21,7 +21,13 @@ function signInError(error: unknown): string {
   return 'Sign-in failed. Try again.'
 }
 
-export function SignInScreen({ host, onBack }: { host: HostSummary; onBack(): void }) {
+interface SignInScreenProps {
+  host: HostSummary
+  onOpenSessions(): void
+  onBack(): void
+}
+
+export function SignInScreen({ host, onOpenSessions, onBack }: SignInScreenProps) {
   const { auth, hosts } = useStores()
   const { byHost, signingIn } = useSyncExternalStore(auth.subscribe, auth.getState)
   const { list } = useSyncExternalStore(hosts.subscribe, hosts.getState)
@@ -85,7 +91,10 @@ export function SignInScreen({ host, onBack }: { host: HostSummary; onBack(): vo
     <Screen title={`Sign in to ${host.displayName}`}>
       <Text>{host.baseUrl}</Text>
       {signedIn ? (
-        <Text>{`Signed in as ${state.identity.displayName || state.identity.userId}.`}</Text>
+        <>
+          <Text>{`Signed in as ${state.identity.displayName || state.identity.userId}.`}</Text>
+          <Button title="Open sessions" onPress={onOpenSessions} />
+        </>
       ) : (
         <>
           {state?.kind === 'signedOut' && <Text>Signed out.</Text>}

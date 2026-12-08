@@ -329,7 +329,14 @@ connection goes through `@xolo/hermes-client`: that is a rule in `AGENTS.md`.
 - **Mobile:** the open host's `GatewayConnection` runs while the app is active (`AppState`). On
   `background` it stops after 30 s, so a sign-in in the browser or a quick app switch does not drop
   the stream; iOS may suspend the app sooner, which the next `wake()` repairs. On `active` and when
-  `expo-network` reports the network back, the app calls `wake()` (design 0001 §6.5).
+  `expo-network` reports the network back, the app calls `wake()` (design 0001 §6.5). `stop()` is
+  final, so on returning to `active` after the 30 s stop the store builds a new `GatewayConnection`.
+  Its first open emits no resync, so the store reloads the open session itself with
+  `session.resume`.
+  React Native on Android pauses JS timers while the app is in the background
+  (`JavaTimerManager.onHostPause`), so the 30 s timer cannot fire there and the socket stays open
+  until the app returns, as when iOS suspends it. The return therefore also checks the clock: after
+  30 s or more away it stops and rebuilds the connection, whether or not the timer ran.
 - **Desktop:** the connection runs while the app runs. `powerMonitor`'s `resume` (main, forwarded)
   and the renderer's `online` and `visibilitychange` call `wake()`.
 - Background work and notifications are Phase 2.
@@ -359,6 +366,12 @@ Spike results item 5) without touching the screen.
 Approval and clarify requests are declined with a visible notice in the transcript ("Xolo can't
 answer approvals yet; answer from another client"). The vendored channel answers every request. The
 real UI is Phase 1.
+
+At the pin a canonical host sends pending prompts as `approval.request` and `clarify.request`
+events, and lists the ones still open in `session.resume`'s `prompts`. The app answers
+`approval.respond` with `choice: 'deny'` and `clarify.respond` with an empty answer, which the host
+reads as a skip (`gateway/session_pending_controls.py`). An older host's `approval` and `clarify`
+server requests are answered `deny` and `cancelled`. Each prompt is declined, and noticed, once.
 
 ## 8. Security and privacy
 
