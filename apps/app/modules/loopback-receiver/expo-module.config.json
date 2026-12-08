@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["LoopbackReceiverModule"] },
+  "android": { "modules": ["dev.xolo.loopback.LoopbackReceiverModule"] }
+}

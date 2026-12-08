@@ -86,6 +86,8 @@ headers to its upgrade request.
 Native code (Swift, Kotlin) is thin and sits in Expo modules behind TypeScript interfaces. The spike
 needed two: the loopback receiver for sign-in, with a foreground service on Android, and the
 speakerphone switch for calls. Desktop's native needs are met by Electron's main process.
+Built: the loopback receiver, in `apps/app/modules/loopback-receiver`. Its Kotlin and Swift servers
+keep the HTTP handling apart from Expo, so the Kotlin one runs in JVM unit tests.
 
 ## Packages
 
@@ -194,8 +196,9 @@ Not built yet; the shape below is the plan.
 - Native modules: their platform unit tests where cheap, and the phase's exit criteria run by hand
   on devices.
 - CI runs type-check, lint, unit tests, the web, Android and iOS bundles and the pin check on Linux
-  for every push and PR; Windows and macOS on demand. iOS builds run on a macOS runner on demand and
-  for release tags.
+  for every push and PR; Windows and macOS on demand. A second Linux job generates the Android
+  project from clean and runs the native modules' JVM unit tests. iOS builds run on a macOS runner
+  on demand and for release tags.
 
 ## Phases
 
