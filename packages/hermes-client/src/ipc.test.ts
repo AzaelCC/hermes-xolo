@@ -197,6 +197,27 @@ describe('desktop HostApi IPC', () => {
     expectNoSecrets(error)
   })
 
+  it('carries a caller’s own failure through the optional hooks', async () => {
+    const host = stub()
+    vi.mocked(host.status).mockRejectedValue(new Error('not a HermesError'))
+    let handler: HostApiHandler<{ custom: 'failure' }> = async () => { throw new Error('No handler registered') }
+    serveHostApi<{ custom: 'failure' }>(
+      registered => { handler = registered },
+      new Map([[CONFIG.id, host]]),
+      () => ({ custom: 'failure' })
+    )
+    class CallerError extends Error {}
+    const proxy = createHostApiProxy(
+      (hostId, method, args) => handler(hostId, method, args),
+      CONFIG.id,
+      custom => {
+        expect(custom).toEqual({ custom: 'failure' })
+        throw new CallerError('mapped by the caller')
+      }
+    )
+    await expect(proxy.status()).rejects.toBeInstanceOf(CallerError)
+  })
+
   const malformedReplies: Array<[string, unknown]> = [
     ['undefined', undefined], ['null', null], ['boolean', false], ['number', 1],
     ['string', TEST_TOKEN], ['array', []], ['empty object', {}],

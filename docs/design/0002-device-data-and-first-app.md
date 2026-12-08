@@ -276,7 +276,9 @@ On desktop it crosses IPC with design 0001 §7's bridge, through `serveAppApi` i
 main sends to the renderer. `HostDraft`'s header values cross once, from the add-host form to main,
 and are not kept in renderer state after the call returns. Main checks every call's arguments and
 passes on only `HostDraft`'s own fields. A failure crosses as its `DataError` kind alone; any other
-failure in main as `storage`, and a failed or malformed exchange as `ipc`.
+failure in main as `storage`, and a failed or malformed exchange as `ipc`. A `host` call that fails
+with a `DataError` answers in that same shape, with `origin: 'data'` keeping its kind apart from a
+`HermesErrorDetail`; a `HermesError` crosses as its `HermesErrorDetail`.
 
 ## 7. The first app
 

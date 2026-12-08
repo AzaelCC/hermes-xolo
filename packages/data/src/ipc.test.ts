@@ -9,7 +9,7 @@ import {
   type AppApiBridge, type AppApiHandler, type AppApiMethod
 } from './ipc'
 import type { InstallDocument, SessionListDocument } from './model'
-import { IndexedSecretStore } from './secrets'
+import { headerSecretKey, IndexedSecretStore } from './secrets'
 import { countingRandom, MemoryDocumentStore } from './testing'
 
 const HEADER_VALUE = 'ipc-header-value-only-in-main-5d1e'
@@ -132,8 +132,56 @@ describe('AppApi over IPC', () => {
     // A malformed host call is refused in HostApi's own reply shape.
     expect(await raw('host', [id, 'status'])).toEqual({ ok: false, error: { kind: 'malformed', detail: 'Invalid HostApi call' } })
     expect(await raw('host', [id, 'onAuthState', []])).toMatchObject({ ok: false, error: { kind: 'malformed' } })
-    const error = await proxy.host('missing').status().catch((caught: unknown) => caught)
+    expect(await kindOf(proxy.host('missing').status())).toBe('unknownHost')
+  })
+
+  it('carries a DataError’s kind from a host whose session cannot be built', async () => {
+    const main = mainApi()
+    const { proxy, crossed } = wire(main.api)
+    const id = await proxy.hosts.add(draft())
+    // Linux without a keyring loses header values when the app quits (design 0002 §4.2).
+    main.store.values.delete(headerSecretKey(id, 0))
+    expect(await kindOf(proxy.host(id).status())).toBe('missingSecret')
+    expect(await kindOf(proxy.host('removed-host').status())).toBe('unknownHost')
+    expect(crossed.slice(-2)).toEqual([
+      { ok: false, error: { kind: 'missingSecret', origin: 'data' } },
+      { ok: false, error: { kind: 'unknownHost', origin: 'data' } }
+    ])
+    expectNoSecrets(crossed)
+  })
+
+  it('still carries a HostApi failure as its HermesErrorDetail', async () => {
+    const main = mainApi(new FakeTransport(jsonResponse(503, { error: 'unavailable' })))
+    const { proxy, crossed } = wire(main.api)
+    const id = await proxy.hosts.add(draft())
+    const error = await proxy.host(id).status().catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(HermesError)
+    expect(error).toMatchObject({ detail: { kind: 'server', status: 503 } })
+    expect(crossed.at(-1)).toEqual({ ok: false, error: { kind: 'server', status: 503 } })
+  })
+
+  it('keeps a HermesError cleartextRefused apart from the DataError of the same name', async () => {
+    const api = mainApi().api
+    const host = api.host('h')
+    vi.spyOn(host, 'status').mockRejectedValue(new HermesError({ kind: 'cleartextRefused' }))
+    vi.spyOn(api, 'host').mockReturnValue(host)
+    const { proxy } = wire(api)
+    const error = await proxy.host('h').status().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(HermesError)
+    expect(error).toMatchObject({ detail: { kind: 'cleartextRefused' } })
+  })
+
+  it('still carries any other host failure as unreachable, without its message', async () => {
+    const api = mainApi().api
+    const host = api.host('h')
+    vi.spyOn(host, 'status').mockRejectedValue(new Error(`disk said ${HEADER_VALUE}`))
+    vi.spyOn(api, 'host').mockReturnValue(host)
+    const { proxy, crossed } = wire(api)
+    const error = await proxy.host('h').status().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(HermesError)
+    expect(error).toMatchObject({ detail: { kind: 'unreachable', cause: 'Host API call failed' } })
+    expect(crossed.at(-1)).toEqual({ ok: false, error: { kind: 'unreachable', cause: 'Host API call failed' } })
+    expectNoSecrets(crossed)
   })
 
   it('carries a DataError’s kind, and only its kind', async () => {
@@ -209,6 +257,13 @@ describe('createAppApiProxy', () => {
   ])('refuses a reply that is %s', async (_name, reply) => {
     const proxy = createAppApiProxy(bridgeReplying(async () => reply))
     expect(await kindOf(proxy.hosts.list())).toBe('ipc')
+  })
+
+  it('refuses a data-tagged host failure with an unknown kind', async () => {
+    const proxy = createAppApiProxy(bridgeReplying(async () => ({ ok: false, error: { kind: 'boom', origin: 'data' } })))
+    const error = await proxy.host('h').status().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(HermesError)
+    expect(error).toMatchObject({ detail: { kind: 'malformed', detail: 'Invalid HostApi IPC reply' } })
   })
 
   it('accepts a void reply whose value the channel dropped', async () => {

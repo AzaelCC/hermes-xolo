@@ -41,6 +41,15 @@ export type AppApiReply =
   | { ok: true; value: unknown }
   | { ok: false; error: { kind: DataErrorKind } }
 
+/**
+ * A `host` call that failed before it reached a `HostSession`: a `DataError` kind, marked with its
+ * origin because `HermesErrorDetail` also has a `kind` (`cleartextRefused` is both).
+ */
+interface AppApiHostFailure {
+  kind: DataErrorKind
+  origin: 'data'
+}
+
 /** Main's adapter validates the sender before calling this handler. */
 export type AppApiHandler = (method: unknown, args: unknown) => Promise<unknown>
 export type AppApiHandle = (handler: AppApiHandler) => void
@@ -56,11 +65,16 @@ export interface AppApiEvents {
  * and forwards the AppApi's events. Returns the function that stops forwarding them.
  */
 export function serveAppApi(handle: AppApiHandle, api: AppApi, events: AppApiEvents): () => void {
-  let hostHandler: HostApiHandler | undefined
-  serveHostApi(registered => { hostHandler = registered }, { get: (hostId: HostId): HostApi => api.host(hostId) })
+  let hostHandler: HostApiHandler<AppApiHostFailure> | undefined
+  serveHostApi<AppApiHostFailure>(
+    registered => { hostHandler = registered },
+    { get: (hostId: HostId): HostApi => api.host(hostId) },
+    // A host call that fails with a DataError (unknownHost, missingSecret, …) carries its kind.
+    error => error instanceof DataError ? { kind: error.kind, origin: 'data' } : undefined
+  )
   handle(async (method, args) => {
     if (method === 'host') {
-      // serveHostApi checks the call itself and answers in its own reply shape.
+      // serveHostApi checks the call itself and answers with HostApi's reply, or a DataError kind.
       const [hostId, hostMethod, hostArgs] = Array.isArray(args) && args.length === 3 ? args : []
       if (!hostHandler) throw new Error('serveHostApi registers its handler synchronously')
       return hostHandler(hostId, hostMethod, hostArgs)
@@ -180,6 +194,13 @@ function readReply(value: unknown): unknown {
   throw invalidCall()
 }
 
+/** Main tagged a host failure as its own; throw the DataError the mobile runtime throws. */
+function readHostFailure(failure: unknown): void {
+  if (isRecord(failure) && failure.origin === 'data' && isDataErrorKind(failure.kind)) {
+    throw new DataError(failure.kind)
+  }
+}
+
 /** Fans one bridge subscription out to every handler, so the renderer holds one IPC listener per event. */
 function fanOut<Args extends unknown[]>(subscribe: (emit: (...args: Args) => void) => () => void) {
   const handlers = new Set<(...args: Args) => void>()
@@ -236,7 +257,11 @@ export function createAppApiProxy(bridge: AppApiBridge): AppApi {
       cached: hostId => call('sessions.cached', [hostId]),
       store: (hostId, list) => call('sessions.store', [hostId, list])
     },
-    host: hostId => createHostApiProxy((id, method, args) => bridge.invoke('host', [id, method, args]), hostId),
+    host: hostId => createHostApiProxy(
+      (id, method, args) => bridge.invoke('host', [id, method, args]),
+      hostId,
+      readHostFailure
+    ),
     onAuthState,
     secretsPersist: () => call('secretsPersist', []),
     reset: () => call('reset', [])

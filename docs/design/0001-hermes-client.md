@@ -531,7 +531,9 @@ the gateway half in the renderer. Hermes Desktop is built the same way
 Main holds one `HostSession` per host, with `net.request` as its `HttpTransport` and `safeStorage`'s
 async API as its `SecretStore`. `@xolo/hermes-client/ipc` exports
 `serveHostApi(handle, sessions)`, which answers `HostApi` calls by host id. Errors cross as
-`HermesErrorDetail`.
+`HermesErrorDetail`; a caller may pass an optional mapper for a failure `HermesErrorDetail` cannot
+describe (without it such a failure is `unreachable`), which `@xolo/data` uses to carry an `AppApi`
+`host` call's `DataError` kind.
 
 The transport uses Chromium's network stack with `redirect: 'manual'` and `credentials: 'omit'`.
 Normal HTTP responses retain their status, headers and body. On the `redirect` event it returns
@@ -550,9 +552,11 @@ The preload script exposes one bridge, `window.xoloDesktop`, through `contextBri
 `invoke(method, args)` function, the events main sends (host changes, auth state, resume from
 sleep), and the platform. Design 0002 §6's `AppApi` crosses on it (`@xolo/data/ipc`), and a
 `HostApi` call is its `host` method with `[hostId, method, args]`: `createHostApiProxy` turns that
-back into a `HostApi`, and `serveHostApi` answers it in main. Main answers only the top frame of the
-app's own window. The renderer is sandboxed, with context isolation on, and loads from
-`app://xolo`, a privileged non-HTTP scheme the gateway's origin check trusts.
+back into a `HostApi`, and `serveHostApi` answers it in main; the proxy takes an optional reader for
+a failure the caller's own channel adds, which throws that failure's own error before the
+`HermesErrorDetail` is parsed. Main answers only the top frame of the app's own window. The
+renderer is sandboxed, with context isolation on, and loads from `app://xolo`, a privileged non-HTTP
+scheme the gateway's origin check trusts.
 
 ### 7.3 Socket headers
 
