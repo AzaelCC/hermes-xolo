@@ -43,8 +43,14 @@ other than `decision`, and do not write task lists or status into repo files.
 
 1. As soon as you start, push your branch and **open a draft PR** whose body contains
    `Closes #<issue>`. That links the PR and moves the card to In Progress.
-2. When you need a decision only the maintainer can make, ask on the issue and add the `decision`
-   label. Stop if the work cannot continue without the answer.
+2. When you need a decision only the maintainer can make, ask in one place only:
+   - if someone is in your session, ask them there, and post nothing on GitHub yet;
+   - if you run unattended, or the work cannot continue and nobody answers in the session, ask on
+     the issue and add the `decision` label.
+
+   Stop if the work cannot continue without the answer. Once you have it, record it in one comment
+   on the issue: the question, the answer, and where it was given. Any design edit or ADR the
+   answer calls for goes in your PR, as usual.
 3. When you take a decision the design did not cover and that would be costly to reverse, add an
    ADR with status **Proposed** to your PR (template in `docs/adr/TEMPLATE.md`, plus a line in
    `docs/adr/README.md`).

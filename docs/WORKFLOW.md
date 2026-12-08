@@ -136,8 +136,9 @@ The agent's loop:
    with `Closes #<issue>`** straight away. The board moves the card to In Progress.
 4. Build with tests; run the verify command.
 5. When the specs do not cover something:
-   - a question only the maintainer can answer: ask on the issue and add `decision`; stop if the
-     work cannot continue without it;
+   - a question only the maintainer can answer: ask in the session if someone is there and
+     answers, otherwise on the issue with `decision`; stop if the work cannot continue without it,
+     and record the answer in one comment on the issue;
    - a decision small enough to take: take it, and add a **Proposed** ADR to the PR;
    - work outside the task: open a new issue. It never goes into this PR.
 6. **Mark the PR ready for review.** This starts the Claude PR review, which skips drafts.
