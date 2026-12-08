@@ -29,6 +29,19 @@ jobs:
         with:
           fetch-depth: 1
 
+      # claude-code-action only runs when this file is byte-for-byte identical to the copy on
+      # the default branch; otherwise it exits 0 with a "Skipping action" warning and the job
+      # passes, which reads as "reviewed, no findings". Fail here instead, saying why.
+      - name: Fail when this PR changes this workflow file
+        run: |
+          base="${{ github.event.repository.default_branch }}"
+          git fetch --depth=1 origin "$base"
+          if git diff --quiet FETCH_HEAD -- .github/workflows/claude-review.yml; then
+            exit 0
+          fi
+          echo "::error::Claude review skipped: this PR changes .github/workflows/claude-review.yml, and anthropics/claude-code-action only runs when that file is identical to ${base}. Merge this PR to update the workflow; the first PR after it that leaves the file alone is reviewed with the new one."
+          exit 1
+
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

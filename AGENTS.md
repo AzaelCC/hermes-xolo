@@ -69,6 +69,10 @@ other than `decision`, and do not write task lists or status into repo files.
 
      If no review shows up in that time, say so on the PR and stop. A review cancelled by a
      newer push is not a result: wait for the newer one;
+   - a `review` check that fails saying this PR changes `.github/workflows/claude-review.yml` is
+     expected: the action does not run on a PR that edits its own workflow, and the check now
+     fails instead of passing silently. Say so on the PR and stop, as for a review that never
+     shows up; the first PR after this one merges is reviewed with the new file;
    - `gh pr view <pr> --comments` shows the summary, and
      `gh api repos/{owner}/{repo}/pulls/<pr>/comments` shows the inline comments;
    - each finding is labelled ([docs/REVIEW.md](docs/REVIEW.md#3-severity)): fix every
