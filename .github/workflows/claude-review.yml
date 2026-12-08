@@ -40,13 +40,25 @@ jobs:
             Review this pull request. First read AGENTS.md and follow the rules in it.
 
             Check, in order of importance:
-            1. Correctness bugs and missing tests (pure logic needs JVM unit tests).
+            1. Correctness bugs and missing tests (pure logic needs Vitest unit tests;
+               time-dependent code uses fake timers, never real sleeps).
             2. The PR's linked issue (`Closes #N`): are all acceptance criteria met and is
                the change inside the issue's scope?
-            3. Violations of AGENTS.md "Rules": module dependency direction, explicit API
-               mode, secrets in logs/toString, traffic to a host outside :hermes-client,
-               hand edits to spec/hermes/, checked-in generated code, versions outside
-               libs.versions.toml, Conduit branding or names.
+            3. Violations of AGENTS.md "Rules". In particular:
+               - dependency direction `apps/*` -> @xolo/data -> @xolo/hermes-client ->
+                 @xolo/hermes-vendored, and packages stay platform-free (no React Native,
+                 Expo, Electron, DOM or Node API);
+               - all traffic to a host goes through @xolo/hermes-client;
+               - secrets stay in Secret: never in UI state, stores, logs, error messages
+                 or toString();
+               - strict TypeScript: no @ts-ignore, and any suppression is narrow with a
+                 comment saying why;
+               - no shadowed names, and no platform detection from the user agent;
+               - no hand edits to the vendored Hermes files or spec/hermes/;
+               - Expo packages added with expo install; no checked-in generated code or
+                 native android/ and ios/ projects;
+               - no Conduit names, routes, URL scheme or branding (Hermes Agent, or the
+                 host).
             4. docs/ARCHITECTURE.md updated if the change alters how the system works;
                any Proposed ADR has its line in docs/adr/README.md.
 
