@@ -7,9 +7,10 @@ provides comes in through the adapter interfaces of §3.6, implemented in the ap
 | Entry point | Runs in | Holds |
 |---|---|---|
 | `@xolo/hermes-client/host` | The trusted runtime (mobile: the app; desktop: Electron main) | `HostSession`, `HostApi`, `Credentials`, auth and ticket types, `Secret`, `HermesError`, the cleartext gate, the adapter interfaces |
+| `@xolo/hermes-client/ipc` | Desktop main and renderer | `serveHostApi`, `createHostApiProxy`, plain reply and adapter types, `HermesError` |
 | `@xolo/hermes-client/testing` | Tests only | `FakeTransport` (scripted answers), `MemorySecretStore` |
 
-`/gateway` (the UI runtime) and `/ipc` (desktop) come with their tasks.
+`/gateway` (the UI runtime) comes with its task.
 
 The package's code type-checks without Node's types (`tsconfig.json`); its tests run in Node under
 Vitest and type-check with them (`tsconfig.test.json`).
@@ -32,6 +33,9 @@ next auth operation once storage recovers.
 `HostSession` implements the JSON-only `HostApi`. Its `request(method, path, body?)` applies the
 host path rule before loading credentials, authenticates and retries through `Credentials`, and
 redacts credential fields and known tokens from results sent to the UI.
+All configured custom header values are secrets too: each occurrence of a nonempty value in a
+response string or object key becomes `***`. Short or common values such as `1` can therefore
+alter unrelated response data. There is no minimum-length exemption for secret values.
 
 `mintTicket()` requests a fresh webapp gateway ticket with the configured profile before each dial.
 A webapp 404 switches that host session to `/api/auth/ws-ticket` for its lifetime in the app;
@@ -41,3 +45,19 @@ do not expire a deployment token; only a webapp 404 is remembered. Network, serv
 response failures propagate. `socketPrep()` keeps the base prefix and profile, applies the cleartext
 gate, and returns the WebSocket URL and custom headers without managed auth headers. Only after
 `urlToken` does the URL contain the current session token. Never log socket URLs.
+
+On desktop, pass `registerSocketHeaders(urlPrefix, headers)` in `HostSessionAdapters`. It runs in
+main, keyed by the WebSocket URL without its query (profile and token), and must finish before
+`socketPrep()` returns the URL with an empty header map. Registration failures are sanitized.
+Mobile sessions continue to return custom headers directly.
+
+`serveHostApi(handle, sessions)` takes a registration callback and a live `ReadonlyMap` of host ids
+to `HostApi` implementations. The app's adapter registers the handler on its IPC channel after
+validating the sender; the app also owns removing the handler. Calls pass `(hostId, method, args)`;
+replies are `{ok:true, value}` or `{ok:false, error: HermesErrorDetail}`. Only HostApi methods are
+accepted, with their argument counts and primitive types checked before dispatch. Configure every
+desktop session's header registration; the server refuses to send nonempty socket headers.
+The preload exposes `invoke(hostId, method, args)`, and the renderer passes it to
+`createHostApiProxy(invoke, hostId)` to get a `HostApi` that rebuilds typed `HermesError`s.
+The proxy validates reply envelopes and error details; malformed replies become a generic
+`malformed` error without quoting the received data.

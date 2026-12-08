@@ -5,6 +5,7 @@ import type { AuthState, Identity } from './auth-types'
 import { signInWithBrowser } from './browser-sign-in'
 import { Credentials, signInFailed } from './credentials'
 import type { HostConfig } from './config'
+import { HermesError } from './errors'
 import type { GatewayTicket, HostApi, SocketPrep } from './host-api'
 import { type HostStatus, type Provider, parseProviders, parseStatus } from './public-endpoints'
 import { type HttpMethod, checkPath, customHeaders, hostUrl, sendRequest } from './request'
@@ -18,6 +19,8 @@ export interface HostSessionAdapters {
   receiver?: LoopbackReceiver
   browser?: BrowserLauncher
   random?: Random
+  /** Desktop main: register upgrade headers by socket URL prefix before the renderer dials. */
+  registerSocketHeaders?: (urlPrefix: string, headers: Record<string, string>) => void | Promise<void>
 }
 
 export class HostSession implements HostApi {
@@ -96,10 +99,20 @@ export class HostSession implements HostApi {
     // hostUrl applies the same cleartext gate before any credential is revealed.
     const url = new URL(hostUrl(this.#config, '/api/ws'))
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    const urlPrefix = url.href
     if (this.#config.profile !== undefined) url.searchParams.set('profile', this.#config.profile)
     const token = await this.#tickets?.socketToken()
     if (token) url.searchParams.set('token', token.reveal())
-    return { url: url.href, headers: customHeaders(this.#config) }
+    const headers = customHeaders(this.#config)
+    if (this.#adapters.registerSocketHeaders) {
+      try {
+        await this.#adapters.registerSocketHeaders(urlPrefix, headers)
+      } catch {
+        throw new HermesError({ kind: 'unreachable', cause: 'Socket header registration failed' })
+      }
+      return { url: url.href, headers: {} }
+    }
+    return { url: url.href, headers }
   }
 
   #auth(): Credentials {

@@ -80,7 +80,10 @@ export class Credentials {
   ): Promise<unknown> {
     hostUrl(this.#config, request.path)
     const bearer = await this.bearer()
-    const secrets = [bearer, ...(this.#session?.refreshToken ? [this.#session.refreshToken] : [])]
+    const secrets = [
+      ...this.#config.customHeaders.map(header => header.value),
+      bearer, ...(this.#session?.refreshToken ? [this.#session.refreshToken] : [])
+    ]
     const expose = (body: unknown) => options.redactResponse ? publicResponse(body, secrets) : body
     try {
       return expose(await sendRequest(this.#transport, this.#config, { ...request, bearer }))

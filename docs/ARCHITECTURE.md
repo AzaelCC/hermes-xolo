@@ -102,6 +102,7 @@ keep the HTTP handling apart from Expo, so the Kotlin one runs in JVM unit tests
 `HermesError`, the cleartext gate, request building and the public endpoints (design 0001 §3).
 Sign-in, protected credential storage, refresh and local sign-out are built (§4).
 `HostApi`, fresh gateway tickets and socket URL/header preparation are built (§5).
+The package's desktop IPC server/proxy and main-only socket-header registration are built (§7).
 `@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4); the apps are placeholders. Dependencies point downward only, and packages are platform-free: what a platform
 provides comes in through adapter interfaces the apps implement. Lint enforces both for
 `packages/`.
