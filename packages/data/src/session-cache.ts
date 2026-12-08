@@ -1,4 +1,4 @@
-// Design 0002 §5.2: the latest session.list answer per host, so the list opens instantly.
+// Design 0002 §5.2: the latest session list per host, so the list opens instantly.
 import type { HostId } from '@xolo/hermes-client/host'
 import type { DocumentStore } from './documents'
 import { DataError } from './errors'

@@ -230,8 +230,8 @@ non-empty and on one line. An empty display name becomes the URL's host.
 
 ### 5.2 Session cache
 
-`SessionCache` keeps the latest `session.list` answer per host, so the session list opens instantly
-and refreshes when the connection is open. It caches only list rows, never transcripts. It shares
+`SessionCache` keeps the latest list built from `session.list` per host, so the session list opens
+instantly and refreshes when the connection is open. It caches only list rows, never transcripts. It shares
 the hosts document's queue: a list stored for a host that is gone, even one that arrives while the
 host is being removed, is refused, so no cache entry outlives its host.
 
@@ -353,7 +353,7 @@ and sessions lists sit beside the session.
 | Hosts | Lists hosts; add, remove; tap to open |
 | Add host | URL, optional display name, custom headers, cleartext opt-in (offered only when the URL qualifies). The URL field uses the URL keyboard with autocorrect off: Samsung Keyboard rewrote host names otherwise (ADR 0005, Spike results item 2) |
 | Sign in | Shows one browser sign-in button per provider and "Paste a session token". While this host has a browser sign-in in progress, shows "Cancel" and disables sign-in. On another host, identifies which host has a browser sign-in in progress and disables browser sign-in. |
-| Sessions | `session.list` for the host, from the cache first; refresh on open and on pull; new session |
+| Sessions | Shows the cached list first. On open and on pull, calls `session.list` for the host. When the gateway reports `scope: "live"`, also requests `scope: "stored"` and includes saved rows in the same list. Offers a new session button. |
 | Session | The transcript as plain text, the reply streaming in (`message.start`, `message.delta`, `message.complete`), a composer that calls `prompt.submit`; the connection state in a banner |
 
 The session screen draws what the gateway sends. On `onResync` and after a `session.replay_gap` it

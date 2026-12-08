@@ -66,7 +66,9 @@ Decided in [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) and prov
 [#22](https://github.com/AzaelCC/xolo-archive/issues/22). Expo Router serves the Hosts, Add host and Sign in
 screens on both builds, with stores for the host list and per-host auth state. The Sessions and
 Session screens are built too, with stores for each host's `GatewayConnection` and its state, the
-session list (cache first) and the open transcript, which resumes the session after every reconnect.
+session list and the open transcript, which resumes the session after every reconnect. The list
+shows cached rows first, then merges the canonical gateway's live and stored `session.list` rows
+by session ID, so saved conversations remain visible after a restart.
 The connection runs while the app is active and stops 30 s after it goes to the background on
 mobile; on desktop it runs while the app runs (design 0002 §7.5). Mobile builds its
 `AppApi` in-process with the Expo adapters. The Electron shell serves the same screens from

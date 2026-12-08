@@ -35,6 +35,39 @@ it('shows the cached list first, then the host’s once connected, and caches it
   expect(api.sessions.store).toHaveBeenCalledExactlyOnceWith(testHost.id, { schema: 1, fetchedAt: 5_000, sessions: rows })
 })
 
+it('refreshes live and saved sessions together on a gateway with scoped lists', async () => {
+  const { api, list, platform } = setup()
+  list.show(testHost.id)
+  const fake = platform.latest()
+  fake.answer('session.list', ({ scope }) => scope === 'stored'
+    ? { scope, sessions: [] }
+    : { scope: 'live', sessions: [{ id: 'active', started_at: 20 }] })
+  fake.open()
+  await list.refresh()
+
+  // The gateway restarted. The finished conversation is now only in the stored list.
+  fake.answer('session.list', ({ scope }) => scope === 'stored' ? {
+    scope,
+    sessions: [
+      { id: 'finished', session_id: 'run-2', title: 'Saved conversation', started_at: 30 },
+      { id: 'active', started_at: 10 }
+    ]
+  } : { scope: 'live', sessions: [{ id: 'active', title: 'Active conversation', started_at: 20 }] })
+  fake.request.mockClear()
+  await list.refresh()
+
+  expect(fake.request.mock.calls).toEqual([
+    ['session.list', { limit: SESSION_LIST_LIMIT }],
+    ['session.list', { limit: SESSION_LIST_LIMIT, scope: 'stored' }]
+  ])
+  const rows = [
+    { sessionId: 'finished', title: 'Saved conversation', updatedAt: 30_000 },
+    { sessionId: 'active', title: 'Active conversation', updatedAt: 20_000 }
+  ]
+  expect(list.getState()).toMatchObject({ rows, source: 'host', refreshing: false, failed: false })
+  expect(api.sessions.store).toHaveBeenLastCalledWith(testHost.id, { schema: 1, fetchedAt: 5_000, sessions: rows })
+})
+
 it('keeps the host’s answer over a cache read that finishes later', async () => {
   const { api, list, platform } = setup()
   const read = Promise.withResolvers<typeof cached>()
@@ -49,18 +82,40 @@ it('keeps the host’s answer over a cache read that finishes later', async () =
   expect(list.getState().rows).toEqual([])
 })
 
-it('refreshes on pull, and reports a failed refresh while keeping the rows', async () => {
+it('refreshes an unscoped list and keeps the rows if the request fails', async () => {
   const { list, platform } = setup()
   list.show(testHost.id)
   const fake = platform.latest()
   fake.answer('session.list', () => ({ sessions: [{ id: 'a' }] }))
   fake.open()
-  await vi.waitFor(() => expect(list.getState().rows).toHaveLength(1))
+  await list.refresh()
 
   fake.answer('session.list', () => { throw new Error('refused') })
   await list.refresh()
   expect(list.getState()).toMatchObject({ failed: true, refreshing: false, rows: [{ sessionId: 'a' }] })
-  expect(fake.request).toHaveBeenCalledTimes(2)
+  expect(fake.request.mock.calls).toEqual([
+    ['session.list', { limit: SESSION_LIST_LIMIT }],
+    ['session.list', { limit: SESSION_LIST_LIMIT }]
+  ])
+})
+
+it('keeps the previous list and cache if the stored lookup fails on refresh', async () => {
+  const { api, list, platform } = setup()
+  list.show(testHost.id)
+  const fake = platform.latest()
+  fake.answer('session.list', ({ scope }) => scope === 'stored'
+    ? { scope, sessions: [{ id: 'saved' }] }
+    : { scope: 'live', sessions: [] })
+  fake.open()
+  await list.refresh()
+
+  fake.answer('session.list', ({ scope }) => {
+    if (scope === 'stored') throw new Error('refused')
+    return { scope: 'live', sessions: [{ id: 'active' }] }
+  })
+  await list.refresh()
+  expect(list.getState()).toMatchObject({ failed: true, refreshing: false, rows: [{ sessionId: 'saved' }] })
+  expect(api.sessions.store).toHaveBeenCalledOnce()
 })
 
 it('creates a session without close_on_disconnect and returns its stored id', async () => {

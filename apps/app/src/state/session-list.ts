@@ -1,5 +1,5 @@
 // Design 0002 §5.2 and §7.6 (Sessions): a host's sessions, from the cache first, then from
-// `session.list` once the connection is open. Every answer is cached for the next start.
+// `session.list` once the connection is open. The resulting list is cached for the next start.
 import type { AppApi, SessionListDocument } from '@xolo/data'
 import type { HostId } from '@xolo/hermes-client/host'
 import type { ConnectionsStore } from './connections'
@@ -75,7 +75,20 @@ export function createSessionListStore(
     wanted = false
     patch(shown, { refreshing: true })
     try {
-      const rows = readSessionList(await gateway.request('session.list', { limit: SESSION_LIST_LIMIT }))
+      const answer = await gateway.request('session.list', { limit: SESSION_LIST_LIMIT })
+      let rows = readSessionList(answer)
+      // The canonical gateway's default list omits saved sessions with no live runtime.
+      // The legacy gateway returns its full list without a scope.
+      if (isRecord(answer) && answer.scope === 'live') {
+        const stored = await gateway.request('session.list', { limit: SESSION_LIST_LIMIT, scope: 'stored' })
+        const byId = new Map(rows.map(row => [row.sessionId, row]))
+        for (const row of readSessionList(stored)) {
+          if (!byId.has(row.sessionId)) byId.set(row.sessionId, row)
+        }
+        rows = [...byId.values()]
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .slice(0, SESSION_LIST_LIMIT)
+      }
       patch(shown, { rows, source: 'host', failed: false })
       const document: SessionListDocument = { schema: 1, fetchedAt: now(), sessions: rows }
       // The cache is a convenience: a failed write only costs the next start its instant list.
