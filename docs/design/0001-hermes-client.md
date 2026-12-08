@@ -379,6 +379,7 @@ export class GatewayConnection {
   start(): void                             // begin connecting; idempotent
   stop(): void                              // close and stay closed
   wake(): void                              // the app returned to the foreground, or the network came back (§6.5)
+  setShownSessions(sessionIds: readonly string[]): void  // replace the sessions currently on screen
   onResync(handler: (sessionIds: string[]) => void): () => void   // §6.4
 }
 export type ConnectionState =
@@ -464,11 +465,13 @@ any ──auth signedOut / sessionExpired──▶ signInRequired        any ─
 
 The vendored client already replays: on every open after the first it asks `session.events.since`
 for each session it has a cursor for, parks live frames until that answer is in, and never emits an
-event twice. Three outcomes are not a complete replay, and it reports them in its own way:
+event twice. These outcomes are not a complete replay, and it reports them in its own way:
 
 - the server's ring overflowed (`truncated`): the client skips to the server's head;
-- the epoch changed or the server asks for a snapshot: the client drops the cursor and emits
-  `session.replay_gap`;
+- the server asks for a snapshot (including a changed canonical session epoch): the client drops
+  the cursor and emits `session.replay_gap`;
+- the legacy process epoch changes: the client drops legacy cursors and settles replay barriers
+  without emitting a gap event;
 - the server freed the ring: the answer is empty and `truncated`.
 
 The last one is the common case after a real network drop, not a corner. At the pin, when a
@@ -478,8 +481,12 @@ window (`ws_orphan_reap_grace_s`, 20 s by default) and then reaped, which frees 
 window, and nothing longer.
 
 Hence the rule from ADR 0005: **after every reconnect, each session the UI shows is resynced.**
-`GatewayConnection` emits `onResync(sessionIds)` once the vendored replay barrier has settled for
-them. For each, the screen's store:
+The UI calls `setShownSessions(sessionIds)` whenever the set of sessions on screen changes,
+including when `session.resume` returns a new runtime id; the connection copies and deduplicates
+the ids. On each reconnect it snapshots that set and emits `onResync(sessionIds)` once all their
+vendored replay barriers have settled. A socket lost before then emits nothing; the next reconnect
+tries again. Sessions hidden while waiting are omitted. Newly shown sessions load their own
+transcript normally. The first connection does not emit a resync. For each id, the screen's store:
 
 1. calls `session.resume` with the stored session id. That re-attaches the session to the new
    socket, so events of a turn that is still running reach it, and returns the transcript and
@@ -496,11 +503,18 @@ thing that recovers it. Hermes Desktop works the same way ("reconnect backstop",
 ### 6.5 Waking up
 
 A socket can survive a suspended app or a sleeping laptop as a zombie: open on our side, dead on the
-server's. `wake()` probes it with a cheap request (2 s deadline); if that fails, it drops the socket
-and dials now instead of waiting for the heartbeat. Either way it emits `onResync` for the sessions
-on screen, since replies may have completed while the app slept (Hermes Desktop's #125532). The
+server's. `wake()` probes it with `gateway.ping` (2 s deadline). Any JSON-RPC answer, including
+an error, proves the socket is responsive. With no answer or a transport failure, it drops the
+socket and dials now instead of waiting for the heartbeat. Either way it emits `onResync` for the
+sessions on screen, since replies may have completed while the app slept (Hermes Desktop's #125532). The
 mobile app calls `wake()` on returning to the foreground and on regaining the network; the desktop
 app on resume from sleep, on `online`, and when a window is shown again.
+
+Concurrent wakes share a probe. A successful probe snapshots the shown sessions and waits for
+their replay barriers as in §6.4; a wake during a reconnect's pending resync shares that
+notification. A failed probe resyncs after the replacement opens and its replay settles. While
+waiting to retry, `wake()` skips the delay; while connecting it lets that dial finish. It does
+nothing in `idle`, `stopped` or `signInRequired`; the app uses `start()` to begin connecting.
 
 ## 7. Desktop: two processes
 

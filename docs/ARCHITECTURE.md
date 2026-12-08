@@ -102,7 +102,7 @@ keep the HTTP handling apart from Expo, so the Kotlin one runs in JVM unit tests
 `HermesError`, the cleartext gate, request building and the public endpoints (design 0001 §3).
 Sign-in, protected credential storage, refresh and local sign-out are built (§4).
 `HostApi`, fresh gateway tickets and socket URL/header preparation are built (§5).
-`GatewayConnection`'s dial and reconnect loop are built (§6.1–§6.3); resync and wake are not.
+`GatewayConnection`'s dial, reconnect loop, shown-session resync and wake probe are built (§6).
 The package's desktop IPC server/proxy and main-only socket-header registration are built (§7).
 `@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4); the apps are placeholders.
 `HostRepository`, `SessionCache` and `AppApi` are built (design 0002 §5–§6). Dependencies point downward only, and packages are platform-free: what a platform

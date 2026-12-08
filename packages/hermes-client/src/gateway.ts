@@ -18,7 +18,8 @@ export {
   RETRY_BASE_MS,
   RETRY_CAP_MS,
   STABLE_OPEN_MS,
-  TICKET_SUBPROTOCOL_PREFIX
+  TICKET_SUBPROTOCOL_PREFIX,
+  WAKE_PROBE_TIMEOUT_MS
 } from './gateway-connection'
 export type { GatewayTicket, HostApi, SocketPrep } from './host-api'
 export type { HostStatus, Provider } from './public-endpoints'

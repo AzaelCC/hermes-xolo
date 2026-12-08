@@ -1,4 +1,4 @@
-// Design 0001 §6.1–§6.3: one host's gateway connection, in the UI runtime. It owns one vendored
+// Design 0001 §6: one host's gateway connection, in the UI runtime. It owns one vendored
 // JsonRpcGatewayClient for the host's lifetime, so the client's replay cursors survive reconnects,
 // and decides when to dial, which the vendored client never does.
 import { JsonRpcGatewayError, type ServerRequestHandler } from '@xolo/hermes-vendored/json-rpc-channel'
@@ -34,6 +34,8 @@ export const STABLE_OPEN_MS = 5_000
 export const CONNECT_TIMEOUT_MS = 15_000
 /** The vendored client's own default, for calls that name no deadline. */
 export const REQUEST_TIMEOUT_MS = 120_000
+/** A wake probe replaces a zombie socket before the heartbeat would notice it. */
+export const WAKE_PROBE_TIMEOUT_MS = 2_000
 
 export const GATEWAY_SUBPROTOCOL = 'hermes-gateway-v1'
 export const TICKET_SUBPROTOCOL_PREFIX = 'hermes-gateway-ticket.'
@@ -51,6 +53,9 @@ interface Dial {
   errorText?: string
   closeCode?: number
   closeReason?: string
+  /** Concurrent wake/reconnect notifications share this barrier wait. */
+  resync?: Promise<void>
+  wake?: AbortController
 }
 
 export class GatewayConnection {
@@ -59,6 +64,9 @@ export class GatewayConnection {
   readonly #random: () => number
   readonly #client: JsonRpcGatewayClient
   readonly #stateHandlers = new Set<(state: ConnectionState) => void>()
+  readonly #resyncHandlers = new Set<(sessionIds: string[]) => void>()
+  #shownSessions = new Set<string>()
+  #hasOpened = false
   #state: ConnectionState = { kind: 'idle' }
   #dial: Dial | undefined
   /** What the socket factory needs for the dial in progress. */
@@ -108,6 +116,17 @@ export class GatewayConnection {
     return this.#client.onEvent(handler)
   }
 
+  /** Replace the sessions on screen, including updated runtime ids after session.resume. */
+  setShownSessions(sessionIds: readonly string[]): void {
+    this.#shownSessions = new Set(sessionIds)
+  }
+
+  /** After reconnect or wake, asks the UI to resume these sessions and adopt their transcript. */
+  onResync(handler: (sessionIds: string[]) => void): () => void {
+    this.#resyncHandlers.add(handler)
+    return () => { this.#resyncHandlers.delete(handler) }
+  }
+
   onRequest(handler: ServerRequestHandler): () => void {
     return this.#client.onRequest(handler)
   }
@@ -136,6 +155,21 @@ export class GatewayConnection {
     if (this.#state.kind === 'stopped') return
     this.#halt()
     this.#setState({ kind: 'stopped' })
+  }
+
+  /** Probe an open socket, or skip a pending retry delay. Concurrent wakes share one probe. */
+  wake(): void {
+    if (this.#state.kind === 'waiting') {
+      clearTimeout(this.#timer)
+      this.#timer = undefined
+      void this.#connect()
+      return
+    }
+    const dial = this.#dial
+    if (this.#state.kind !== 'open' || !dial || dial.ended || dial.wake) return
+    const controller = new AbortController()
+    dial.wake = controller
+    void this.#probe(dial, controller)
   }
 
   /**
@@ -179,6 +213,28 @@ export class GatewayConnection {
       clearTimeout(timer)
       options.signal?.removeEventListener('abort', forward)
     }
+  }
+
+  async #probe(dial: Dial, controller: AbortController): Promise<void> {
+    // A wake during reconnect's barrier wait is covered by that notification, even if replay
+    // finishes before the probe. A later wake on the same socket still needs its own resync.
+    const resyncPending = dial.resync !== undefined
+    try {
+      await this.request('gateway.ping', {}, { timeoutMs: WAKE_PROBE_TIMEOUT_MS, signal: controller.signal })
+    } catch (error) {
+      if (this.#dial !== dial || dial.ended || controller.signal.aborted) return
+      // Any JSON-RPC answer proves the socket is responsive, even a rejected ping.
+      if (!(error instanceof HermesError) || error.detail.kind !== 'rpc') {
+        // Mark the old dial ended before closing: neither its close nor its pending callbacks own
+        // the replacement. Do not enter the retry backoff for a socket found dead on wake.
+        this.#halt()
+        void this.#connect()
+        return
+      }
+    } finally {
+      if (dial.wake === controller) dial.wake = undefined
+    }
+    if (this.#dial === dial && !dial.ended && !resyncPending) this.#resync(dial)
   }
 
   async #connect(): Promise<void> {
@@ -235,7 +291,32 @@ export class GatewayConnection {
     }
     if (!current()) return
     dial.openedAt = Date.now()
+    const reconnect = this.#hasOpened
+    this.#hasOpened = true
+    // Replay barriers are already installed by the vendored client's open listener. Snapshot
+    // before notifying state observers, which can immediately wake or change the shown sessions.
+    if (reconnect) this.#resync(dial)
     this.#setState({ kind: 'open' })
+  }
+
+  #resync(dial: Dial): void {
+    if (dial.resync) return
+    dial.resync = this.#resyncShown(dial, [...this.#shownSessions])
+  }
+
+  async #resyncShown(dial: Dial, sessionIds: string[]): Promise<void> {
+    try {
+      const ready = await Promise.all(sessionIds.map(id => this.replayBarrier(id)))
+      if (this.#dial !== dial || dial.ended || !ready.every(Boolean)) return
+      const shown = sessionIds.filter(id => this.#shownSessions.has(id))
+      for (const handler of this.#resyncHandlers) {
+        if (this.#dial !== dial || dial.ended) return
+        // Observers cannot mutate the next observer's ids or prevent it from hearing the resync.
+        try { handler([...shown]) } catch { /* observers own their errors */ }
+      }
+    } finally {
+      dial.resync = undefined
+    }
   }
 
   #createSocket(url: string): WebSocket {
@@ -287,16 +368,18 @@ export class GatewayConnection {
   #endDial(dial: Dial, end: DialEnd): void {
     if (dial.ended || this.#dial !== dial) return
     dial.ended = true
+    dial.wake?.abort()
     // A socket that stayed open was a success: the next dial starts a new series.
     if (dial.openedAt !== undefined && Date.now() - dial.openedAt >= STABLE_OPEN_MS) this.#failures = 0
     else this.#failures += 1
     if (end.kind === 'ticketRefused' || end.kind === 'upgradeRefused') this.#checkAuth = true
     const retryInMs = end.kind === 'unavailable' ? RETRY_CAP_MS : this.#jitter()
-    this.#setState({ kind: 'waiting', retryInMs, last: end })
     this.#timer = setTimeout(() => {
       this.#timer = undefined
       void this.#connect()
     }, retryInMs)
+    // Observers may call wake() or stop() immediately; they must see the timer to cancel it.
+    this.#setState({ kind: 'waiting', retryInMs, last: end })
   }
 
   /** Full jitter: uniform in [0, min(cap, base × 2^(failures − 1))), and [0, base) after a success. */
@@ -315,7 +398,10 @@ export class GatewayConnection {
     clearTimeout(this.#timer)
     this.#timer = undefined
     const dial = this.#dial
-    if (dial) dial.ended = true
+    if (dial) {
+      dial.ended = true
+      dial.wake?.abort()
+    }
     this.#dial = undefined
     this.#socket = undefined
     this.#client.close()
