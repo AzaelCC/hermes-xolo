@@ -143,7 +143,8 @@ The agent's loop:
    - work outside the task: open a new issue. It never goes into this PR.
 6. **Mark the PR ready for review.** This starts the Claude PR review, which skips drafts.
 7. **Wait for the review and act on it:** fix `blocking` findings, fix or answer `should-fix`
-   ones on the PR, and push; `nit`s are optional ([REVIEW.md](REVIEW.md#3-severity)).
+   ones on the PR, fix the `nit`s that are cheap and in scope, and push; one comment lists each
+   nit left and why ([REVIEW.md](REVIEW.md#3-severity)).
    Each push to a ready PR starts a new review; the agent repeats until the latest one flags
    nothing new and CI is green. A finding that comes back after it was answered is left for the
    maintainer. The exact commands are in the Tracking section of `AGENTS.md`.

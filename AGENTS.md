@@ -82,8 +82,12 @@ other than `decision`, and do not write task lists or status into repo files.
    - `gh pr view <pr> --comments` shows the summary, and
      `gh api repos/{owner}/{repo}/pulls/<pr>/comments` shows the inline comments;
    - each finding is labelled ([docs/REVIEW.md](docs/REVIEW.md#3-severity)): fix every
-     `blocking` one in new commits; fix each `should-fix` one or reply saying why not; a `nit`
-     may be ignored;
+     `blocking` one in new commits; fix each `should-fix` one or reply saying why not;
+   - judge each `nit` on its merits: fix it when it takes minutes and stays inside the task's
+     scope. Leave the rest, then, once per review, post one comment on the PR listing each nit
+     of that review you left and why, one line each ("not worth it: …", "out of scope, opened #…"). A concern outside the task
+     goes into a new issue, as usual. Never leave a nit without saying so: if you would rather
+     fix it, fix it;
    - push the fixes together: every push to a ready PR starts a new review, so wait for it
      and repeat until the latest review flags nothing new and CI is green. A finding that
      comes back after you answered it is left for the maintainer.

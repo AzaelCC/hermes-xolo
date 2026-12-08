@@ -91,7 +91,7 @@ Every finding carries one label, first thing in the comment:
 |---|---|---|
 | `blocking` | A bug, a broken rule, an unmet acceptance criterion, a contradiction of the design or an ADR | Fixes it |
 | `should-fix` | A design or clean-code problem with a concrete cost: harder to change, test or read, or likely to cause a bug later | Fixes it, or replies saying why not |
-| `nit` | A small improvement that costs little either way | May ignore it |
+| `nit` | A small improvement that costs little either way | Fixes it if it is cheap and in scope; otherwise names it, with the reason, in one comment on the PR |
 
 Report a `should-fix` only when you can say what it costs. A preference you cannot justify is not
 a finding.
