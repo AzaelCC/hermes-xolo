@@ -39,7 +39,7 @@ node scripts/plan.mjs
 per-task signals (cited design sections, criteria and scope counts, hotspot files, and flags for
 device, native code or a live host). Read the current phase in `docs/ROADMAP.md`.
 
-Report the progress output, then a short plan: what to hand off now (with sizes), the triage
+Report the progress output, then a short plan: what to hand off now (with each task's size and assessment), the triage
 findings worth acting on, and what waits on the maintainer. Then do what was asked.
 
 ## Hand-off: what agents should do next
@@ -56,20 +56,41 @@ findings worth acting on, and what waits on the maintainer. Then do what was ask
 - For each recommended task, give the prompt that starts an agent on it, e.g.
   `Work on issue #36. Follow AGENTS.md.`
 
-## Sizing an issue
+## Sizing and assessing an issue
 
-Estimate when asked; nothing is stored. The signals from `plan.mjs` are hints. The evidence is the
-brief and the text of the design sections it cites, so read both.
+Estimate when asked, and for every task you recommend handing off; nothing is stored. The signals
+from `plan.mjs` are hints. The evidence is the brief and the text of the design sections it cites,
+so read both.
+
+Size is how much work a task is:
 
 | Size | Typically |
 |---|---|
 | S | One module; the design specifies it fully; pure logic with unit tests; ≤3 criteria |
-| M | A few modules, or one with a tricky part (state machine, parsing, error mapping); 4–6 criteria; some judgement the design leaves open |
-| L | Crosses packages or platforms; native code; verified on a device or against a live host; concurrency, protocol or security; gaps likely to need a Proposed ADR |
+| M | A few modules, or one with a tricky part (state machine, parsing, error mapping); 4–6 criteria |
+| L | Crosses packages or platforms; native code; verified on a device or against a live host; concurrency, protocol or security |
 
-For each estimate give: the size, the two or three things that drive it, the risk (where an agent
-is likely to stall or ask), and what review should look at. An L that splits cleanly along design
-sections is a slicing change: propose the split in the batch.
+Three more ratings say how hard it is to get right, and where:
+
+| Rating | Asks | Rated | Easy end | Hard end |
+|---|---|---|---|---|
+| Complexity | How hard is it to get right? | low, medium, high | Straight-line code; one process; no timing | Ordering, races or state machines; joins between processes or platforms; security boundaries; a fake that must reproduce Hermes Agent faithfully |
+| Ambiguity | How much is left to decide? | low, medium, high | The design and the brief settle every interface the task touches | An interface or behaviour the design leaves open, which the task must add to the design, or a gap likely to need a Proposed ADR or a `decision` |
+| Verification | How well do tests prove it? | strong, partial, weak | Strong: deterministic tests (fakes, fake timers) prove every criterion | Weak: some criterion is checked by hand (in Electron, on a device, against a live host), or the main risk (a leak, a race) is one tests catch only if someone thought to write them |
+
+For each task give:
+
+- the size and the three ratings, with the two or three concrete things that drive each (name
+  them: "aggregating per-session barriers", not "concurrency");
+- the risk: where an agent is likely to stall or ask (high ambiguity), or ship something subtly
+  wrong (high complexity with weak verification);
+- what review should look at. Where verification is weak, review carries the weight: say which
+  boundary or ordering to read closely.
+
+Two tasks of the same size can differ: one hard to write but proven by its tests, another simple
+code whose mistakes only review would catch. Say which. An L that splits cleanly along design
+sections is a slicing change: propose the split in the batch. High ambiguity in a brief marked
+`agent-ready` is a triage finding: propose settling it in the brief or the design first.
 
 ## Triage
 
