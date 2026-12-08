@@ -225,4 +225,7 @@ where each feature issue shows its sub-issue progress).
 | Why is X built like this? | Its design doc, then the ADRs it links |
 
 In Claude Code, `/progress` prints the same picture: the current phase and its progress, work in
-flight, what is waiting on the maintainer, and what can start next.
+flight, what is waiting on the maintainer, and what can start next. `/plan` starts a planning
+session (the "Claude, planning" role): it adds the dependency waves and critical path, sizes
+tasks, finds what needs fixing on the tracker, and slices accepted designs into tasks. It changes
+GitHub only in one batch the maintainer confirms.
