@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings } from './support'
+import { check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, resumeSettled } from './support'
 
 afterEach(() => vi.useRealTimers())
 
@@ -61,19 +61,110 @@ describe('live observations', () => {
   })
 })
 
-it('attempts every deletion after a failure and reports only a fixed message', async () => {
-  const request = vi.fn()
-    .mockRejectedValueOnce(new Error('secret-token'))
-    .mockResolvedValueOnce({ session_id: 'stored-2', running: false, revision: 7, execution_generation: 3 })
-    .mockResolvedValueOnce({ operation: 'delete' })
-  await expect(cleanupSessions({ request }, new Set(['stored-1', 'stored-2'])))
-    .rejects.toThrow('Live session cleanup failed; check this run’s sessions on the host.')
-  expect(request.mock.calls).toEqual([
-    ['session.resume', { session_id: 'stored-1' }],
-    ['session.resume', { session_id: 'stored-2' }],
-    ['session.mutate', {
-      session_id: 'stored-2', request_id: expect.any(String), expected_revision: 7,
-      expected_generation: 3, operation: 'delete', payload: {}
-    }]
-  ])
+describe('waiting for a turn to settle', () => {
+  it('resumes again after a pause until the turn is no longer running', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn()
+      .mockResolvedValueOnce({ running: true })
+      .mockResolvedValueOnce({ running: false, revision: 2 })
+    const result = resumeSettled({ request }, 'stored-1', Date.now() + 90_000)
+    await vi.advanceTimersByTimeAsync(249)
+    expect(request).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(result).resolves.toEqual({ running: false, revision: 2 })
+    expect(request.mock.calls).toEqual([
+      ['session.resume', { session_id: 'stored-1' }],
+      ['session.resume', { session_id: 'stored-1' }]
+    ])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('gives back the still-running snapshot once the deadline passes', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn().mockResolvedValue({ running: true })
+    const result = resumeSettled({ request }, 'stored-1', Date.now() + 1_000)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await expect(result).resolves.toEqual({ running: true })
+    expect(request).toHaveBeenCalledTimes(5)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('live session cleanup', () => {
+  const running = { session_id: 'runtime-1', running: true, revision: 4, execution_generation: 2 }
+
+  it('attempts every deletion after a failure and names the failed step in fixed text', async () => {
+    const request = vi.fn()
+      .mockRejectedValueOnce(new Error('secret-token'))
+      .mockResolvedValueOnce({ session_id: 'stored-2', running: false, revision: 7, execution_generation: 3 })
+      .mockResolvedValueOnce({ operation: 'delete' })
+    await expect(cleanupSessions({ request }, new Set(['stored-1', 'stored-2']))).rejects.toThrow(new LiveCheckError(
+      'Could not remove a session: resuming it failed. Check this run’s xolo-live sessions on the host.'
+    ))
+    expect(request.mock.calls).toEqual([
+      ['session.resume', { session_id: 'stored-1' }],
+      ['session.resume', { session_id: 'stored-2' }],
+      ['session.mutate', {
+        session_id: 'stored-2', request_id: expect.any(String), expected_revision: 7,
+        expected_generation: 3, operation: 'delete', payload: {}
+      }]
+    ])
+  })
+
+  it('interrupts the running turn by its generation and deletes once it has stopped', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn()
+      .mockResolvedValueOnce(running)
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce(running)
+      .mockResolvedValueOnce({ ...running, running: false, revision: 5 })
+      .mockResolvedValueOnce({ operation: 'delete' })
+    const result = cleanupSessions({ request }, new Set(['stored-1']))
+    await vi.advanceTimersByTimeAsync(250)
+    await result
+    expect(request.mock.calls).toEqual([
+      ['session.resume', { session_id: 'stored-1' }],
+      ['session.interrupt', { session_id: 'runtime-1', execution_generation: 2 }],
+      ['session.resume', { session_id: 'stored-1' }],
+      ['session.resume', { session_id: 'stored-1' }],
+      ['session.mutate', {
+        session_id: 'stored-1', request_id: expect.any(String), expected_revision: 5,
+        expected_generation: 2, operation: 'delete', payload: {}
+      }]
+    ])
+  })
+
+  it('still deletes when the interrupt is refused but the turn has ended', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(running)
+      .mockRejectedValueOnce(new Error('secret-token'))
+      .mockResolvedValueOnce({ ...running, running: false })
+      .mockResolvedValueOnce({ operation: 'delete' })
+    await cleanupSessions({ request }, new Set(['stored-1']))
+    expect(request.mock.calls.map(call => call[0]))
+      .toEqual(['session.resume', 'session.interrupt', 'session.resume', 'session.mutate'])
+  })
+
+  it('names a refused interrupt when the turn keeps running', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn(async (method: string) => {
+      if (method === 'session.interrupt') throw new Error('secret-token')
+      return running
+    })
+    const result = expect(cleanupSessions({ request: request as never }, new Set(['stored-1'])))
+      .rejects.toThrow('interrupting its turn failed and it was still running 30 s later')
+    await vi.advanceTimersByTimeAsync(30_000)
+    await result
+    expect(request.mock.calls.map(call => call[0])).not.toContain('session.mutate')
+  })
+
+  it('says so, and does not delete, when the turn outlives the interrupt', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn().mockResolvedValue(running)
+    const result = expect(cleanupSessions({ request }, new Set(['stored-1'])))
+      .rejects.toThrow('its turn was still running 30 s after the interrupt')
+    await vi.advanceTimersByTimeAsync(30_000)
+    await result
+    expect(request.mock.calls.map(call => call[0])).not.toContain('session.mutate')
+  })
 })

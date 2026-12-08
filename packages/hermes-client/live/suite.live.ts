@@ -5,7 +5,7 @@ import type {
 import { GatewayConnection, type ConnectionState, type GatewayEvent, type GatewayEventName } from '../src/gateway'
 import { HostSession, type HttpTransport, type SocketOpener } from '../src/host'
 import { MemorySecretStore } from '../src/testing'
-import { check, cleanupSessions, failureMessage, Journal, readSettings } from './support'
+import { check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, resumeSettled } from './support'
 
 function isEvent<K extends GatewayEventName>(event: GatewayEvent, type: K): event is GatewayEvent<K> {
   return event.type === type
@@ -190,10 +190,10 @@ test('the pinned Hermes Agent signs in, streams, and resumes after an orphan rea
     check(freed, 'The host did not free the orphan’s replay ring; check the configured grace.')
 
     stage = 'session.resume and authoritative transcript recovery'
-    const resumed = await connection.request<CanonicalSnapshot>('session.resume', {
-      session_id: dropped.stored_session_id
-    })
-    check(resumed.session_id && resumed.running !== true, 'The reaped session did not resume as a settled runtime.')
+    // An overflowed ring answers like a freed one, so the reply may still be streaming.
+    const resumed = await resumeSettled(connection, dropped.stored_session_id, deadline)
+    check(resumed.running !== true, 'The turn did not settle before the deadline.')
+    check(resumed.session_id, 'Resume did not return a runtime id.')
     connection.setShownSessions([resumed.session_id])
     const assistant = resumed.messages.filter(message => message.role === 'assistant')
       .map(message => message.text ?? (typeof message.content === 'string' ? message.content : '')).join('').trimStart()
@@ -223,8 +223,9 @@ test('the pinned Hermes Agent signs in, streams, and resumes after an orphan rea
         }
         console.info('Live session cleanup passed.')
       }
-    } catch {
-      failure = [failure, `Live session cleanup failed after ${stage}. Check this run’s xolo-live sessions on the host.`]
+    } catch (error) {
+      const detail = error instanceof LiveCheckError ? error.message : 'Check this run’s xolo-live sessions on the host.'
+      failure = [failure, `Live session cleanup failed after ${stage}. ${detail}`]
         .filter(Boolean).join(' ')
     } finally {
       connection.stop()

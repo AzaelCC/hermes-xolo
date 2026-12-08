@@ -92,9 +92,11 @@ non-zero and names both variables. The URL must have no credentials, query or fr
 HTTP is allowed only where the client's existing local-host cleartext gate permits it.
 
 `XOLO_LIVE_ORPHAN_GRACE_MS` defaults to 300000 and must match the host's grace, in milliseconds. The suite keeps the
-socket down longer than that grace and waits for a freed replay ring before resuming.
-A productive detached turn may finish after the grace, so simply waiting two seconds does not
-prove that reaping happened.
+socket down longer than that grace, waits until replay answers `truncated` with no events, then
+repeats `session.resume` until the turn has settled, all within 90 seconds of reconnecting.
+A freed replay ring gives that answer, and so does a ring that a long reply has overflowed while
+still streaming. In the second case the host has not finished the reap, and resuming cancels it:
+a pass then proves recovery after an outage longer than the grace, not that the session was reaped.
 
 On success, the suite has checked status, providers, deployment-token sign-in, ticket refusal and
 fallback, `gateway.ready.replay_epoch`, `client.capabilities`, session listing, streaming to
@@ -118,6 +120,8 @@ Facts observed at the pinned gateway:
 - Canonical session creation and resume do not accept `close_on_disconnect`; canonical prompt
   submissions need a unique submission id, and deletion uses revision-fenced `session.mutate`.
 
-A failed run attempts cleanup in `finally`. If the host is unreachable during cleanup, the command
-fails explicitly; inspect this run's `xolo-live-` sessions before reusing the host. After testing,
-stop the dedicated gateway and remove its temporary home and token.
+A failed run attempts cleanup in `finally`: it interrupts a turn that is still running, waits up
+to 30 seconds for it to stop, then deletes the session. If a session cannot be removed, for example
+because the host is unreachable, the failure names the step that did not work; inspect this run's
+`xolo-live-` sessions before reusing the host. After testing, stop the dedicated gateway and remove
+its temporary home and token.

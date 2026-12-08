@@ -66,30 +66,58 @@ export class Journal<T> {
   }
 }
 
+/**
+ * `session.resume` until its turn has settled or `deadline` (epoch milliseconds) passes. Returns
+ * the last snapshot either way, so the caller checks `running`.
+ */
+export async function resumeSettled(
+  connection: Pick<GatewayConnection, 'request'>,
+  storedId: string,
+  deadline: number
+): Promise<CanonicalSnapshot> {
+  for (;;) {
+    const snapshot = await connection.request<CanonicalSnapshot>('session.resume', { session_id: storedId })
+    if (snapshot.running !== true || Date.now() >= deadline) return snapshot
+    await new Promise<void>(resolve => setTimeout(resolve, 250))
+  }
+}
+
 /** Delete only this run's canonical sessions, using the owner's current revision. */
 export async function cleanupSessions(
   connection: Pick<GatewayConnection, 'request'>,
   storedIds: ReadonlySet<string>
 ): Promise<void> {
-  let failed = false
+  const reasons = new Set<string>()
   for (const id of storedIds) {
+    let step = 'resuming it'
     try {
       let snapshot = await connection.request<CanonicalSnapshot>('session.resume', { session_id: id })
+      let refused = false
       if (snapshot.running) {
-        await connection.request('session.interrupt', { session_id: snapshot.session_id })
-        const deadline = Date.now() + 30_000
-        while (snapshot.running && Date.now() < deadline) {
-          // The remote host must settle its turn before a destructive mutation is admitted.
-          await new Promise<void>(resolve => setTimeout(resolve, 250))
-          snapshot = await connection.request<CanonicalSnapshot>('session.resume', { session_id: id })
-        }
+        // The host refuses an interrupt that does not name the turn it stops. A refusal is not
+        // final: the turn may have ended on its own, which the wait below finds out.
+        await connection.request('session.interrupt', {
+          session_id: snapshot.session_id, execution_generation: snapshot.execution_generation
+        }).catch(() => { refused = true })
+        // The remote host must settle its turn before a destructive mutation is admitted.
+        step = 'waiting for its turn to stop'
+        snapshot = await resumeSettled(connection, id, Date.now() + 30_000)
       }
-      if (snapshot.running) { failed = true; continue }
+      if (snapshot.running) {
+        reasons.add(refused
+          ? 'interrupting its turn failed and it was still running 30 s later'
+          : 'its turn was still running 30 s after the interrupt')
+        continue
+      }
+      step = 'deleting it'
       await connection.request('session.mutate', {
         session_id: id, request_id: crypto.randomUUID(), expected_revision: snapshot.revision,
         expected_generation: snapshot.execution_generation, operation: 'delete', payload: {}
       })
-    } catch { failed = true }
+    } catch { reasons.add(`${step} failed`) }
   }
-  if (failed) throw new LiveCheckError('Live session cleanup failed; check this run’s sessions on the host.')
+  if (reasons.size > 0) {
+    throw new LiveCheckError(`Could not remove a session: ${[...reasons].join('; ')}. ` +
+      'Check this run’s xolo-live sessions on the host.')
+  }
 }
