@@ -122,12 +122,12 @@ they belong to.
 
 Timeouts: 15 s to connect plus 30 s for the response, through `AbortSignal`.
 
-### 3.4 Public endpoints
+### 3.4 Status and providers
 
 | Call | Endpoint | Notes |
 |---|---|---|
 | `status()` | `GET /api/status` | Reachability and version |
-| `providers()` | `GET /api/auth/providers` | `{providers:[{name, display_name, supports_password}]}`. An empty list is valid (session-token-only or loopback deployments). 503: no provider registered |
+| `providers()` | `GET /api/auth/providers` | Public discovery on gated hosts; the private deployment-token listener requires sign-in first. Signed-in calls use the bearer. `{providers:[{name, display_name, supports_password}]}`; an empty list is valid. 503: no provider registered |
 
 Bodies are parsed as JSON and read defensively: unknown fields are ignored, and a missing or
 mistyped field the caller needs is `Malformed`.
@@ -208,7 +208,7 @@ Adapter facts the spike established (ADR 0005, Spike results item 2):
 | Method | When | Token | Refresh |
 |---|---|---|---|
 | Browser sign-in ([ADR 0004](../adr/0004-native-sign-in-with-loopback-redirect.md)) | `providers()` is non-empty | Provider access token | Yes |
-| Session token | The host's operator gave the user the deployment's session token (`HERMES_DASHBOARD_SESSION_TOKEN`); the only option when `providers()` is empty | The pasted token | No |
+| Session token | The host's operator gave the user the deployment's session token (`HERMES_DASHBOARD_SESSION_TOKEN`); also available when public provider discovery requires a token | The pasted token | No |
 
 The app never collects a password: password providers are handled by Hermes' own `/login` page in
 the browser.
@@ -347,7 +347,7 @@ fallback is the path that was proven on every device (ADR 0005, Spike results it
    way. It puts a long-lived secret in a URL, so it is the last resort: `mintTicket` returns
    `{ kind: 'urlToken' }` instead of a ticket, `socketPrep` adds the token to the URL, socket URLs
    are never logged, and on desktop that one URL is the only way the token reaches the renderer.
-   Whether `/api/auth/ws-ticket` already mints for a session token is an open question (§11).
+   The live check in §11 confirms that `/api/auth/ws-ticket` refuses a deployment session token.
 
 ### 5.3 Socket preparation
 
@@ -403,8 +403,9 @@ are not queued across reconnects: a queued approval could land minutes late. `ap
 1. `host.mintTicket()` and `host.socketPrep()`.
 2. Give the vendored client a `socketFactory` that calls
    `openSocket(prep.url, ['hermes-gateway-v1', 'hermes-gateway-ticket.' + ticket], prep.headers)`,
-   then `client.connect(prep.url)`. With `urlToken` the protocols are `['hermes-gateway-v1']` and
-   the URL carries the token. The client's connect timeout is 15 s (dial to the socket's open).
+   then `client.connect(prep.url)`. With `urlToken` the protocols are `[]` and the URL carries the
+   token: the pinned host selects no subprotocol on that path, and offering one makes Node reject
+   the handshake. Confirmed by the live suite in [#41](https://github.com/AzaelCC/xolo-archive/issues/41). The client's connect timeout is 15 s (dial to the socket's open).
 3. Watch the client's `onSocketClose` to learn why the socket ended:
 
 ```ts
@@ -474,11 +475,12 @@ event twice. These outcomes are not a complete replay, and it reports them in it
   without emitting a gap event;
 - the server freed the ring: the answer is empty and `truncated`.
 
-The last one is the common case after a real network drop, not a corner. At the pin, when a
-session's last socket drops, a session created without `close_on_disconnect` is parked for a grace
-window (`ws_orphan_reap_grace_s`, 20 s by default) and then reaped, which frees its ring
-(`tui_gateway/session_lifecycle.py`, `forget_session`). So replay covers drops shorter than the
-window, and nothing longer.
+At the pin, when a canonical session's last socket drops, the host arms an orphan close using
+`sessions.orphan_end_grace_s` (300 s by default). After the grace and once its turn settles,
+`gateway/session_viewer_close.py` ends the orphan and releases its replay ring. The legacy
+in-process backend instead uses `ws_orphan_reap_grace_s` (20 s by default) and
+`tui_gateway/session_lifecycle.py`. Neither backend guarantees replay beyond its orphan grace;
+recovery must be able to load a snapshot (§11).
 
 Hence the rule from ADR 0005: **after every reconnect, each session the UI shows is resynced.**
 The UI calls `setShownSessions(sessionIds)` whenever the set of sessions on screen changes,
@@ -630,13 +632,14 @@ release, as in the spike.
 
 ## 11. Open questions and task map
 
-Open questions (the task that meets one answers it in its PR and updates this section):
+Answered by checking the pinned host locally in [#41](https://github.com/AzaelCC/xolo-archive/issues/41),
+and by reading its source in [#38](https://github.com/AzaelCC/xolo-archive/issues/38):
 
-- Whether `POST /api/auth/ws-ticket` mints a ticket for a deployment session token
-  (`_require_session` in `dashboard_auth/routes.py`). If it does, §5.2 step 3 is never needed and is
-  removed: checked by the live suite with a session token ([#41](https://github.com/AzaelCC/xolo-archive/issues/41)).
-
-Answered, by reading Hermes Agent at the pin in [#38](https://github.com/AzaelCC/xolo-archive/issues/38):
+- **Does `POST /api/auth/ws-ticket` mint for a deployment session token?** No. On the private
+  loopback listener of `gateway run`, `/api/auth/me` accepts that token, the webapp ticket route
+  returns 404, and `/api/auth/ws-ticket` returns 401. `_require_session` in
+  `hermes_cli/dashboard_auth/routes.py` requires a provider session. The token remains valid,
+  so §5.2 step 3 remains necessary.
 
 - **Does `gateway.ready` always carry `replay_epoch`?** Yes, the process epoch. Every `/api/ws`
   socket ends in `handle_ws` (`tui_gateway/ws.py`), whether served by the dashboard
@@ -644,13 +647,17 @@ Answered, by reading Hermes Agent at the pin in [#38](https://github.com/AzaelCC
   which forwards the gateway's frames; its `gateway.ready` always includes `replay_epoch`.
   Canonical sessions also stamp their own `replay_epoch` on each event and on the
   `session.events.since` answer, and the vendored client lets that one outrank the process epoch.
-  The live suite ([#41](https://github.com/AzaelCC/xolo-archive/issues/41)) still observes it on a real host.
-- **Can a client ask for a longer orphan grace?** No. The grace is the host's setting
-  `dashboard.ws_orphan_reap_grace_s` (environment `HERMES_TUI_WS_ORPHAN_REAP_GRACE_S`; default
-  20 s, 0 parks sessions forever), read once at startup for the whole process
-  (`_resolve_ws_orphan_reap_grace` in `tui_gateway/server.py`). `session.create` takes no such
-  parameter (`CREATE_FIELDS` in `gateway/session_policy.py`). Resync (§6.4) stays the recovery for
-  longer drops; a host's owner can raise the grace.
+  A local real-host check in [#41](https://github.com/AzaelCC/xolo-archive/issues/41) also observed the
+  non-empty process epoch in `gateway.ready`.
+- **Can a client ask for a longer orphan grace?** No; it is a host setting. The supported
+  gateway's canonical sessions use `sessions.orphan_end_grace_s` (default 300 s), read by
+  `gateway/session_viewer_close.py`. Canonical `session.create` and `session.resume` do not
+  accept `close_on_disconnect`. The legacy in-process backend instead reads
+  `dashboard.ws_orphan_reap_grace_s` (environment `HERMES_TUI_WS_ORPHAN_REAP_GRACE_S`, default
+  20 s) once at startup in `tui_gateway/server.py`. Zero disables the corresponding reaping.
+  The local setup for [#41](https://github.com/AzaelCC/xolo-archive/issues/41) configures the canonical
+  grace to 2 s. A canonical orphan close waits for the turn to settle, then releases its replay
+  ring; recovery still calls `session.resume` for the authoritative transcript.
 
 Tasks were sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29). The
 issues carry the order (blocked-by links) and the scope of each.

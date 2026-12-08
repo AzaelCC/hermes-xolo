@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { HostConfig } from './config'
 import { HermesError } from './errors'
 import { HostSession } from './host-session'
-import { FakeTransport, jsonResponse } from './testing'
+import { TEST_TOKEN } from './test-token'
+import { FakeTransport, MemorySecretStore, jsonResponse } from './testing'
 
 const CONFIG: HostConfig = {
   id: 'host-1',
@@ -83,6 +84,31 @@ describe('providers()', () => {
       { name: 'oidc', displayName: 'oidc', supportsPassword: false }
     ])
     expect(transport.requests).toMatchObject([{ method: 'GET', url: 'https://hermes.example/hermes/api/auth/providers' }])
+  })
+
+  it.each(['sessionToken', 'browser'])('authenticates a signed-in %s lookup and redacts echoed credentials', async method => {
+    const store = new MemorySecretStore()
+    store.values.set(`hermes.auth.${CONFIG.id}`, JSON.stringify({
+      method, accessToken: TEST_TOKEN, provider: 'loopback', userId: 'local'
+    }))
+    const transport = new FakeTransport(jsonResponse(200, {
+      providers: [{ name: 'session-token', display_name: `Echo: ${TEST_TOKEN}` }]
+    }))
+    const host = new HostSession(CONFIG, { transport, secretStore: store })
+    expect(await host.providers()).toEqual([
+      { name: 'session-token', displayName: 'Echo: ***', supportsPassword: false }
+    ])
+    expect(transport.requests).toMatchObject([{
+      method: 'GET', url: 'https://hermes.example/hermes/api/auth/providers',
+      headers: { Authorization: `Bearer ${TEST_TOKEN}` }
+    }])
+  })
+
+  it('keeps signed-out provider discovery public even with a secret store', async () => {
+    const transport = new FakeTransport(jsonResponse(200, { providers: [{ name: 'password' }] }))
+    const host = new HostSession(CONFIG, { transport, secretStore: new MemorySecretStore() })
+    expect(await host.providers()).toHaveLength(1)
+    expect(transport.requests[0]?.headers).not.toHaveProperty('Authorization')
   })
 
   it('accepts an empty list', async () => {

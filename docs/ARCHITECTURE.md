@@ -112,6 +112,7 @@ Sign-in, protected credential storage, refresh and local sign-out are built (§4
 `HostApi`, fresh gateway tickets and socket URL/header preparation are built (§5).
 `GatewayConnection`'s dial, reconnect loop, shown-session resync and wake probe are built (§6).
 The package's desktop IPC server/proxy and main-only socket-header registration are built (§7).
+The opt-in Node live suite is built (§9); local pinned-host setup is in [LIVE_TESTS.md](LIVE_TESTS.md).
 `@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4); the apps are placeholders.
 `HostRepository`, `SessionCache` and `AppApi` are built (design 0002 §5–§6), and so is `AppApi` over IPC. Dependencies point downward only, and packages are platform-free: what a platform
 provides comes in through adapter interfaces the apps implement. Lint enforces both for

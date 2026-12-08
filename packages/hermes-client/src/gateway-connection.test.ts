@@ -70,11 +70,11 @@ describe('one dial', () => {
     expect(JSON.stringify(states)).not.toContain('ticket-1')
   })
 
-  it('with urlToken sends only hermes-gateway-v1, and the URL socketPrep returned', async () => {
+  it('with urlToken offers no subprotocol, and uses the URL socketPrep returned', async () => {
     host.mints.push({ kind: 'urlToken' })
     host.prep = { url: 'wss://host.example/api/ws?token=session-token', headers: {} }
     await opened(connection())
-    expect(gateway.last.protocols).toEqual(['hermes-gateway-v1'])
+    expect(gateway.last.protocols).toEqual([])
     expect(gateway.last.url).toBe('wss://host.example/api/ws?token=session-token')
   })
 

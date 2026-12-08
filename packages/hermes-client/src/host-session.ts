@@ -48,9 +48,13 @@ export class HostSession implements HostApi {
 
   /** `GET /api/auth/providers`. A 503 (no provider registered) is `server`. */
   async providers(): Promise<Provider[]> {
-    return parseProviders(
-      await sendRequest(this.#transport, this.#config, { method: 'GET', path: '/api/auth/providers' })
-    )
+    const request = { method: 'GET', path: '/api/auth/providers' } as const
+    // Browser-provider discovery is public on gated hosts; the private deployment-token
+    // listener requires a bearer even for this route (confirmed by the live suite).
+    const signedIn = (await this.#credentials?.authState())?.kind === 'signedIn'
+    return parseProviders(await (signedIn
+      ? this.#auth().request(request, { redactResponse: true })
+      : sendRequest(this.#transport, this.#config, request)))
   }
 
   authState(): Promise<AuthState> {

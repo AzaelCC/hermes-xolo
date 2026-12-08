@@ -11,6 +11,7 @@
     "typecheck": "pnpm -r --if-present run typecheck",
     "lint": "eslint . --max-warnings 0",
     "test": "pnpm -r --if-present run test && vitest run --dir scripts",
+    "test:live": "vitest run --config packages/hermes-client/live.config.ts",
     "bundle": "pnpm --filter @xolo/app exec expo export --platform web --platform android --platform ios --clear --output-dir dist/bundle",
     "hermes:repin": "node scripts/hermes-pin.mjs repin",
     "hermes:verify": "node scripts/hermes-pin.mjs verify"

@@ -3,8 +3,9 @@
   // this config sees Node's types.
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["src"],
+  "include": ["src", "live", "live.config.ts"],
   "exclude": []
 }

@@ -263,10 +263,10 @@ export class GatewayConnection {
       this.#socket = {
         dial,
         // The ticket rides in the subprotocol, never in the URL. With `urlToken`, socketPrep's URL
-        // carries the credential (§5.2 step 3).
+        // carries the credential (§5.2 step 3). The host selects no subprotocol on that path.
         protocols: ticket.kind === 'ticket'
           ? [GATEWAY_SUBPROTOCOL, TICKET_SUBPROTOCOL_PREFIX + ticket.ticket]
-          : [GATEWAY_SUBPROTOCOL],
+          : [],
         headers: prep.headers
       }
     } catch (error) {

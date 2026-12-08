@@ -1,4 +1,4 @@
-// Design 0001 §3.4: the two endpoints a host answers before sign-in. Bodies are read defensively:
+// Design 0001 §3.4: status and sign-in providers. Bodies are read defensively:
 // unknown fields are ignored, a missing or mistyped field the caller needs is `malformed`, and an
 // optional field of the wrong type is left out.
 //
