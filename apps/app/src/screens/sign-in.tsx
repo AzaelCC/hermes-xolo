@@ -1,0 +1,126 @@
+import type { HostSummary } from '@xolo/data'
+import { HermesError, type Provider } from '@xolo/hermes-client/host'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Button, Text } from 'react-native'
+import { browserSignInInProgress } from '../state/auth'
+import { useStores } from '../state/provider'
+import { Field, Notice, Screen } from './components'
+
+type ProviderState =
+  | { kind: 'loading' | 'failed' }
+  | { kind: 'ready'; providers: Provider[] }
+
+function signInError(error: unknown): string {
+  if (error instanceof HermesError) {
+    switch (error.detail.kind) {
+      case 'unauthorized': return 'The host refused the credentials.'
+      case 'unreachable': return 'Xolo could not reach the host. Check the address and your connection.'
+      case 'tls': return 'Xolo could not establish a secure connection to the host.'
+    }
+  }
+  return 'Sign-in failed. Try again.'
+}
+
+export function SignInScreen({ host, onBack }: { host: HostSummary; onBack(): void }) {
+  const { auth } = useStores()
+  const { byHost, signingIn } = useSyncExternalStore(auth.subscribe, auth.getState)
+  const state = byHost.get(host.id)
+  const busy = signingIn.has(host.id)
+  const browserBusy = browserSignInInProgress(signingIn)
+  const signedIn = state?.kind === 'signedIn'
+  const [providers, setProviders] = useState<ProviderState>({ kind: 'loading' })
+  const [retry, setRetry] = useState(0)
+  const [showToken, setShowToken] = useState(false)
+  const [token, setToken] = useState('')
+  const [error, setError] = useState<string>()
+  const showBrowserBusy = browserBusy && !busy && providers.kind === 'ready' && providers.providers.length > 0
+
+  useEffect(() => {
+    let active = true
+    void auth.load(host.id).catch(() => {
+      if (active) setError('Xolo could not read this host’s sign-in state.')
+    })
+    return () => { active = false }
+  }, [auth, host.id])
+
+  useEffect(() => {
+    if (signedIn) return
+    let active = true
+    void auth.providers(host.id).then(
+      available => { if (active) setProviders({ kind: 'ready', providers: available }) },
+      (failure: unknown) => {
+        if (!active) return
+        // The private deployment-token listener returns 401 for provider discovery.
+        setProviders(failure instanceof HermesError && failure.detail.kind === 'unauthorized'
+          ? { kind: 'ready', providers: [] }
+          : { kind: 'failed' })
+      }
+    )
+    return () => { active = false }
+  }, [auth, host.id, retry, signedIn])
+
+  function browserSignIn(provider: string): void {
+    setError(undefined)
+    setToken('')
+    void auth.signInWithBrowser(host.id, provider).catch(failure => setError(signInError(failure)))
+  }
+
+  function tokenSignIn(): void {
+    if (busy || !token.trim()) return
+    setError(undefined)
+    setToken('')
+    void auth.signInWithToken(host.id, token.trim()).catch(failure => setError(signInError(failure)))
+  }
+
+  return (
+    <Screen title={`Sign in to ${host.displayName}`}>
+      <Text>{host.baseUrl}</Text>
+      {signedIn ? (
+        <Text>{`Signed in as ${state.identity.displayName || state.identity.userId}.`}</Text>
+      ) : (
+        <>
+          {state?.kind === 'signedOut' && <Text>Signed out.</Text>}
+          {state?.kind === 'expired' && <Notice>Your sign-in expired. Sign in again.</Notice>}
+          {providers.kind === 'loading' && <Text>Looking for browser sign-in providers…</Text>}
+          {providers.kind === 'failed' && (
+            <>
+              <Notice>Xolo could not load browser sign-in providers.</Notice>
+              <Button title="Retry providers" disabled={busy} onPress={() => {
+                setProviders({ kind: 'loading' })
+                setRetry(attempt => attempt + 1)
+              }} />
+            </>
+          )}
+          {showBrowserBusy && <Text>Browser sign-in is in progress for another host.</Text>}
+          {providers.kind === 'ready' && (providers.providers.length === 0
+            ? <Text>Browser sign-in is unavailable for this host.</Text>
+            : providers.providers.map(provider => (
+              <Button
+                key={provider.name}
+                title={`Sign in with ${provider.displayName}`}
+                disabled={busy || browserBusy}
+                onPress={() => browserSignIn(provider.name)}
+              />
+            )))}
+          {showToken ? (
+            <>
+              <Field
+                label="Session token"
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry
+                editable={!busy}
+                value={token}
+                onChangeText={setToken}
+              />
+              <Button title="Sign in with session token" onPress={tokenSignIn} disabled={busy || !token.trim()} />
+            </>
+          ) : <Button title="Paste a session token" onPress={() => setShowToken(true)} disabled={busy} />}
+        </>
+      )}
+      {busy && <Text accessibilityLiveRegion="polite">Signing in…</Text>}
+      {error && !signedIn && <Notice>{error}</Notice>}
+      <Button title="Back to hosts" onPress={onBack} />
+    </Screen>
+  )
+}

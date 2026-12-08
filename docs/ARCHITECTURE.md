@@ -7,9 +7,9 @@ built, and the principles it rests on. Individual decisions and their reasons ar
 [ROADMAP.md](ROADMAP.md). Update this file in the same PR as the code that changes what it
 describes.
 
-**Built so far:** the pnpm workspace and CI, the vendored Hermes Agent client, and placeholder
-apps that build and run on every platform. The other packages and the screens come with the Phase 0
-tasks. Until a part is built, its section describes the design, and says so.
+**Built so far:** the pnpm workspace and CI, the vendored Hermes Agent client, and the first app
+screens for adding and removing hosts and signing in. Until a part is built, its section describes
+the design and says so.
 
 In this document "Hermes Agent", or "the host", is the server. "The Hermes engine" is React Native's
 JavaScript engine, which shares the name.
@@ -62,10 +62,10 @@ docs/        roadmap, workflow, architecture, PRDs, designs, ADRs
 ## The app on each platform
 
 Decided in [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) and proven by spike
-[#22](https://github.com/AzaelCC/xolo-archive/issues/22). Built so far: the placeholder Expo app, and the
-Electron shell that serves its web build from `app://xolo` to a sandboxed window with a strict
-Content-Security-Policy. Main-process platform adapters and the IPC bridge are built; the screens
-follow in their own tasks.
+[#22](https://github.com/AzaelCC/xolo-archive/issues/22). Expo Router serves the Hosts, Add host and Sign in
+screens on both builds, with stores for the host list and per-host auth state. Mobile builds its
+`AppApi` in-process with the Expo adapters. The Electron shell serves the same screens from
+`app://xolo` to a sandboxed window with a strict Content-Security-Policy.
 
 | Platform | How it runs |
 |---|---|
@@ -113,7 +113,7 @@ Sign-in, protected credential storage, refresh and local sign-out are built (§4
 `GatewayConnection`'s dial, reconnect loop, shown-session resync and wake probe are built (§6).
 The package's desktop IPC server/proxy and main-only socket-header registration are built (§7).
 The opt-in Node live suite is built (§9); local pinned-host setup is in [LIVE_TESTS.md](LIVE_TESTS.md).
-`@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4); the apps are placeholders.
+`@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4).
 `HostRepository`, `SessionCache` and `AppApi` are built (design 0002 §5–§6), and so is `AppApi` over IPC. Dependencies point downward only, and packages are platform-free: what a platform
 provides comes in through adapter interfaces the apps implement. Lint enforces both for
 `packages/`.

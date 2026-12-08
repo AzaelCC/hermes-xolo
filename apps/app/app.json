@@ -2,6 +2,7 @@
   "expo": {
     "name": "Xolo",
     "slug": "xolo",
+    "scheme": "dev.xolo.app",
     "version": "0.0.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
@@ -29,7 +30,8 @@
       ],
       "expo-web-browser",
       "expo-sqlite",
-      "./plugins/withNetworkSecurityConfig"
+      "./plugins/withNetworkSecurityConfig",
+      "expo-router"
     ]
   }
 }
