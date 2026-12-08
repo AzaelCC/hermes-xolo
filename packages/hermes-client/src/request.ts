@@ -32,6 +32,9 @@ export interface HostRequest {
   body?: unknown
   /** Present when the call is authenticated (§4.5). */
   bearer?: Secret
+  signal?: AbortSignal
+  /** Other secrets carried in the body, for transport-error redaction. */
+  secrets?: readonly Secret[]
 }
 
 const invalidPath = () => new HermesError({ kind: 'invalidPath' })
@@ -131,7 +134,8 @@ export async function sendRequest(
   const headers = requestHeaders(config, { json, ...(request.bearer && { bearer: request.bearer }) })
   const secrets = [
     ...config.customHeaders.map(header => header.value.reveal()),
-    ...(request.bearer ? [request.bearer.reveal()] : [])
+    ...(request.bearer ? [request.bearer.reveal()] : []),
+    ...(request.secrets ?? []).map(secret => secret.reveal())
   ]
   const response = await withDeadline(CONNECT_TIMEOUT_MS + RESPONSE_TIMEOUT_MS, signal =>
     transport.send({
@@ -140,7 +144,7 @@ export async function sendRequest(
       headers,
       ...(json && { body: JSON.stringify(request.body) }),
       signal
-    })
+    }), request.signal
   ).catch((error: unknown) => {
     throw transportFailure(error, secrets)
   })
@@ -153,8 +157,15 @@ const TIMED_OUT = Symbol('timed out')
  * Runs `send` with a signal that aborts after `ms`, and rejects then even if `send` ignores the
  * signal: no call hangs. The transport sees one deadline, as it cannot report when it connected.
  */
-function withDeadline<T>(ms: number, send: (signal: AbortSignal) => Promise<T>): Promise<T> {
+function withDeadline<T>(ms: number, send: (signal: AbortSignal) => Promise<T>, external?: AbortSignal): Promise<T> {
   const controller = new AbortController()
+  const ABORTED = Symbol('aborted')
+  let abort = () => {}
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    abort = () => { controller.abort(); reject(ABORTED) }
+    external?.addEventListener('abort', abort, { once: true })
+  })
+  if (external?.aborted) abort()
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
@@ -163,8 +174,14 @@ function withDeadline<T>(ms: number, send: (signal: AbortSignal) => Promise<T>):
     }, ms)
   })
   // Through a promise, so a transport that throws synchronously is mapped like any other failure.
-  const sent = new Promise<T>(resolve => resolve(send(controller.signal)))
-  return Promise.race([sent, deadline]).finally(() => clearTimeout(timer))
+  const sent = new Promise<T>((resolve, reject) => {
+    if (controller.signal.aborted) reject(ABORTED)
+    else resolve(send(controller.signal))
+  })
+  return Promise.race([sent, deadline, cancelled]).finally(() => {
+    clearTimeout(timer)
+    external?.removeEventListener('abort', abort)
+  })
 }
 
 const TLS_PATTERN = /\b(tls|ssl|certificate|cert|handshake)\b/i

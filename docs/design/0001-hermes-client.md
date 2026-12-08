@@ -145,6 +145,7 @@ export type HermesErrorDetail =
   | { kind: 'unreachable'; cause: string }           // DNS, connect, timeout, offline
   | { kind: 'tls'; cause: string }
   | { kind: 'cleartextRefused' }
+  | { kind: 'signInFailed' }                         // generic browser callback/exchange failure
   | { kind: 'unauthorized' }                         // 401 other than session_expired
   | { kind: 'sessionExpired' }                       // must sign in again (§4)
   | { kind: 'rateLimited'; retryAfterMs?: number }   // 429
@@ -175,7 +176,7 @@ export interface SecretStore {            // mobile: expo-secure-store; desktop 
 export interface LoopbackReceiver {       // mobile: our Expo module; desktop main: node:http
   /** Binds 127.0.0.1 on a free port; every request is answered with `page`. Returns the port. */
   start(page: string): Promise<number>
-  /** The request target (path and query) of the next request; rejects after `timeoutMs`. */
+  /** The request target (path and query) of the next GET request; rejects after `timeoutMs`. */
   next(timeoutMs: number): Promise<string>
   stop(): void
 }
@@ -211,6 +212,10 @@ Adapter facts the spike established (ADR 0005, Spike results item 2):
 
 The app never collects a password: password providers are handled by Hermes' own `/login` page in
 the browser.
+
+Both methods require a signed-out or expired state. While signed in, a new sign-in attempt fails
+with `signInFailed` before opening the browser or writing credentials; changing accounts requires
+explicit sign-out. A candidate session is unavailable to `bearer()` until `/api/auth/me` confirms it.
 
 ### 4.2 Browser sign-in, step by step
 
@@ -263,6 +268,9 @@ export interface AuthSession {
 `HostSession` persists it through `SecretStore` under `hermes.auth.<hostId>`, serialised with the
 secrets revealed only for that write. It never reaches the UI runtime on desktop, and never reaches
 UI state anywhere; screens see `Identity` (display name, user id, provider).
+
+If loading a protected session or deleting an unreadable value fails, the call reports a generic
+storage error. The next auth operation retries loading; a rejected load is never cached permanently.
 
 ### 4.5 Credentials: a valid token on demand
 

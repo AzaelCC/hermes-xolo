@@ -11,6 +11,9 @@ export type {
   SecretStore,
   SocketOpener
 } from './adapters'
+export type { AuthSession, AuthState, Identity } from './auth-types'
+export { SIGN_IN_TIMEOUT_MS } from './browser-sign-in'
+export { Credentials, REFRESH_EARLY_MS } from './credentials'
 export { isLocalHostName, isTransportAllowed } from './cleartext'
 export type { CustomHeader, HostConfig, HostId } from './config'
 export { HermesError, type HermesErrorDetail } from './errors'

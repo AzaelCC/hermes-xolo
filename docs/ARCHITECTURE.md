@@ -91,6 +91,7 @@ speakerphone switch for calls. Desktop's native needs are met by Electron's main
 
 `@xolo/hermes-vendored` is built. Of `@xolo/hermes-client`, the foundation is built: `Secret`,
 `HermesError`, the cleartext gate, request building and the public endpoints (design 0001 §3).
+Sign-in, protected credential storage, refresh and local sign-out are built (§4).
 `@xolo/data` is not, and the apps are placeholders. Dependencies point downward only, and packages are platform-free: what a platform
 provides comes in through adapter interfaces the apps implement. Lint enforces both for
 `packages/`.
@@ -139,7 +140,7 @@ script are built; our code that reads frames is not.
 
 ## Connections and sign-in
 
-Designed in [design 0001](design/0001-hermes-client.md). Built: the foundation (§3); the rest is not.
+Designed in [design 0001](design/0001-hermes-client.md). Built: the foundation (§3) and sign-in and credentials (§4); tickets and connections come next.
 
 - Several hosts per install from day one in the data model, even if the first UI shows one.
 - Sign-in: every interactive provider (password and OIDC alike) through the browser, with PKCE and

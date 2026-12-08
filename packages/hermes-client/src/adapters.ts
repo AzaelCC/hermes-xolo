@@ -40,7 +40,7 @@ export interface SecretStore {
 export interface LoopbackReceiver {
   /** Binds 127.0.0.1 on a free port; every request is answered with `page`. Returns the port. */
   start(page: string): Promise<number>
-  /** The request target (path and query) of the next request; rejects after `timeoutMs`. */
+  /** The request target (path and query) of the next GET request; rejects after `timeoutMs`. */
   next(timeoutMs: number): Promise<string>
   stop(): void
 }
