@@ -92,7 +92,7 @@ speakerphone switch for calls. Desktop's native needs are met by Electron's main
 `@xolo/hermes-vendored` is built. Of `@xolo/hermes-client`, the foundation is built: `Secret`,
 `HermesError`, the cleartext gate, request building and the public endpoints (design 0001 §3).
 Sign-in, protected credential storage, refresh and local sign-out are built (§4).
-`@xolo/data` is not, and the apps are placeholders. Dependencies point downward only, and packages are platform-free: what a platform
+`@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4); the apps are placeholders. Dependencies point downward only, and packages are platform-free: what a platform
 provides comes in through adapter interfaces the apps implement. Lint enforces both for
 `packages/`.
 
@@ -152,7 +152,7 @@ Designed in [design 0001](design/0001-hermes-client.md). Built: the foundation (
 
 ## On-device data
 
-Designed in [design 0002](design/0002-device-data-and-first-app.md); not built yet.
+Designed in [design 0002](design/0002-device-data-and-first-app.md); document and secret-index logic is built, with platform adapters and repositories to follow.
 
 - Hosts and the session-list cache are small versioned JSON documents: in `expo-sqlite`'s key-value
   store on mobile, in one atomically written file in Electron's main process on desktop.

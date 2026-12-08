@@ -1,0 +1,30 @@
+// @xolo/data: trusted-runtime storage. On desktop these objects stay in Electron main.
+export {
+  createDocumentStore,
+  type DocumentRead,
+  type DocumentSchemas,
+  type DocumentStorage,
+  type DocumentStore
+} from './documents'
+export { decodeDocument, type DocumentSchema } from './schema'
+export { DataError, type DataErrorKind } from './errors'
+export {
+  hostsSchema,
+  installSchema,
+  MAX_HEADERS,
+  MAX_HOSTS,
+  schemaForDocument,
+  sessionListSchema,
+  type HostsDocument,
+  type InstallDocument,
+  type SessionListDocument,
+  type StoredHost
+} from './model'
+export {
+  authSecretKey,
+  headerSecretKey,
+  IndexedSecretStore,
+  type IndexedSecretStoreOptions,
+  type InstallRead,
+  SECRET_HOST_INDEX
+} from './secrets'

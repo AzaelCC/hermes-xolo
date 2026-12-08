@@ -1,0 +1,21 @@
+{
+  "name": "@xolo/data",
+  "private": true,
+  "type": "module",
+  "description": "Stored documents and secrets in the trusted runtime (design 0002).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@xolo/hermes-client": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}
