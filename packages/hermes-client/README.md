@@ -6,7 +6,7 @@ provides comes in through the adapter interfaces of §3.6, implemented in the ap
 
 | Entry point | Runs in | Holds |
 |---|---|---|
-| `@xolo/hermes-client/host` | The trusted runtime (mobile: the app; desktop: Electron main) | `HostSession`, `Credentials`, auth types, `Secret`, `HermesError`, the cleartext gate, the adapter interfaces |
+| `@xolo/hermes-client/host` | The trusted runtime (mobile: the app; desktop: Electron main) | `HostSession`, `HostApi`, `Credentials`, auth and ticket types, `Secret`, `HermesError`, the cleartext gate, the adapter interfaces |
 | `@xolo/hermes-client/testing` | Tests only | `FakeTransport` (scripted answers), `MemorySecretStore` |
 
 `/gateway` (the UI runtime) and `/ipc` (desktop) come with their tasks.
@@ -28,3 +28,16 @@ Refreshes share one promise, persist rotated tokens, and cannot restore credenti
 There is no background refresh timer. Sessions are stored under `hermes.auth.<hostId>`; broken or
 undecryptable records are deleted and read as signed out. A failed load or cleanup is retried on the
 next auth operation once storage recovers.
+
+`HostSession` implements the JSON-only `HostApi`. Its `request(method, path, body?)` applies the
+host path rule before loading credentials, authenticates and retries through `Credentials`, and
+redacts credential fields and known tokens from results sent to the UI.
+
+`mintTicket()` requests a fresh webapp gateway ticket with the configured profile before each dial.
+A webapp 404 switches that host session to `/api/auth/ws-ticket` for its lifetime in the app;
+tickets themselves are never cached. Only a pasted session token may fall back to `{kind:'urlToken'}`
+when neither endpoint mints for it (401/403/404). Provider-session refusals from either endpoint
+do not expire a deployment token; only a webapp 404 is remembered. Network, server and malformed
+response failures propagate. `socketPrep()` keeps the base prefix and profile, applies the cleartext
+gate, and returns the WebSocket URL and custom headers without managed auth headers. Only after
+`urlToken` does the URL contain the current session token. Never log socket URLs.

@@ -109,15 +109,27 @@ export function requestHeaders(
   config: Pick<HostConfig, 'customHeaders'>,
   options: { bearer?: Secret; json: boolean }
 ): Record<string, string> {
-  const headers = new Map<string, [string, string]>()
+  const headers = customHeaderEntries(config)
   const put = (name: string, value: string) => headers.set(name.toLowerCase(), [name, value])
-  for (const header of config.customHeaders) {
-    if (!MANAGED_HEADERS.includes(header.name.toLowerCase())) put(header.name, header.value.reveal())
-  }
   put('Accept', 'application/json')
   if (options.json) put('Content-Type', 'application/json')
   if (options.bearer) put('Authorization', `Bearer ${options.bearer.reveal()}`)
   return Object.fromEntries(headers.values())
+}
+
+/** Shared by HTTP and socket upgrades; never includes Hermes Agent's managed headers. */
+export function customHeaders(config: Pick<HostConfig, 'customHeaders'>): Record<string, string> {
+  return Object.fromEntries(customHeaderEntries(config).values())
+}
+
+function customHeaderEntries(config: Pick<HostConfig, 'customHeaders'>): Map<string, [string, string]> {
+  const headers = new Map<string, [string, string]>()
+  for (const header of config.customHeaders) {
+    if (!MANAGED_HEADERS.includes(header.name.toLowerCase())) {
+      headers.set(header.name.toLowerCase(), [header.name, header.value.reveal()])
+    }
+  }
+  return headers
 }
 
 /**

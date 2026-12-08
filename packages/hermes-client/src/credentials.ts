@@ -4,6 +4,7 @@ import { parseIdentity, parseStoredSession, parseTokenResponse, serializeSession
 import type { AuthSession, AuthState, Identity } from './auth-types'
 import type { HostConfig } from './config'
 import { HermesError } from './errors'
+import { publicResponse } from './public-response'
 import { type HostRequest, hostUrl, sendRequest } from './request'
 import type { Secret } from './secret'
 
@@ -57,6 +58,12 @@ export class Credentials {
     return session.accessToken
   }
 
+  /** Trusted-runtime only: deployment tokens may be the socket's last-resort credential (§5.2). */
+  async sessionToken(): Promise<Secret | undefined> {
+    await this.#load()
+    return this.#session?.method === 'sessionToken' ? this.#session.accessToken : undefined
+  }
+
   /** The token that failed is compared again, so late 401s reuse a token already rotated. */
   async refresh(rejected: Secret): Promise<Secret> {
     await this.#load()
@@ -67,17 +74,23 @@ export class Credentials {
   }
 
   /** One refresh and one retry, even when the response explicitly says session_expired. */
-  async request(request: Omit<HostRequest, 'bearer'>): Promise<unknown> {
+  async request(
+    request: Omit<HostRequest, 'bearer'>,
+    options: { redactResponse?: boolean } = {}
+  ): Promise<unknown> {
     hostUrl(this.#config, request.path)
     const bearer = await this.bearer()
+    const secrets = [bearer, ...(this.#session?.refreshToken ? [this.#session.refreshToken] : [])]
+    const expose = (body: unknown) => options.redactResponse ? publicResponse(body, secrets) : body
     try {
-      return await sendRequest(this.#transport, this.#config, { ...request, bearer })
+      return expose(await sendRequest(this.#transport, this.#config, { ...request, bearer }))
     } catch (error) {
       if (!is401(error)) throw error
     }
     const retryBearer = await this.refresh(bearer)
+    secrets.push(retryBearer, ...(this.#session?.refreshToken ? [this.#session.refreshToken] : []))
     try {
-      return await sendRequest(this.#transport, this.#config, { ...request, bearer: retryBearer })
+      return expose(await sendRequest(this.#transport, this.#config, { ...request, bearer: retryBearer }))
     } catch (error) {
       if (!is401(error)) throw error
       if (this.#session?.accessToken === retryBearer) await this.#clear('expired')

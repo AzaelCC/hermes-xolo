@@ -1,13 +1,15 @@
-// Design 0001 §2–§4: the trusted runtime's view of one host. Tickets join it in §5.
+// Design 0001 §2–§5: the trusted runtime's view of one host and its JSON API.
 
 import type { BrowserLauncher, HttpTransport, LoopbackReceiver, Random, SecretStore } from './adapters'
 import type { AuthState, Identity } from './auth-types'
 import { signInWithBrowser } from './browser-sign-in'
 import { Credentials, signInFailed } from './credentials'
 import type { HostConfig } from './config'
+import type { GatewayTicket, HostApi, SocketPrep } from './host-api'
 import { type HostStatus, type Provider, parseProviders, parseStatus } from './public-endpoints'
-import { sendRequest } from './request'
+import { type HttpMethod, checkPath, customHeaders, hostUrl, sendRequest } from './request'
 import { Secret } from './secret'
+import { Tickets } from './tickets'
 
 export interface HostSessionAdapters {
   transport: HttpTransport
@@ -18,18 +20,22 @@ export interface HostSessionAdapters {
   random?: Random
 }
 
-export class HostSession {
+export class HostSession implements HostApi {
   readonly #config: HostConfig
   readonly #transport: HttpTransport
   readonly #adapters: HostSessionAdapters
   readonly #credentials: Credentials | undefined
+  readonly #tickets: Tickets | undefined
   #signIn: AbortController | undefined
 
   constructor(config: HostConfig, adapters: HostSessionAdapters) {
     this.#config = config
     this.#transport = adapters.transport
     this.#adapters = adapters
-    if (adapters.secretStore) this.#credentials = new Credentials(config, adapters.transport, adapters.secretStore)
+    if (adapters.secretStore) {
+      this.#credentials = new Credentials(config, adapters.transport, adapters.secretStore)
+      this.#tickets = new Tickets(config, adapters.transport, this.#credentials)
+    }
   }
 
   /** `GET /api/status`: reachability and version. */
@@ -73,6 +79,27 @@ export class HostSession {
   async signOut(): Promise<void> {
     this.#signIn?.abort()
     await this.#credentials?.signOut()
+  }
+
+  mintTicket(): Promise<GatewayTicket> {
+    if (!this.#tickets) return Promise.reject(signInFailed())
+    return this.#tickets.mint()
+  }
+
+  async request(method: HttpMethod, path: string, body?: unknown): Promise<unknown> {
+    // Validate before even loading credentials, including when the caller is signed out.
+    checkPath(path)
+    return this.#auth().request({ method, path, body }, { redactResponse: true })
+  }
+
+  async socketPrep(): Promise<SocketPrep> {
+    // hostUrl applies the same cleartext gate before any credential is revealed.
+    const url = new URL(hostUrl(this.#config, '/api/ws'))
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    if (this.#config.profile !== undefined) url.searchParams.set('profile', this.#config.profile)
+    const token = await this.#tickets?.socketToken()
+    if (token) url.searchParams.set('token', token.reveal())
+    return { url: url.href, headers: customHeaders(this.#config) }
   }
 
   #auth(): Credentials {
