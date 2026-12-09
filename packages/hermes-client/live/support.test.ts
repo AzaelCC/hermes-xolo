@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, resumeSettled } from './support'
+import {
+  check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, resumeSettled, waitForFreedRing
+} from './support'
 
 afterEach(() => vi.useRealTimers())
 
@@ -57,6 +59,37 @@ describe('live observations', () => {
     await vi.advanceTimersByTimeAsync(100)
     await result
     journal.push(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('waiting for a freed replay ring', () => {
+  it('keeps polling an overflowed ring and stops at the released watermark', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn()
+      .mockResolvedValueOnce({ events: [], latest_seq: 521, replay_epoch: 'epoch-1', truncated: true })
+      .mockResolvedValueOnce({ events: [], latest_seq: 0, replay_epoch: 'epoch-2', truncated: true })
+    const result = waitForFreedRing({ request }, 'runtime-1', 'epoch-1', 7, Date.now() + 90_000)
+    expect(request).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(250)
+    await expect(result).resolves.toBeUndefined()
+    expect(request.mock.calls).toEqual([
+      ['session.events.since', { session_id: 'runtime-1', last_seen: 7, replay_epoch: 'epoch-1' }],
+      ['session.events.since', { session_id: 'runtime-1', last_seen: 7, replay_epoch: 'epoch-1' }]
+    ])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('fails with fixed text when the ring never frees', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn().mockResolvedValue({
+      events: [], latest_seq: 521, replay_epoch: 'epoch-1', truncated: true
+    })
+    const result = expect(waitForFreedRing({ request }, 'runtime-1', 'epoch-1', 7, Date.now() + 1_000))
+      .rejects.toThrow('The host did not free the orphan’s replay ring before the deadline')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await result
+    expect(request).toHaveBeenCalledTimes(5)
     expect(vi.getTimerCount()).toBe(0)
   })
 })

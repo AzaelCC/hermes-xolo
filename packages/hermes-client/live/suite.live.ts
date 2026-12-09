@@ -5,7 +5,7 @@ import type {
 import { GatewayConnection, type ConnectionState, type GatewayEvent, type GatewayEventName } from '../src/gateway'
 import { HostSession, type HttpTransport, type SocketOpener } from '../src/host'
 import { MemorySecretStore } from '../src/testing'
-import { check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, resumeSettled } from './support'
+import { check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, resumeSettled, waitForFreedRing } from './support'
 
 function isEvent<K extends GatewayEventName>(event: GatewayEvent, type: K): event is GatewayEvent<K> {
   return event.type === type
@@ -177,20 +177,12 @@ test('the pinned Hermes Agent signs in, streams, and resumes after an orphan rea
 
     stage = 'confirming the freed replay ring'
     // A productive detached turn may outlive the grace; the host reaps it only
-    // after it finishes. Wait for evidence of the reap before asking for a snapshot.
+    // after it finishes. Wait for the answer only a released ring gives before
+    // resuming, which attaches a viewer and cancels a pending close.
     const deadline = Date.now() + 90_000
-    let freed = false
-    while (Date.now() < deadline) {
-      const replay = await connection.request<{ events: unknown[]; truncated: boolean }>('session.events.since', {
-        session_id: dropped.session_id, last_seen: lastSeen, replay_epoch: dropped.replay_epoch
-      })
-      if (replay.truncated && replay.events.length === 0) { freed = true; break }
-      await new Promise<void>(resolve => setTimeout(resolve, 250))
-    }
-    check(freed, 'The host did not free the orphan’s replay ring; check the configured grace.')
+    await waitForFreedRing(connection, dropped.session_id, dropped.replay_epoch, lastSeen, deadline)
 
     stage = 'session.resume and authoritative transcript recovery'
-    // An overflowed ring answers like a freed one, so the reply may still be streaming.
     const resumed = await resumeSettled(connection, dropped.stored_session_id, deadline)
     check(resumed.running !== true, 'The turn did not settle before the deadline.')
     check(resumed.session_id, 'Resume did not return a runtime id.')

@@ -133,11 +133,12 @@ non-zero and names both variables. The URL must have no credentials, query or fr
 HTTP is allowed only where the client's existing local-host cleartext gate permits it.
 
 `XOLO_LIVE_ORPHAN_GRACE_MS` defaults to 300000 and must match the host's grace, in milliseconds. The suite keeps the
-socket down longer than that grace, waits until replay answers `truncated` with no events, then
-repeats `session.resume` until the turn has settled, all within 90 seconds of reconnecting.
-A freed replay ring gives that answer, and so does a ring that a long reply has overflowed while
-still streaming. In the second case the host has not finished the reap, and resuming cancels it:
-a pass then proves recovery after an outage longer than the grace, not that the session was reaped.
+socket down longer than that grace, then polls `session.events.since` until the host has freed the orphan's replay
+ring, all within 90 seconds of reconnecting. Only a freed ring answers `latest_seq: 0` under a new `replay_epoch`;
+the suite then repeats `session.resume` until the turn has settled. A ring that a long reply has overflowed answers
+`truncated` with no events but keeps its watermark, so the suite keeps waiting instead of resuming and cancelling
+the host's pending close. If the ring is not freed in time, the run fails. The wait uses `session.events.since`,
+which reads the ring without attaching a viewer; `session.resume` is the call that would attach one.
 
 On success, the suite has checked status, providers, deployment-token sign-in, ticket refusal and
 fallback, `gateway.ready.replay_epoch`, `client.capabilities`, session listing, streaming to

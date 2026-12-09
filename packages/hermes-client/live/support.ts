@@ -1,4 +1,4 @@
-import type { CanonicalSnapshot } from '@xolo/hermes-vendored/gateway-contract.generated'
+import type { CanonicalEventsResult, CanonicalSnapshot } from '@xolo/hermes-vendored/gateway-contract.generated'
 import type { GatewayConnection } from '../src/gateway'
 import { Secret } from '../src/secret.ts'
 
@@ -63,6 +63,34 @@ export class Journal<T> {
       this.#listeners.add(inspect)
       inspect()
     })
+  }
+}
+
+/**
+ * Poll `session.events.since` until the host has released the session's replay ring, or `deadline`
+ * (epoch milliseconds) passes.
+ *
+ * A released ring answers `latest_seq: 0` under a new `replay_epoch`: the release purges the ring
+ * and its counters. A ring that a long reply overflowed also answers `truncated` with no events,
+ * but keeps its watermark, so only the former proves the reap. This read attaches no viewer, so it
+ * cannot cancel the host's pending orphan close the way `session.resume` would.
+ */
+export async function waitForFreedRing(
+  connection: Pick<GatewayConnection, 'request'>,
+  sessionId: string,
+  replayEpoch: string,
+  lastSeen: number,
+  deadline: number
+): Promise<void> {
+  for (;;) {
+    const replay = await connection.request<CanonicalEventsResult>('session.events.since', {
+      session_id: sessionId, last_seen: lastSeen, replay_epoch: replayEpoch
+    })
+    if (replay.latest_seq === 0 && replay.replay_epoch !== replayEpoch) return
+    if (Date.now() >= deadline) {
+      throw new LiveCheckError('The host did not free the orphan’s replay ring before the deadline; check the configured grace.')
+    }
+    await new Promise<void>(resolve => setTimeout(resolve, 250))
   }
 }
 
