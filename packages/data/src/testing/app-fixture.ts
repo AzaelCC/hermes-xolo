@@ -6,6 +6,9 @@ import { MemoryDocumentStore } from './memory-document-store'
 
 const install: InstallDocument = { schema: 1, installId: 'test-install', createdAt: 1 }
 
+/** install is absent on a fresh install or a reinstall; the other three are what a read reports. */
+export type InstallState = 'absent' | 'ok' | 'unreadable' | 'newer'
+
 let calls = 0
 
 /** Distinct bytes for host ids without real randomness, even across instances. */
@@ -25,9 +28,15 @@ export function createTestAppApi(options: Partial<Pick<AppApiOptions, 'secretsPe
   documents?: MemoryDocumentStore
   store?: MemorySecretStore
   transport?: FakeTransport
+  /** The install document the app starts with; `ok` unless an existing document says otherwise. */
+  install?: InstallState
 } = {}) {
   const documents = options.documents ?? new MemoryDocumentStore()
-  if (!documents.values.has('install')) documents.values.set('install', JSON.stringify(install))
+  if (!documents.values.has('install')) {
+    if (options.install === 'unreadable') documents.values.set('install', '{')
+    else if (options.install === 'newer') documents.values.set('install', JSON.stringify({ schema: 2 }))
+    else if (options.install !== 'absent') documents.values.set('install', JSON.stringify(install))
+  }
   const store = options.store ?? new MemorySecretStore()
   const transport = options.transport ?? new FakeTransport()
   const secrets = new IndexedSecretStore({ store, documents, createInstall: () => install })

@@ -9,8 +9,8 @@ import {
   type AppApiBridge, type AppApiHandler, type AppApiMethod
 } from './ipc'
 import type { InstallDocument, SessionListDocument } from './model'
-import { headerSecretKey, IndexedSecretStore } from './secrets'
-import { countingRandom, MemoryDocumentStore } from './testing'
+import { headerSecretKey, IndexedSecretStore, SECRET_HOST_INDEX, authSecretKey } from './secrets'
+import { countingRandom, createTestAppApi, MemoryDocumentStore } from './testing'
 
 const HEADER_VALUE = 'ipc-header-value-only-in-main-5d1e'
 const TOKEN = 'ipc-session-token-only-in-main-a04b'
@@ -262,6 +262,54 @@ describe('AppApi over IPC', () => {
     await raw('hosts.add', [{ ...draft(), extra: 'dropped', headers: [{ name: 'X-A', value: 'v', more: 1 }] }])
     expect(add).toHaveBeenCalledWith({
       baseUrl: 'https://hermes.example', allowCleartext: false, profile: 'work', headers: [{ name: 'X-A', value: 'v' }]
+    })
+  })
+
+  describe('the install document', () => {
+    it.each(['unreadable', 'newer'] as const)(
+      'refuses host calls through the proxy while it is %s, and reset recovers',
+      async state => {
+        const fixture = createTestAppApi({ install: state })
+        const { proxy } = wire(fixture.api)
+        const bytes = fixture.documents.values.get('install')
+
+        expect(await kindOf(proxy.hosts.list())).toBe(state)
+        expect(await kindOf(proxy.hosts.add(draft()))).toBe(state)
+        expect(await kindOf(proxy.hosts.markUsed('h'))).toBe(state)
+        expect(await kindOf(proxy.host('h').status())).toBe(state)
+        expect(fixture.documents.values.get('install')).toBe(bytes)
+
+        await proxy.reset()
+
+        expect(await proxy.hosts.list()).toEqual([])
+        const id = await proxy.hosts.add(draft())
+        expect((await proxy.hosts.list()).map(host => host.id)).toEqual([id])
+        expect(fixture.documents.values.has('install')).toBe(true)
+      }
+    )
+
+    it('runs the reinstall cleanup before hosts.list answers when install is absent', async () => {
+      const store = new MemorySecretStore()
+      store.values.set(SECRET_HOST_INDEX, JSON.stringify(['old-host']))
+      store.values.set(authSecretKey('old-host'), TOKEN)
+      const fixture = createTestAppApi({ install: 'absent', store })
+      const { proxy } = wire(fixture.api)
+
+      expect(await proxy.hosts.list()).toEqual([])
+
+      expect(store.values.size).toBe(0)
+      expect(fixture.documents.values.has('install')).toBe(true)
+    })
+
+    it('leaves an ok install alone', async () => {
+      const fixture = createTestAppApi({ install: 'ok' })
+      const { proxy } = wire(fixture.api)
+      const bytes = fixture.documents.values.get('install')
+
+      const id = await proxy.hosts.add(draft())
+
+      expect(await proxy.hosts.list()).toMatchObject([{ id }])
+      expect(fixture.documents.values.get('install')).toBe(bytes)
     })
   })
 })
