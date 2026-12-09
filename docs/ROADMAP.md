@@ -51,7 +51,7 @@ to what the gateway reports, and pleasant to read.
 
 - The PRD's eight scenarios run end to end. On desktop, the one at the desk runs without the mouse.
 - For each Phase 1 feature in the PRD's survey of reference clients, Xolo does what Hermes Desktop
-  does, as well.
+  does, as well, within what the PRD's requirements and non-goals set for it.
 - Every requirement of the PRD holds. The live suite covers approving, answering a question,
   steering, queueing, stopping, retrying, editing and resending, attaching, switching model and a
   reconnect mid-turn, and passes.
@@ -122,10 +122,11 @@ own instead of a plugin of its own, and how that sits with
 Bots, rooms, kanban, cron, artifacts, Health Connect, Apple Watch, Wear OS, CarPlay, Android Auto.
 From the survey of reference clients in [PRD 0001](prd/0001-chat.md#appendix-reference-clients):
 
-- Chat: slash commands and a command palette, a subagent panel, branching, usage and context
-  meters, reactions and quoting, pinned and unread sessions, the turn's todo list, side questions
-  and background tasks, exporting a chat, plugin cards drawn the plugin's way, and answering
-  sudo, secret and password-manager prompts.
+- Chat: slash commands and a command palette, `@` file references, a subagent panel, branching,
+  usage and context meters, reactions, quoting and pinned replies, pinned and unread sessions, the
+  turn's todo list, side questions and background tasks, exporting a chat, recording a video to
+  attach, plugin cards drawn the plugin's way, and answering sudo, secret and password-manager
+  prompts.
 - Managing the host: profiles, models, providers and keys, skills, tools, MCP servers and plugins.
 - The workspace: projects and worktrees, files, a terminal, review, and the agent's own screen and
   browser.
