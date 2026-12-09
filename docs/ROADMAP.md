@@ -45,21 +45,40 @@ Hermes Agent at the pinned commit (design 0002 §9).
 **Goal.** Chat with Hermes Agent on every platform as well as on any other client: fast, faithful
 to what the gateway reports, and pleasant to read.
 
-**Exit criteria.** Set by the Phase 1 PRD.
+**Exit criteria.** From [PRD 0001](prd/0001-chat.md#acceptance). Each one holds on iPhone or iPad
+(development build), Android, Windows, macOS and Linux, against a Hermes Agent at the pinned version
+(v1.0.0 once [#6](https://github.com/AzaelCC/hermes-xolo/issues/6) lands).
+
+- The PRD's eight scenarios run end to end. On desktop, the one at the desk runs without the mouse.
+- For each Phase 1 feature in the PRD's survey of reference clients, Xolo does what Hermes Desktop
+  does, as well.
+- Every requirement of the PRD holds. The live suite covers approving, answering a question,
+  steering, queueing, stopping, retrying, editing and resending, attaching, switching model and a
+  reconnect mid-turn, and passes.
+- A first pre-release is published from CI: desktop builds for macOS, Windows and Linux, and an
+  Android APK. Each installs on a machine or phone that never had Xolo, and chats. iOS follows once
+  the Apple Developer Program is revisited.
+- CI is green, `ARCHITECTURE.md` describes what was built, and the PRD is marked Shipped.
 
 **Features.**
 
 | Feature | PRD | Design | Issue |
 |---|---|---|---|
 | Publish Xolo as a public repository | n/a | n/a (repository work) | [AzaelCC/xolo-archive#89](https://github.com/AzaelCC/xolo-archive/issues/89), in the archive |
+| Design language and restyle | [0001](prd/0001-chat.md) R1–R7 | 0003, from the spike | [#3](https://github.com/AzaelCC/hermes-xolo/issues/3) (spike) |
+| Session list and history, with an offline copy | [0001](prd/0001-chat.md) R8–R21 | To come | Once sliced |
+| Rich transcript | [0001](prd/0001-chat.md) R22–R38, R60–R61 | To come | Once sliced |
+| Approvals and questions inline | [0001](prd/0001-chat.md) R39–R44 | To come | Once sliced |
+| Composer: stop, steer, queue, model | [0001](prd/0001-chat.md) R45–R51 | To come | Once sliced |
+| Attachments | [0001](prd/0001-chat.md) R52–R56 | To come | Once sliced |
+| Desktop layout and keyboard | [0001](prd/0001-chat.md) R57–R59 | To come | Once sliced |
+| First pre-release | [0001](prd/0001-chat.md) R62–R63 | To come | Once sliced |
 
-This feature's issues are in the private archive `AzaelCC/xolo-archive`, the repository as it was
+The first row's issues are in the private archive `AzaelCC/xolo-archive`, the repository as it was
 before the move. They close there and do not move to this repository.
 
-**Candidate features**, to be shaped in the PRD: the session list and history, streaming
-transcript, rich content (Markdown with code, math, Mermaid and previews, in the Expo DOM
-component the spike proved), attachments, steer, queue and stop, model switching,
-approvals and clarify requests inline, and desktop layouts (sidebar, windows, keyboard shortcuts).
+The designs follow the PRD and the re-pin to Hermes Agent v1.0.0. Deferred from Phase 1 by the
+PRD: several desktop windows (Phase 3), slash commands, a subagent panel and branching (Later).
 
 ## Phase 2: Push
 
@@ -72,8 +91,14 @@ with actions on each platform:
 - iPhone and iPad: APNs through the relay (needs the Apple Developer Program).
 - Android: FCM through the relay, and UnifiedPush straight from the host.
 - Desktop: notifications from the running app, which stays in the menu bar or tray.
+- Everywhere: approve or answer from the notification, and a badge counting what waits on you.
 
-The shape is in [ARCHITECTURE.md › Push](ARCHITECTURE.md#push-phase-2).
+The shape is in [ARCHITECTURE.md › Push](ARCHITECTURE.md#push-phase-2). Open before this phase is
+shaped ([PRD 0001, open question 1](prd/0001-chat.md#open-questions)): Hermes Agent v1.0.0
+installs the official `hermes-mobile-app-connector` plugin by default, which already pushes
+through a relay the app pairs it with. The question is whether Xolo uses it, with a relay of its
+own instead of a plugin of its own, and how that sits with
+[ADR 0002](adr/0002-depend-on-hermes-only.md).
 
 ## Phase 3: Platform strengths
 
@@ -85,12 +110,25 @@ The shape is in [ARCHITECTURE.md › Push](ARCHITECTURE.md#push-phase-2).
   device, and Qwen Live and Gemini Live through Xolo's plugin. Spike [archive #51](https://github.com/AzaelCC/xolo-archive/issues/51) settles how the other
   providers connect (and whether one call client covers them all), what their audio costs on
   mobile, and whether live voice moves ahead of push as the plugin's first feature.
+- Everywhere: reading replies aloud.
 - iPhone and iPad: share extension, widgets, Live Activities, Shortcuts, CallKit for calls.
+- iPad and Android with a keyboard: the desktop's shortcuts; two chats side by side.
 - Android: share target, Quick Settings tile, widgets, Material You, foldables, progress
   notifications.
-- Desktop: menu bar or tray, a global shortcut, several windows.
+- Desktop: menu bar or tray, a global shortcut, several windows, a quick-ask window.
 
 ## Later
 
 Bots, rooms, kanban, cron, artifacts, Health Connect, Apple Watch, Wear OS, CarPlay, Android Auto.
+From the survey of reference clients in [PRD 0001](prd/0001-chat.md#appendix-reference-clients):
+
+- Chat: slash commands and a command palette, a subagent panel, branching, usage and context
+  meters, reactions and quoting, pinned and unread sessions, the turn's todo list, side questions
+  and background tasks, exporting a chat, and answering sudo, secret and password-manager prompts.
+- Managing the host: profiles, models, providers and keys, skills, tools, MCP servers and plugins.
+- The workspace: projects and worktrees, files, a terminal, review, and the agent's own screen and
+  browser.
+- Device data for the agent (calendar, reminders, health, contacts, location), which waits on
+  Phase 2's question about the official connector.
+
 Each becomes a phase or joins one when it is shaped.
