@@ -1,6 +1,6 @@
 # ADR 0005: Xolo is one TypeScript app: Expo React Native on mobile, Electron on desktop
 
-- **Status:** Accepted (spike [#22](https://github.com/AzaelCC/xolo-archive/issues/22) was a go)
+- **Status:** Accepted (spike [archive #22](https://github.com/AzaelCC/xolo-archive/issues/22) was a go)
 - **Date:** 2026-12-06; spike results 2026-12-07
 
 ## Context
@@ -48,7 +48,7 @@ Android, and the same app built with react-native-web and packaged in Electron f
 and Linux. We use Hermes' own TypeScript contract types, JSON-RPC channel and gateway client,
 vendored unchanged at the pinned commit. Per-platform code stays thin and behind interfaces:
 native modules (Swift, Kotlin) on mobile, Electron's main process on desktop. Spike
-[#22](https://github.com/AzaelCC/xolo-archive/issues/22) tested this on every device available; its
+[archive #22](https://github.com/AzaelCC/xolo-archive/issues/22) tested this on every device available; its
 results are recorded below. It was a go, and it fixes these parts of the shape:
 
 - **Mobile runs as Expo dev builds**, not in Expo Go: sign-in needs a native module of our own.
@@ -65,7 +65,7 @@ results are recorded below. It was a go, and it fixes these parts of the shape:
 
 ## Spike results
 
-From spike [#22](https://github.com/AzaelCC/xolo-archive/issues/22), run 2026-12-06 to 2026-12-07 (time box
+From spike [archive #22](https://github.com/AzaelCC/xolo-archive/issues/22), run 2026-12-06 to 2026-12-07 (time box
 ending 2026-12-16).
 
 **Verdict: go.** No item failed on any device. Every item passed, or passed in the part that was
@@ -188,7 +188,8 @@ Live on Android: the same fallback minted a ticket and the socket reached `open`
 
 **4. Stream and recover.** The replay logic is Hermes' and passes its own tests and the portable
 scenario (item 1). Live on macOS, unattended: the app streams a long reply. After 15 deltas the
-connection to the host is frozen for 50 s, a silent stall like airplane mode, then killed and restarted.
+connection to the host is frozen for 50 s, a silent stall like airplane mode, then killed and
+restarted.
 
 - The client side passed. The 45 s heartbeat deadline caught the stall. Reconnects failed while
   the network was down, then a fresh ticket reconnected. The client then asked
@@ -463,7 +464,7 @@ What changes once this is accepted (each is a follow-up PR, not part of this one
   roadmap.
 - Designs [0001](../design/0001-hermes-client.md) and [0002](../design/0002-device-data-and-first-app.md)
   are rewritten for TypeScript; `ARCHITECTURE.md`, `AGENTS.md`, `ROADMAP.md` and `README.md` are
-  updated; Phase 0 is re-sliced (#1–#7 are paused, blocked by #22).
+  updated; Phase 0 is re-sliced (archive issues #1–#7 are paused, blocked by archive #22).
 - `android/` and its Kotlin code are deleted. That work is given no weight in this decision.
 
 ## Alternatives

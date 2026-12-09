@@ -79,4 +79,4 @@ deadline (120 s; 300 s for `approval.respond`) into `timeout`.
 `wake()` skips a pending retry delay, or probes an open socket with `gateway.ping` (2 s): any
 JSON-RPC answer keeps the socket and resyncs the shown sessions, anything else replaces the socket
 at once. It does nothing in `idle`, `stopped` or `signInRequired`. The connection does not watch
-the auth state: after a sign-out an open socket stays open until its owner calls `stop()` (#97).
+the auth state: after a sign-out an open socket stays open until its owner calls `stop()` ([archive #97](https://github.com/AzaelCC/xolo-archive/issues/97)).

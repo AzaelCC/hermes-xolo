@@ -1,5 +1,5 @@
 // Design 0002 §7.2: the mobile column of the platform adapters. The loopback receiver is our own
-// Expo module, apps/app/modules/loopback-receiver (#44).
+// Expo module, apps/app/modules/loopback-receiver (archive #44).
 
 import Storage from 'expo-sqlite/kv-store'
 

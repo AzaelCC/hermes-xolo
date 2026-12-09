@@ -9,9 +9,9 @@ Changes to this file go through a PR the maintainer merges.
 
 | Phase | Status | Milestone |
 |---|---|---|
-| [0. Foundation](#phase-0-foundation) | In progress | [Phase 0: Foundation](https://github.com/AzaelCC/xolo-archive/milestone/1) |
-| [1. Chat](#phase-1-chat) | Not started | [Phase 1: Chat](https://github.com/AzaelCC/xolo-archive/milestone/2) |
-| [2. Push](#phase-2-push) | Not started | [Phase 2: Push](https://github.com/AzaelCC/xolo-archive/milestone/3) |
+| [0. Foundation](#phase-0-foundation) | Done | [Phase 0: Foundation, in the archive](https://github.com/AzaelCC/xolo-archive/milestone/1) |
+| [1. Chat](#phase-1-chat) | In progress | [Phase 1: Chat](https://github.com/AzaelCC/hermes-xolo/issues?q=milestone%3A%22Phase%201%3A%20Chat%22) |
+| [2. Push](#phase-2-push) | Not started | [Phase 2: Push](https://github.com/AzaelCC/hermes-xolo/issues?q=milestone%3A%22Phase%202%3A%20Push%22) |
 | [3. Platform strengths](#phase-3-platform-strengths) | Not started | (not yet created) |
 
 ## Phase 0: Foundation
@@ -35,10 +35,10 @@ Hermes Agent at the pinned commit (design 0002 §9).
 
 | Feature | PRD | Design | Issue |
 |---|---|---|---|
-| Platform spike: one TypeScript app | n/a | [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) | [#22](https://github.com/AzaelCC/xolo-archive/issues/22) (done) |
-| Workspace, vendored Hermes Agent client, CI | n/a | [ADR 0006](adr/0006-vendor-hermes-typescript.md) | [#28](https://github.com/AzaelCC/xolo-archive/issues/28) |
-| Connect, sign in and stay connected | n/a | [0001](design/0001-hermes-client.md) | [#9](https://github.com/AzaelCC/xolo-archive/issues/9) |
-| On-device data and the first end-to-end app | n/a | [0002](design/0002-device-data-and-first-app.md) | [#10](https://github.com/AzaelCC/xolo-archive/issues/10) |
+| Platform spike: one TypeScript app | n/a | [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) | [archive #22](https://github.com/AzaelCC/xolo-archive/issues/22) (done) |
+| Workspace, vendored Hermes Agent client, CI | n/a | [ADR 0006](adr/0006-vendor-hermes-typescript.md) | [archive #28](https://github.com/AzaelCC/xolo-archive/issues/28) |
+| Connect, sign in and stay connected | n/a | [0001](design/0001-hermes-client.md) | [archive #9](https://github.com/AzaelCC/xolo-archive/issues/9) |
+| On-device data and the first end-to-end app | n/a | [0002](design/0002-device-data-and-first-app.md) | [archive #10](https://github.com/AzaelCC/xolo-archive/issues/10) |
 
 ## Phase 1: Chat
 
@@ -82,7 +82,7 @@ The shape is in [ARCHITECTURE.md › Push](ARCHITECTURE.md#push-phase-2).
 **Candidate features:**
 
 - Everywhere: live voice. GPT-Live through Hermes Agent's core, which the spike proved on every
-  device, and Qwen Live and Gemini Live through Xolo's plugin. Spike #51 settles how the other
+  device, and Qwen Live and Gemini Live through Xolo's plugin. Spike [archive #51](https://github.com/AzaelCC/xolo-archive/issues/51) settles how the other
   providers connect (and whether one call client covers them all), what their audio costs on
   mobile, and whether live voice moves ahead of push as the plugin's first feature.
 - iPhone and iPad: share extension, widgets, Live Activities, Shortcuts, CallKit for calls.

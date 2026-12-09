@@ -52,6 +52,13 @@ numbered (`0001-short-name.md`) and numbers are never reused.
 | `ARCHITECTURE.md` | The system as it is today, linking the ADRs behind it | (always current) | In the same PR as the code that changes it |
 | `ROADMAP.md` | Phases: goal, exit criteria, features | Per phase: Not started, In progress, Done | Through a PR the maintainer merges |
 
+One exception to the last column: an edit that only removes personal or installation details, or
+repoints references after the repository moves, may change any document, whatever its status. The
+PR says what changed. An installation detail is how one person's machines and network are arranged:
+where a host runs, how it is reached, which tunnel, proxy or tailnet, which account or provider was
+configured. What a result depends on stays: Hermes Agent's version, HTTPS or `wss`, the platform
+and OS version, device models.
+
 When each is needed:
 
 - **PRD:** a feature with user-facing behaviour or a scope question. Infrastructure skips it.

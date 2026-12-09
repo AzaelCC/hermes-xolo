@@ -127,8 +127,8 @@ Draft, stop and say so.
    file.
 4. Once the maintainer approves the table, write each brief in the sections of
    `.github/ISSUE_TEMPLATE/task.yml` (Goal, Design, Context, In scope, Shared files, Out of scope,
-   Acceptance criteria, How to verify), with #35 as the model. Add only what the design leaves
-   open. Every link points at `main`.
+   Acceptance criteria, How to verify), with issue #35 of `AzaelCC/xolo-archive` as the model. Add
+   only what the design leaves open. Every link points at `main`.
 5. Create everything, then run `node scripts/plan.mjs` and check the new waves match the table.
    The maintainer skims new slices and can veto any of them.
 

@@ -3,7 +3,7 @@
 //
 // What onBeforeSendHeaders can tell apart is the upgrade's URL and the window that opened it. It
 // does not see Sec-WebSocket-Protocol, so not the ticket. The URL's query (profile, and a pasted
-// token's `token=`) is there, but registrations carry only the prefix (the #40 contract), so the
+// token's `token=`) is there, but registrations carry only the prefix (the contract of archive issue #40), so the
 // query cannot be matched either. Hosts that share a base URL thus share the socket endpoint,
 // whatever their profile or credentials. A registration is therefore one-shot (the
 // next matching upgrade takes it), and a registration whose headers differ from one still waiting

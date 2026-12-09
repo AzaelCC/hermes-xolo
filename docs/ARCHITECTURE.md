@@ -244,7 +244,7 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
   host's eight custom header values. Secret operations share a queue. After a reinstall, the
   first secret access finds the absent install marker, removes indexed keys that survived and
   writes a new marker. The startup gap for unreadable or newer install records is tracked in
-  [#110](https://github.com/AzaelCC/xolo-archive/issues/110).
+  [archive #110](https://github.com/AzaelCC/xolo-archive/issues/110).
 - Mobile uses `expo-secure-store` with device-only Keychain items on iOS and backup exclusions on
   Android. Desktop main uses async `safeStorage` and writes base64 ciphertext to `secrets.json`
   (mode `0600`). On Linux with the `basic_text` backend, secrets stay in memory and Hosts warns
@@ -257,7 +257,7 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
 
 ## Live voice
 
-Proven in spike #22; not built yet, and not on the roadmap before Phase 3. Hermes Agent's GPT-Live
+Proven in spike [archive #22](https://github.com/AzaelCC/xolo-archive/issues/22); not built yet, and not on the roadmap before Phase 3. Hermes Agent's GPT-Live
 runs over WebRTC: one call client, with Chromium's WebRTC on desktop and `react-native-webrtc` on
 mobile passed in. The client must run the live model's delegations through the gateway, or calls
 stall. Each host needs an OpenAI API key, billed per second of call.
@@ -297,8 +297,8 @@ Not built yet; the shape below is the plan.
   and the Android receiver on a physical phone. The maintainer verified the first-app flows on
   iPad Air, Galaxy S23+, macOS and Windows 11.
   Linux checks, including sign-in without a keyring, remain pending and were accepted as
-  non-blocking. [Device sign-off](https://github.com/AzaelCC/xolo-archive/issues/50#issuecomment-7534162433)
-  · [Windows follow-up](https://github.com/AzaelCC/xolo-archive/issues/50#issuecomment-7535509228)
+  non-blocking. [Device sign-off, archive #50](https://github.com/AzaelCC/xolo-archive/issues/50#issuecomment-7534162433)
+  · [Windows follow-up, archive #50](https://github.com/AzaelCC/xolo-archive/issues/50#issuecomment-7535509228)
 - CI runs type-check, lint, unit tests, the web, Android and iOS bundles and the pin check on Linux
   for pushes to main and for PRs. Windows and macOS run on demand. A second Linux job generates
   the Android project from clean and runs the native modules' JVM unit tests.

@@ -19,7 +19,7 @@ Hermes keeps four MIT-licensed files in `apps/shared/src` that a client needs:
 - `json-rpc-gateway.ts`: the gateway client, with reconnect and event replay;
 - `gateway-events.ts`: the event types.
 
-They import only each other and no browser or Node API. Spike #22 (ADR 0005, Spike results item 1)
+They import only each other and no browser or Node API. Spike [archive #22](https://github.com/AzaelCC/xolo-archive/issues/22) (ADR 0005, Spike results item 1)
 vendored them with zero edits. They type-checked under strict TypeScript, Hermes' own tests for them
 (44) passed against the copy, and they ran on the Hermes JS engine on Android and iOS and in Electron
 on macOS and Windows. Two settings were needed, both in our configuration, not in the files: Metro
