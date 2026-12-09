@@ -7,10 +7,10 @@ built, and the principles it rests on. Individual decisions and their reasons ar
 [ROADMAP.md](ROADMAP.md). Update this file in the same PR as the code that changes what it
 describes.
 
-**Built so far:** the pnpm workspace and CI, the vendored Hermes Agent client, `@xolo/hermes-client`
-(connect, sign in and stay connected), the first app screens for adding and removing hosts and
-signing in, and the sessions and session screens with the connection lifecycle. Until a part is
-built, its section describes the design and says so.
+**Built so far:** the pnpm workspace and CI, the vendored Hermes Agent client,
+`@xolo/hermes-client`, and the first app on mobile and desktop. The app saves hosts and session
+lists on device, streams replies and resumes the open conversation after a disconnect. Sections
+covering future work say so explicitly. [First-app design](design/0002-device-data-and-first-app.md).
 
 In this document "Hermes Agent", or "the host", is the server. "The Hermes engine" is React Native's
 JavaScript engine, which shares the name.
@@ -62,20 +62,20 @@ docs/        roadmap, workflow, architecture, PRDs, designs, ADRs
 
 ## The app on each platform
 
-Decided in [ADR 0005](adr/0005-one-typescript-app-expo-and-electron.md) and proven by spike
-[#22](https://github.com/AzaelCC/xolo-archive/issues/22). Expo Router serves the Hosts, Add host and Sign in
-screens on both builds, with stores for the host list and per-host auth state. The Sessions and
-Session screens are built too, with stores for each host's `GatewayConnection` and its state, the
-session list and the open transcript, which resumes the session after every reconnect. The list
-shows cached rows first, then merges the canonical gateway's live and stored `session.list` rows
-by session ID, so saved conversations remain visible after a restart. At 768 dp and wider,
-the host’s sessions list stays beside the open transcript and both share the host’s connection.
-The host’s sessions layout holds that connection while resizing across the breakpoint.
-On narrower windows the sessions list and transcript use stacked navigation (design 0002 §7.6).
-The connection runs while the app is active and stops 30 s after it goes to the background on
-mobile; on desktop it runs while the app runs (design 0002 §7.5). Mobile builds its
-`AppApi` in-process with the Expo adapters. The Electron shell serves the same screens from
-`app://xolo` to a sandboxed window with a strict Content-Security-Policy.
+Expo Router serves the same five screens on mobile and desktop. Hosts lists saved hosts with their
+sign-in state. A signed-in host opens its sessions. Other hosts open Sign in. Add host accepts
+custom headers and offers a cleartext opt-in for eligible URLs.
+
+Sessions shows cached rows first, then refreshes from the host. If the gateway returns a live
+list, the app also requests stored conversations, merges by session ID and caches the latest 50.
+Opening a row resumes its transcript. A new session starts with `session.create`. The composer
+sends `prompt.submit`, and the plain-text transcript shows the reply as it streams.
+Approval and clarification prompts are declined with a notice in the open conversation.
+
+At 768 dp and wider, the host’s sessions list stays beside the open transcript. The sessions
+layout holds the connection while resizing across the breakpoint. Narrower windows stack the
+list and transcript. Hosts has its own route at every width.
+[Screen design](design/0002-device-data-and-first-app.md#76-screens)
 
 | Platform | How it runs |
 |---|---|
@@ -84,11 +84,13 @@ mobile; on desktop it runs while the app runs (design 0002 §7.5). Mobile builds
 
 Each runtime has two halves:
 
-- The **UI runtime** holds the screens and stores. It sees state, never secrets.
+- The **UI runtime** holds the screens, stores and gateway socket. Screens read host summaries,
+  sign-in state, connection state and session data through `useSyncExternalStore`.
 - The **trusted runtime** holds host configuration, HTTP, sign-in, secrets and the stored documents.
 
-On mobile both halves run in the app's one JavaScript runtime. On desktop they are two processes:
-the trusted half runs in Electron's main process and the UI in a sandboxed renderer, joined by one
+On mobile the native entry point builds `AppApi` with the Expo storage, HTTP, browser,
+cryptography and loopback adapters. Both halves run in one JavaScript runtime. On desktop the
+trusted half runs in Electron main and the UI in a sandboxed renderer, joined by one
 IPC bridge in the preload script. This split is forced, not chosen: Hermes Agent's CORS refuses the
 renderer's HTTP calls to a remote host, and Chromium's `WebSocket` cannot set headers. Hermes
 Desktop is built the same way. The gateway socket stays in the renderer; main adds the host's custom
@@ -102,17 +104,17 @@ Socket headers registered by `socketPrep` are used once, by the next upgrade fro
 to exactly that socket endpoint; hosts that share a base URL take turns, so each dial gets its own
 host's headers (design 0001 §7.3).
 
-Desktop main also provides `net.request` without following redirects (redirect bodies are empty), `node:crypto` randomness and hashing,
+Desktop main uses `net.request` with redirects disabled. Redirect responses have an empty body.
+Main also provides randomness and hashing through `node:crypto`, the system browser through
 `shell.openExternal`, and a `node:http` loopback receiver bound only to `127.0.0.1`. The receiver
 caps requests at 8 KiB, closes idle connections after 10 s, answers requests with the sign-in page
 and delivers only GET targets to the sign-in flow. `createDesktopAdapters` composes these adapters
 for the trusted runtime after Electron is ready.
 
-Native code (Swift, Kotlin) is thin and sits in Expo modules behind TypeScript interfaces. The spike
-needed two: the loopback receiver for sign-in, with a foreground service on Android, and the
-speakerphone switch for calls. Desktop's native needs are met by Electron's main process.
-Built: the loopback receiver, in `apps/app/modules/loopback-receiver`. Its Kotlin and Swift servers
-keep the HTTP handling apart from Expo, so the Kotlin one runs in JVM unit tests.
+Mobile browser sign-in uses the loopback receiver in `apps/app/modules/loopback-receiver`.
+Its Kotlin server uses `ServerSocket`, and its Swift server uses `NWListener`. Both listen on
+`127.0.0.1` on an ephemeral port. Android starts a short foreground service while the browser
+tab is in front. [Native sign-in decision](adr/0004-native-sign-in-with-loopback-redirect.md)
 
 ## Packages
 
@@ -126,12 +128,16 @@ point per runtime, so a runtime imports only what belongs in it:
 | `/ipc` | Desktop main and renderer | `serveHostApi` and `createHostApiProxy` |
 | `/testing` | Tests | `FakeTransport`, `MemorySecretStore`, `FakeGateway`, `FakeHostApi` |
 
-Every failure is a `HermesError` whose `detail` is plain JSON, so it crosses IPC as is.
+The host IPC proxy reconstructs a `HermesError` from its JSON detail. A repository error while
+building a host session crosses with its `DataError` kind so the renderer can distinguish a
+missing header value from an unknown host.
 
-`@xolo/data` documents, schema handling and indexed secret storage are built (design 0002 §3–§4).
-`HostRepository`, `SessionCache` and `AppApi` are built (design 0002 §5–§6), and so is `AppApi` over IPC. Dependencies point downward only, and packages are platform-free: what a platform
-provides comes in through adapter interfaces the apps implement. Lint enforces both for
-`packages/`.
+`@xolo/data` builds the trusted `AppApi` from a `DocumentStore`, an `IndexedSecretStore` and the
+platform's host-session adapters. `HostRepository` owns saved host settings, and `SessionCache`
+shares its write queue so a late refresh cannot restore a removed host's list. Calls through
+`AppApi.host(id)` create a `HostSession` on first use. `AppApi` forwards its auth changes with the
+host ID. Mobile calls this API directly. Electron main serves it through `@xolo/data/ipc`.
+Dependencies point downward, and lint enforces platform-free code in `packages/`.
 
 | Package | Job | Design |
 |---|---|---|
@@ -146,10 +152,14 @@ provides comes in through adapter interfaces the apps implement. Lint enforces b
 ## Principles
 
 - **All traffic to a host goes through `@xolo/hermes-client`.** The platforms are configured to
-  allow plain HTTP, and the client's check is the only gate. It allows cleartext only for Tailscale
-  (`100.64.0.0/10`, `*.ts.net`) and private LAN addresses, when the user opts in per host.
-- **The UI never sees secrets.** Passwords, session tokens, tickets and secret header values live in
-  the trusted runtime, wrapped in `Secret`. Screens and stores get state, not credentials.
+  allow plain HTTP. The client requires a per-host opt-in for loopback, private LAN and Tailscale
+  addresses or eligible local names.
+  [Cleartext rule](design/0001-hermes-client.md#32-transport-security).
+- **The UI never sees secrets.** The trusted runtime owns stored credentials and header values.
+  Screens and stores get sign-in state. The browser handles passwords, and the secure token and
+  header fields clear on submission. The socket opener receives the ticket or token-fallback URL
+  for a dial, plus upgrade headers on mobile.
+  [Socket preparation](design/0001-hermes-client.md#53-socket-preparation).
 - **Draw what the backend sends.** The transcript is a projection of the event stream. The client
   does not invent state the gateway did not report; optimistic UI is marked as such and reconciled.
 - **The host is the source of truth after a reconnect.** The vendored client replays missed events
@@ -159,8 +169,8 @@ provides comes in through adapter interfaces the apps implement. Lint enforces b
 
 ## The protocol layer
 
-Decision: [ADR 0006](adr/0006-vendor-hermes-typescript.md). The vendored package and the re-pin
-script are built; our code that reads frames is not.
+The vendored channel and gateway client decode the wire protocol. The app projects session
+snapshots and message events into the transcript. [ADR 0006](adr/0006-vendor-hermes-typescript.md).
 
 - Hermes Agent keeps the gateway contract's TypeScript types, generated from its Pydantic models,
   and its JSON-RPC channel and gateway client, in `apps/shared/src`. We copy those four files
@@ -173,43 +183,50 @@ script are built; our code that reads frames is not.
   `client.capabilities` handshake and the `gateway.ping` heartbeat. The gateway client replays
   missed events by sequence number after a reconnect, but never decides when to reconnect:
   `GatewayConnection` does (below).
-- Types are compile-time only. Our code that reads frames ignores unknown fields, tolerates unknown
-  enum values, and reports an event it cannot read instead of dropping the connection.
+- Types are compile-time only. The session store checks fields before using them. Unknown events
+  and malformed message deltas leave the connection running.
 
 ## Connections and sign-in
 
-Built in `@xolo/hermes-client`, to [design 0001](design/0001-hermes-client.md), which is
-Implemented; its closing notes (§11) list where the code differs from the design.
+`@xolo/hermes-client` owns sign-in and reconnects. The app owns when a connection runs and what
+gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) ·
+[First-app design](design/0002-device-data-and-first-app.md#75-connection-lifecycle)
 
-- Several hosts per install from day one in the data model, even if the first UI shows one.
+- Hosts lists up to 32 saved hosts per install. Each has its own configuration, sign-in state and
+  session-list cache. Opening a host marks it used. Changing its base URL through `AppApi` clears
+  its sign-in so the new host cannot receive credentials issued by the old one.
 - **Requests.** One `HostSession` per host, in the trusted runtime, builds every request: the base
   URL with its prefix, a path held to a rule that keeps it on that host, the host's custom headers
   minus the ones Hermes Agent manages, and the bearer. The cleartext gate runs first. Each request
   has one 45 s deadline, and no transport follows a redirect.
 - **Sign-in:** every interactive provider (password and OIDC alike) through the browser, with PKCE
   and a loopback redirect; the app never shows a password field. Otherwise, a pasted session token
-  ([ADR 0004](adr/0004-native-sign-in-with-loopback-redirect.md)). One sign-in runs at a time, and
-  signing in again requires signing out first. Cancel stops a pending browser sign-in and frees the
-  shared loopback receiver for another attempt.
+  ([ADR 0004](adr/0004-native-sign-in-with-loopback-redirect.md)). One sign-in runs at a time
+  per host. A browser flow holds the shared receiver. Other hosts can still use token sign-in.
+  Cancel releases the receiver for another attempt.
 - **Credentials.** The session is stored under `hermes.auth.<hostId>` in the platform's secret
   store. `Credentials` alone hands out the bearer: it refreshes a browser sign-in within 60 s of
   expiry, with one refresh shared by every caller, and retries a 401 once after refreshing. Screens
-  see `AuthState` and `Identity`, never a token. Sign-out is local.
+  receive `AuthState` and `Identity` as sign-in results. Sign-out is local.
 - **Tickets for the socket:** a fresh one before every dial, never cached. The web app's ticket
   where the host mints one, `/api/auth/ws-ticket` where it does not (a host running `gateway run`).
-  A pasted session token that neither mints for goes in the socket URL instead, the one place a
-  token reaches the UI runtime. A ticket rides in `Sec-WebSocket-Protocol`, never in the URL.
+  When neither endpoint mints a ticket for a pasted token, the socket opener receives a URL
+  containing that token. A minted ticket rides in `Sec-WebSocket-Protocol`.
 - **Staying connected.** One `GatewayConnection` per host, in the UI runtime, owns one vendored
-  gateway client for the host's lifetime, so replay cursors survive reconnects. It dials with
+  gateway client for the connection's lifetime, so replay cursors survive reconnects. It dials with
   full-jitter backoff from 300 ms to 15 s, starting over after a socket stayed open for 5 s. After
   a refused ticket or upgrade it checks the auth state, and stops in `signInRequired` once the
   sign-in is gone. Calls fail at once with `notConnected` while the socket is down; they are never
-  queued.
-- **Resync.** The UI tells the connection which sessions are on screen. After every reconnect,
-  once the vendored replay for those sessions has settled, `onResync` names them, and their stores
-  call `session.resume` and repaint from its transcript. `wake()`, for the app to call on returning
-  to the foreground, on resume from sleep or when the network comes back, probes the socket with
-  `gateway.ping` (2 s) and replaces it if it does not answer.
+  queued. The app shares a connection among the screens and layout using that host. Releasing the
+  last reference closes it.
+- **Resync.** After reconnect and replay, the store calls `session.resume` by stored session ID.
+  It adopts the returned runtime ID for events, keeps a partial reply if the snapshot reports a
+  running turn, and applies buffered events newer than the snapshot. `wake()` probes the socket
+  with `gateway.ping` (2 s).
+- **Platform lifecycle.** Mobile wakes on foreground or network return. After 30 s in the
+  background it stops the connection. If JS timers were suspended, it checks elapsed time on
+  return, rebuilds the connection and reloads the open session. Desktop wakes on system resume,
+  network return or the window becoming visible.
 - **Sign-out.** The connection does not watch the auth state. The app's connections store hears a
   sign-out or expiry from `AppApi.onAuthState` and closes the host's connection at once, holding a
   replacement in `signInRequired` until the host signs in again (design 0002 §7.5).
@@ -217,19 +234,23 @@ Implemented; its closing notes (§11) list where the code differs from the desig
 
 ## On-device data
 
-Designed in [design 0002](design/0002-device-data-and-first-app.md); document and secret-index logic,
-the desktop and mobile stores, the host repository, the session cache and `AppApi` are built.
-
-- Hosts and the session-list cache are small versioned JSON documents: in `expo-sqlite`'s key-value
-  store on mobile, in one atomically written file in Electron's main process on desktop.
-- Secrets: `expo-secure-store` on mobile, never in backups. Electron's `safeStorage` on desktop, in
-  main only. Desktop stores serialise changes and atomically replace `data.json` and the encrypted,
-  base64-encoded `secrets.json` (mode `0600`) in `userData`. With Linux’s `basic_text` backend, secrets
-  stay in memory; the adapter reports that sign-in will not survive a restart.
-- A document the app cannot read, or one from a newer version, is never overwritten; the user can
-  reset the app instead. Per-key deletion preserves a corrupt desktop container; only the explicit
-  `DocumentStore.reset()` operation atomically replaces it without reading it. Secret-file corruption
-  is erased and treated as signed out.
+- Versioned JSON documents hold the install marker, host settings and each host's latest session
+  list. Mobile uses `expo-sqlite/kv-store`. Electron main serialises writes and atomically
+  replaces `userData/data.json`. Transcripts are loaded from the host.
+- `IndexedSecretStore` stores host IDs under `xolo.hosts` before writing credentials or any of a
+  host's eight custom header values. Secret operations share a queue. After a reinstall, the
+  first secret access finds the absent install marker, removes indexed keys that survived and
+  writes a new marker. The startup gap for unreadable or newer install records is tracked in
+  [#110](https://github.com/AzaelCC/xolo-archive/issues/110).
+- Mobile uses `expo-secure-store` with device-only Keychain items on iOS and backup exclusions on
+  Android. Desktop main uses async `safeStorage` and writes base64 ciphertext to `secrets.json`
+  (mode `0600`). On Linux with the `basic_text` backend, secrets stay in memory and Hosts warns
+  that sign-in and header values last only until quit.
+- Ordinary writes preserve unreadable or newer documents. If the hosts document or desktop
+  document container is unreadable, or the hosts schema is newer, Hosts offers a confirmed reset.
+  Reset deletes secrets for hosts identifiable from the index or readable hosts document, then
+  clears the documents. Desktop can atomically replace a corrupt container during reset.
+  [Storage design and closing notes](design/0002-device-data-and-first-app.md)
 
 ## Live voice
 
@@ -260,17 +281,25 @@ Not built yet; the shape below is the plan.
   `@xolo/hermes-client/testing` provides a scripted HTTP transport, an in-memory secret store and
   a scripted gateway behind a fake socket opener. A test scans errors and printed objects for a
   known token, so a leaked secret fails the build.
+- The data tests inject storage failures and exercise migrations, index cleanup, repository and
+  cache ordering, and IPC error types. Desktop tests use temporary directories and a fake
+  `safeStorage`, including the memory-only Linux backend. React Native Testing Library exercises
+  the shared screens against fake hosts and gateways, including the 767/768 dp layout boundary.
 - Hermes Agent's own tests for the vendored files, unchanged.
 - A live suite against a real Hermes Agent, `pnpm test:live`, opt-in by URL and token and never
   part of `pnpm check` or CI. Against `gateway run`'s private listener, at the pin, it signs in with
   a session token, dials, streams a prompt, and recovers a drop longer than the host's orphan grace
   with `session.resume` ([LIVE_TESTS.md](LIVE_TESTS.md)).
-- Native modules: their platform unit tests where cheap, and the phase's exit criteria run by hand
-  on devices.
+- The Android loopback server has JVM tests. Browser sign-in exercised the Swift receiver on iPad
+  and the Android receiver on a physical phone. The maintainer verified the first-app flows on
+  iPad Air, Galaxy S23+, macOS and Windows 11.
+  Linux checks, including sign-in without a keyring, remain pending and were accepted as
+  non-blocking. [Device sign-off](https://github.com/AzaelCC/xolo-archive/issues/50#issuecomment-7534162433)
+  · [Windows follow-up](https://github.com/AzaelCC/xolo-archive/issues/50#issuecomment-7535509228)
 - CI runs type-check, lint, unit tests, the web, Android and iOS bundles and the pin check on Linux
-  for every push and PR; Windows and macOS on demand. A second Linux job generates the Android
-  project from clean and runs the native modules' JVM unit tests. iOS builds run on a macOS runner
-  on demand and for release tags.
+  for pushes to main and for PRs. Windows and macOS run on demand. A second Linux job generates
+  the Android project from clean and runs the native modules' JVM unit tests.
+  iOS builds run on a macOS runner on demand, for release tags and on PRs that change `ios.yml`.
 
 ## Phases
 

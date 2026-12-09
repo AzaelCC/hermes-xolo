@@ -1,6 +1,6 @@
 # Design 0002: On-device data and the first end-to-end app
 
-- **Status:** Accepted
+- **Status:** Implemented
 - **Feature issue:** [#10](https://github.com/AzaelCC/xolo-archive/issues/10)
 - **PRD:** n/a (Phase 0 proves the foundation; Phase 1's PRD shapes the real chat experience)
 - **Decisions:** [ADR 0004](../adr/0004-native-sign-in-with-loopback-redirect.md),
@@ -8,7 +8,8 @@
 - **Builds on:** [design 0001](0001-hermes-client.md)
 
 Sections are numbered so tasks can point at them. Code sketches show the shape other tasks rely on.
-This rewrite replaces the Kotlin design (see git history).
+This rewrite replaces the Kotlin design (see git history). Section 11 records the implementation
+and verification differences found at wrap-up.
 
 ## 1. Context and goals
 
@@ -345,8 +346,9 @@ connection goes through `@xolo/hermes-client`: that is a rule in `AGENTS.md`.
 
 ### 7.6 Screens
 
-Plain components, no custom design. The same screens on every platform; on a wide window the hosts
-and sessions lists sit beside the session.
+The same plain components run on every platform. At 768 dp and wider, the sessions list sits
+beside the open session or a “Pick a session” placeholder. Narrower windows stack the screens.
+Hosts has its own route at every width.
 
 | Screen | Does |
 |---|---|
@@ -379,11 +381,12 @@ server requests are answered `deny` and `cancelled`. Each prompt is declined, an
 
 - Secrets live in the `SecretStore` only (§4); documents hold none.
 - Screens and stores see `HostSummary` and `Identity`, never header values or `AuthSession`.
-- On desktop, secrets exist only in main (design 0001 §7, §8).
+- On desktop, main owns stored credentials and injects custom headers. The socket opener uses the
+  ticket or, for the deployment-token fallback, the prepared URL (design 0001 §5.3, §7, §8).
 - No secret in logs, crash reports or rendered error text; design 0001's `Secret` is used end to end.
 - The session-token and header-value fields use secure text entry and are cleared from component
   state as soon as the value is handed to `AppApi`.
-- Android `allowBackup` stays off for the secret store; iOS items are "this device only" (§4.1).
+- Android backup rules exclude the secure store. iOS items use the "this device only" class (§4.1).
 
 ## 9. Testing
 
@@ -393,10 +396,10 @@ server requests are answered `deny` and `cancelled`. Each prompt is declined, an
 | Key index | With a store that can fail any single write: after any failure, every stored key belongs to a host in `xolo.hosts`; concurrent writes for different hosts never drop an index entry |
 | Desktop `DocumentStore` and `SecretStore` | Node tests on a temporary directory: atomic writes, the write queue, a fake `safeStorage` including the `basic_text` case |
 | Mobile `SecretStore` options | Unit test that every call passes the `keychainAccessible` value of §4.1 |
-| `AppApi` over IPC | The in-memory `invoke` of design 0001 §9; checks that no method returns a secret |
+| `AppApi` over IPC | The in-memory `invoke` of design 0001 §9; checks that stored credentials and custom header values stay in main, with the socket preparation exceptions described in §11 |
 | Stores and screens | Vitest with fake `AppApi` and `GatewayConnection`, fake timers; React Native Testing Library for screen logic |
 | Native module | Its platform unit tests where cheap; sign-in checked on devices |
-| The whole app | The Phase 0 exit criteria, run by hand on iPhone or iPad, Android, Windows, macOS and Linux against a Hermes at the pin |
+| The whole app | Manual Phase 0 exit checks against Hermes Agent at the pin. Platform results and the pending Linux checks are recorded in §11. |
 
 ## 10. Alternatives considered
 
@@ -413,15 +416,77 @@ server requests are answered `deny` and `cancelled`. Each prompt is declined, an
 - **Biometric-protected secrets.** Would block background reconnects; an opt-in app lock can come
   later.
 
-## 11. Open questions and task map
+## 11. Answered question, closing notes and task map
 
 - `expo-sqlite/kv-store` in the react-native-web build: it builds once Metro lists `wasm` as an
-  asset extension (`apps/app/metro.config.js`), and the export then carries a Web Worker and the
-  641 KB `wa-sqlite.wasm`. The asynchronous API the app uses needs no `SharedArrayBuffer` (only the
-  synchronous calls do). Desktop still uses its own `DocumentStore` (§3), because its trusted half
-  is Electron main; web tests cannot use it either, since under Node the module is a no-op stub,
-  so they keep the in-memory store of §9. Settled in
-  [#45](https://github.com/AzaelCC/xolo-archive/issues/45).
+  asset extension (`apps/app/metro.config.js`). The test export that imported SQLite carried a
+  Web Worker and the 641 KB `wa-sqlite.wasm`. Only the synchronous API needs `SharedArrayBuffer`.
+  Desktop uses its own `DocumentStore` in Electron main (§3). Under Node the SQLite module is a
+  stub, so tests use the in-memory store. [Mobile adapter verification](https://github.com/AzaelCC/xolo-archive/pull/72)
+
+### Closing notes
+
+- **§3–§4.3 Startup and secret access.** Schema migrations run in memory and leave the stored bytes
+  untouched. The indexed secret store serialises reads as well as writes, including across wrappers
+  around the same backend. On mobile and desktop the store first checks `install` on secret
+  access. Hosts reads its own document independently, so a protected install record alone does
+  not bring up the reset screen. [Document and index implementation](https://github.com/AzaelCC/xolo-archive/pull/64)
+  · [Startup recovery follow-up](https://github.com/AzaelCC/xolo-archive/issues/110)
+- **§3, §6 Reset on desktop.** An unreadable `data.json` prevents ordinary writes and per-key
+  deletion. Confirmed reset clears secrets for identifiable hosts first, then replaces the whole
+  document file atomically. An unreadable `secrets.json` is cleared on read, while a single
+  undecryptable value is removed on its own. [Desktop stores](https://github.com/AzaelCC/xolo-archive/pull/69)
+- **§4.1, §8 Android backups.** Expo leaves Android's app-wide backup flag enabled. Its
+  backup and data-extraction rules exclude the SecureStore preferences used for credentials.
+  [Generated platform settings](https://github.com/AzaelCC/xolo-archive/pull/72)
+- **§5.1, §6 Host changes.** Changing the base URL signs the host out. For a same-URL edit,
+  `AppApi` waits for active calls to finish before replacing the host session. Updates replace
+  all custom header values. A missing value fails with `missingSecret` on mobile and across IPC.
+  The first app can add or remove a host. Re-entering a lost value for an existing host still
+  needs a UI. [Repository](https://github.com/AzaelCC/xolo-archive/pull/76)
+  · [IPC errors](https://github.com/AzaelCC/xolo-archive/pull/87) · [Header recovery](https://github.com/AzaelCC/xolo-archive/issues/111)
+- **§6, §7.2 Socket credentials and redirects.** The socket opener receives a ticket or the
+  prepared token URL, and on mobile it also receives the host's upgrade headers. Desktop main
+  registers headers for one matching upgrade from the app window. Registrations expire after
+  10 s, and different header sets for the same endpoint take turns. Mobile uses `expo/fetch` in
+  manual redirect mode. Desktop uses `net.request` because the pinned Electron's `net.fetch`
+  rejects manual redirects. [Mobile transport](https://github.com/AzaelCC/xolo-archive/pull/72)
+  · [Desktop transport](https://github.com/AzaelCC/xolo-archive/pull/69) · [IPC bridge](https://github.com/AzaelCC/xolo-archive/pull/82)
+- **§7.6 Browser sign-in.** A pending browser flow reserves the shared receiver. The active host
+  can cancel it and retry after cleanup. Other hosts identify the pending flow and can still
+  sign in with a pasted token. [Sign-in screens](https://github.com/AzaelCC/xolo-archive/pull/86)
+  · [Cancellation](https://github.com/AzaelCC/xolo-archive/pull/94)
+- **§7.5 Connection lifetime.** The last screen or layout to release a host closes its connection.
+  If mobile timers pause in the background, the 30 s check runs on return. The app replaces a
+  stopped connection and reloads the open session when its replacement connects. Sign-out and
+  expiry also close the socket immediately and hold the replacement for the next sign-in.
+  [Lifecycle](https://github.com/AzaelCC/xolo-archive/pull/93) · [Android background follow-up](https://github.com/AzaelCC/xolo-archive/issues/100)
+  · [Sign-out and expiry](https://github.com/AzaelCC/xolo-archive/pull/102)
+- **§5.2, §7.6 Saved sessions and layout.** The pinned gateway's live list omits saved
+  conversations after a restart. If the response declares live scope, the app also fetches stored
+  rows, gives live rows precedence for duplicate IDs, and caches the 50 most recently active.
+  An unscoped response takes one request. If the cache cannot be read or refreshed, the app can
+  still display the host's answer. At 768 dp the list becomes a sidebar and shares the
+  transcript's connection. Hosts stays on its own route. [Saved sessions](https://github.com/AzaelCC/xolo-archive/pull/105)
+  · [Wide layout](https://github.com/AzaelCC/xolo-archive/pull/107)
+- **§7.6–§7.7 Transcript recovery and prompts.** The store resumes by stored ID and subscribes
+  to events for the returned runtime ID. It buffers events during resume, uses the snapshot's
+  sequence to skip duplicates, and keeps the partial reply if the turn is still running.
+  Canonical approval and clarification prompts can arrive as events or in the snapshot. Both
+  paths use the same decline handler. Older hosts receive replies to server requests (§7.7).
+  If another client posted first while this app was offline, a submitted prompt can appear both
+  as a stored row and as failed. Matching more loosely could discard a distinct prompt with the
+  same text. [Session store and review](https://github.com/AzaelCC/xolo-archive/pull/93#issuecomment-7531561795)
+- **§9 Verification.** The device checks passed on iPad Air, Galaxy S23+, macOS and Windows 11.
+  The maintainer counted a mid-reply TCP interruption for desktop recovery and accepted the
+  pending Linux runs, including the keyring-free case, as non-blocking. Android's loopback
+  service and timeout were exercised on an Android 16 phone. The maintainer waived the Android
+  14 run. The Swift receiver has device sign-in coverage on iPad and no separate unit-test target.
+  [Device sign-off](https://github.com/AzaelCC/xolo-archive/issues/50#issuecomment-7534162433)
+  · [Windows results](https://github.com/AzaelCC/xolo-archive/issues/50#issuecomment-7535509228)
+  · [Android receiver verification](https://github.com/AzaelCC/xolo-archive/issues/73#issuecomment-7538837272)
+
+### Task map
 
 Tasks were sliced from this design in [#29](https://github.com/AzaelCC/xolo-archive/issues/29). The
 issues carry the order (blocked-by links) and the scope of each.
