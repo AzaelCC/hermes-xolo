@@ -12,7 +12,7 @@ import type { DocumentStore } from './documents'
 import { DataError } from './errors'
 import { DocumentHostRepository, validateDraft, type HostRepository } from './hosts'
 import type { SessionListDocument } from './model'
-import type { IndexedSecretStore } from './secrets'
+import type { IndexedSecretStore, InstallRead } from './secrets'
 import { SessionCache } from './session-cache'
 
 export interface AppApi {
@@ -62,7 +62,15 @@ export function createAppApi(options: AppApiOptions): AppApi {
 
   /** While protected, ordinary host operations fail as a protected hosts document does (§3). */
   async function requireInstall(): Promise<void> {
-    const read = await secrets.initialize()
+    let read: InstallRead
+    try {
+      read = await secrets.initialize()
+    } catch (error) {
+      // An absent install whose index cannot be read is unrecoverable by retrying. Reset Xolo
+      // deletes such an index (§4.3), so Hosts must offer it as it does for an unreadable install.
+      if (error instanceof DataError && error.kind === 'unreadableIndex') throw new DataError('unreadable')
+      throw error
+    }
     if (read.kind === 'unreadable' || read.kind === 'newer') throw new DataError(read.kind)
   }
   const repository = new DocumentHostRepository({

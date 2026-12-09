@@ -271,6 +271,22 @@ describe('the install document', () => {
     expect(fixture.documents.values.has('install')).toBe(true)
   })
 
+  it('offers the same reset when an absent install’s index cannot be read', async () => {
+    const store = new MemorySecretStore()
+    store.values.set(SECRET_HOST_INDEX, 'not json')
+    store.values.set(authSecretKey('old-host'), TOKEN)
+    const fixture = createTestAppApi({ install: 'absent', store })
+
+    // A retry can never make the index readable; Reset Xolo deletes it (§4.3).
+    expect(await kindOf(fixture.api.hosts.list())).toBe('unreadable')
+
+    await fixture.api.reset()
+
+    expect(fixture.store.values.has(SECRET_HOST_INDEX)).toBe(false)
+    const id = await fixture.api.hosts.add(draft())
+    expect(await fixture.api.hosts.list()).toMatchObject([{ id }])
+  })
+
   it('leaves an ok install document alone', async () => {
     const fixture = createTestAppApi({ install: 'ok' })
     const bytes = fixture.documents.values.get('install')

@@ -28,7 +28,10 @@ export function createTestAppApi(options: Partial<Pick<AppApiOptions, 'secretsPe
   documents?: MemoryDocumentStore
   store?: MemorySecretStore
   transport?: FakeTransport
-  /** The install document the app starts with; `ok` unless an existing document says otherwise. */
+  /**
+   * The install document a fresh store starts with; `ok` unless given. Ignored when `documents`
+   * already holds an install document, so a test can seed its own bytes.
+   */
   install?: InstallState
 } = {}) {
   const documents = options.documents ?? new MemoryDocumentStore()
