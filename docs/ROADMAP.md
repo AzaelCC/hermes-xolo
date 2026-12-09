@@ -67,12 +67,12 @@ to what the gateway reports, and pleasant to read.
 | Publish Xolo as a public repository | n/a | n/a (repository work) | [AzaelCC/xolo-archive#89](https://github.com/AzaelCC/xolo-archive/issues/89), in the archive |
 | Design language and restyle | [0001](prd/0001-chat.md) R1–R7 | 0003, from the spike | [#3](https://github.com/AzaelCC/hermes-xolo/issues/3) (spike) |
 | Session list and history, with an offline copy | [0001](prd/0001-chat.md) R8–R21 | To come | Once sliced |
-| Rich transcript | [0001](prd/0001-chat.md) R22–R38, R60–R61 | To come | Once sliced |
-| Approvals and questions inline | [0001](prd/0001-chat.md) R39–R44 | To come | Once sliced |
-| Composer: stop, steer, queue, model | [0001](prd/0001-chat.md) R45–R51 | To come | Once sliced |
-| Attachments | [0001](prd/0001-chat.md) R52–R56 | To come | Once sliced |
-| Desktop layout and keyboard | [0001](prd/0001-chat.md) R57–R59 | To come | Once sliced |
-| First pre-release | [0001](prd/0001-chat.md) R62–R63 | To come | Once sliced |
+| Rich transcript | [0001](prd/0001-chat.md) R22–R39, R61–R62 | To come | Once sliced |
+| Approvals and questions inline | [0001](prd/0001-chat.md) R40–R45 | To come | Once sliced |
+| Composer: stop, steer, queue, model | [0001](prd/0001-chat.md) R46–R52 | To come | Once sliced |
+| Attachments | [0001](prd/0001-chat.md) R53–R57 | To come | Once sliced |
+| Desktop layout and keyboard | [0001](prd/0001-chat.md) R58–R60 | To come | Once sliced |
+| First pre-release | [0001](prd/0001-chat.md) R63–R64 | To come | Once sliced |
 
 The first row's issues are in the private archive `AzaelCC/xolo-archive`, the repository as it was
 before the move. They close there and do not move to this repository.
@@ -124,7 +124,8 @@ From the survey of reference clients in [PRD 0001](prd/0001-chat.md#appendix-ref
 
 - Chat: slash commands and a command palette, a subagent panel, branching, usage and context
   meters, reactions and quoting, pinned and unread sessions, the turn's todo list, side questions
-  and background tasks, exporting a chat, and answering sudo, secret and password-manager prompts.
+  and background tasks, exporting a chat, plugin cards drawn the plugin's way, and answering
+  sudo, secret and password-manager prompts.
 - Managing the host: profiles, models, providers and keys, skills, tools, MCP servers and plugins.
 - The workspace: projects and worktrees, files, a terminal, review, and the agent's own screen and
   browser.
