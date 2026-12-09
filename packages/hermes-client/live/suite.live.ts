@@ -5,7 +5,10 @@ import type {
 import { GatewayConnection, type ConnectionState, type GatewayEvent, type GatewayEventName } from '../src/gateway'
 import { HostSession, type HttpTransport, type SocketOpener } from '../src/host'
 import { MemorySecretStore } from '../src/testing'
-import { check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, resumeSettled, waitForFreedRing } from './support'
+import {
+  check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, recordCalls, resumeSettled, type SentCall,
+  waitForFreedRing
+} from './support'
 
 function isEvent<K extends GatewayEventName>(event: GatewayEvent, type: K): event is GatewayEvent<K> {
   return event.type === type
@@ -29,6 +32,8 @@ test('the pinned Hermes Agent signs in, streams, and resumes after an orphan rea
   let online: Promise<void> | undefined
   let restoreNetwork: (() => void) | undefined
   let socket: WebSocket | undefined
+  /** What the client sent on each socket, in dial order. */
+  const sockets: SentCall[][] = []
 
   const transport: HttpTransport = {
     async send(request) {
@@ -55,6 +60,9 @@ test('the pinned Hermes Agent signs in, streams, and resumes after an orphan rea
   const openSocket: SocketOpener = (url, protocols, headers) => {
     check(Object.keys(headers).length === 0, 'The live suite expects a host without custom headers.')
     socket = new WebSocket(url, protocols)
+    const calls: SentCall[] = []
+    sockets.push(calls)
+    recordCalls(socket, calls)
     return socket
   }
   const connection = new GatewayConnection(host, openSocket)
@@ -120,6 +128,8 @@ test('the pinned Hermes Agent signs in, streams, and resumes after an orphan rea
     const ready = await events.waitFor(event => event.type === 'gateway.ready')
     check(isEvent(ready, 'gateway.ready') && typeof ready.payload?.replay_epoch === 'string' && ready.payload.replay_epoch.length > 0,
       'gateway.ready did not carry a process replay_epoch.')
+    check(ready.payload.resumed_handshake === true,
+      'gateway.ready did not advertise the folded handshake (resumed_handshake).')
     const capabilities = await connection.request<ClientCapabilitiesResult>('client.capabilities', {
       server_requests: false, desktop_local: false
     })
@@ -175,6 +185,15 @@ test('the pinned Hermes Agent signs in, streams, and resumes after an orphan rea
     restoreNetwork?.()
     await resyncs.waitFor(ids => ids.includes(dropped.session_id), resyncCursor)
 
+    stage = 'reconnect over client.hello'
+    // The replay this reconnect needed came in the hello's answer: one round trip, no fallback.
+    const reconnectCalls = (sockets.at(-1) ?? []).filter(call => call.method !== 'gateway.ping')
+    check(sockets.length >= 2 && reconnectCalls[0]?.method === 'client.hello' &&
+      reconnectCalls[0].watermarks?.includes(dropped.session_id),
+    'The reconnect did not open with client.hello carrying the dropped session’s watermark.')
+    check(!reconnectCalls.some(call => call.method === 'session.events.since'),
+      'The reconnect replayed session by session instead of through client.hello.')
+
     stage = 'confirming the freed replay ring'
     // A productive detached turn may outlive the grace; the host reaps it only
     // after it finishes. Wait for the answer only a released ring gives before
@@ -192,7 +211,7 @@ test('the pinned Hermes Agent signs in, streams, and resumes after an orphan rea
     check(assistant.length > prefix.length && assistant.startsWith(prefix),
       'The resumed transcript did not recover the missed streamed reply.')
     check(resumed.messages.some(message => message.role === 'user'), 'The resumed transcript lost the submitted prompt.')
-    console.info('Live checks passed: token fallback, replay_epoch, capabilities, stream, orphan reap and resume.')
+    console.info('Live checks passed: token fallback, replay_epoch, capabilities, stream, hello reconnect, orphan reap and resume.')
   } catch (error) {
     // Fixed local diagnostics are safe; upstream errors and socket URLs are not.
     failure = failureMessage(stage, error)

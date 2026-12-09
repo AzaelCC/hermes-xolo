@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, resumeSettled, waitForFreedRing
+  check, cleanupSessions, failureMessage, Journal, LiveCheckError, readSettings, recordCalls, resumeSettled, type SentCall, sentCall,
+  waitForFreedRing
 } from './support'
 
 afterEach(() => vi.useRealTimers())
@@ -199,5 +200,30 @@ describe('live session cleanup', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     await result
     expect(request.mock.calls.map(call => call[0])).not.toContain('session.mutate')
+  })
+})
+
+describe('recording what the client sends', () => {
+  it('keeps a call’s method and a hello’s watermark sessions, never other params', () => {
+    expect(sentCall(JSON.stringify({ jsonrpc: '2.0', id: 'r1', method: 'session.create', params: { token: 'secret' } })))
+      .toEqual({ method: 'session.create' })
+    expect(sentCall(JSON.stringify({
+      jsonrpc: '2.0', id: 'r2', method: 'client.hello',
+      params: { capabilities: { server_requests: true }, watermarks: { s1: 4, s2: 9 }, replay_epoch: 'e' }
+    }))).toEqual({ method: 'client.hello', watermarks: ['s1', 's2'] })
+    expect(sentCall(JSON.stringify({ jsonrpc: '2.0', id: 'r3', result: {} }))).toBeUndefined()
+    expect(sentCall('not json')).toBeUndefined()
+    expect(sentCall(new Uint8Array([1]))).toBeUndefined()
+  })
+
+  it('records each frame and still sends it', () => {
+    const sent: unknown[] = []
+    const socket = { send: (data: unknown) => { sent.push(data) } } as unknown as WebSocket
+    const calls: SentCall[] = []
+    recordCalls(socket, calls)
+    const frame = JSON.stringify({ jsonrpc: '2.0', id: 'heartbeat-1', method: 'gateway.ping', params: {} })
+    socket.send(frame)
+    expect(sent).toEqual([frame])
+    expect(calls).toEqual([{ method: 'gateway.ping' }])
   })
 })
