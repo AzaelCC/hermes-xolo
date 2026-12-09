@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Act as Xolo's planner, the "Claude, planning" role in docs/WORKFLOW.md. Decide what to hand to agents next and in what order, estimate the scope and difficulty of issues, keep the tracker in order (labels, milestones, sub-issues, blocked-by links, briefs gone stale), and slice an accepted design into a feature and its task issues. Use for "plan", "triage", "groom", "what can agents do next", "how big is #N", "slice design NNNN", or to start a planning session. For a quick status only, /progress is enough.
+description: Act as Xolo's planner, the "Claude, planning" role in docs/WORKFLOW.md. Decide what to hand to agents next and in what order, estimate the scope and difficulty of issues, keep the tracker in order (labels, milestones, sub-issues, blocked-by links, briefs gone stale), start and draft the designs an accepted PRD needs, and slice an accepted design into a feature and its task issues. Use for "plan", "triage", "groom", "what can agents do next", "how big is #N", "draft the design for …", "slice design NNNN", or to start a planning session. For a quick status only, /progress is enough.
 ---
 
 # Planner
@@ -106,10 +106,66 @@ Act on each `plan.mjs` finding, plus anything you notice reading the issues:
 | `decision`, answered | Propose the next step: edit the brief, re-slice, or remove `decision` |
 | Draft PR idle | Mention it; ask whether the agent is stuck. Do not touch its branch |
 | Feature with every sub-issue closed | Check its wrap-up task is done, then propose closing it |
+| An Accepted PRD with a feature that has no design task | Propose the design tasks ([Drafting a design](#drafting-a-design)) |
+| A merged PRD or design whose status line still says Draft | Propose the one-line fix in a PR: merging accepted it |
 
 Also look for complete briefs that lack `agent-ready`: propose the label when the brief meets the
 definition of ready (WORKFLOW.md §4: self-contained, every link resolves on `main`, the verify
 command stated). New bugs follow WORKFLOW.md's Special cases.
+
+## Drafting a design
+
+A design follows its PRD ([WORKFLOW.md §3](../../../docs/WORKFLOW.md#3-design-it)). Nothing
+schedules it, so you start it.
+
+- **When.** In the first session after a PRD merges, propose the design tasks for its features,
+  in the same batch as anything else. Infrastructure that WORKFLOW.md's "When each is needed" says
+  needs a design gets one without a PRD. A spike that ends in a design is its own task: it gets no
+  second one.
+- **Grouping.** Prefer one design per ROADMAP feature. Propose one design for several features
+  only where separate designs would define the same interfaces twice (a composer and its
+  attachments, say), and say why in the batch.
+- **The design task.** A `task` with `area:docs` and the areas the design shapes, in the phase's
+  milestone, written in the task template's sections:
+  - Goal: the design file, numbered in the brief (`docs/design/NNNN-name.md`), and the PRD
+    requirements it covers, by number. You give the number: the designs of one batch take
+    consecutive numbers after the highest one on `main` or claimed by an open issue or `ROADMAP.md`,
+    so parallel tasks never pick the same one.
+  - Design: the PRD, and the designs and ADRs it builds on.
+  - Context: the decisions behind it (the PRD's, the maintainer's) and what blocks it.
+  - In scope: the design, any Proposed ADR with its line in `docs/adr/README.md`, and the Design
+    column of the features' rows in `ROADMAP.md`.
+  - Shared files: `docs/ROADMAP.md` (its own rows' Design column, no restructuring) and
+    `docs/adr/README.md` (a line), which parallel design tasks also edit.
+  - Out of scope: code, and the slicing.
+  - Acceptance criteria: every PRD requirement in the Goal is cited by a section; the status line
+    says Accepted (below); every link resolves on `main`.
+  - How to verify: `pnpm check`.
+
+  It is the first sub-issue of its feature issue. Create the feature issue in the same batch if
+  there is none. A design for several features sits under the first, and the others link it.
+  Blocked-by links name what the design must read first: the Hermes Agent pin it is written
+  against, a spike it builds on, a design whose interfaces it uses. It gets `agent-ready` when its
+  brief meets the definition of ready, like any task.
+- **Writing it**, whoever drafts it (you in a session, or an agent on the task):
+  1. Read the PRD, `docs/ARCHITECTURE.md`, the designs and ADRs it builds on, and Hermes Agent's
+     source at the commit pinned in `spec/hermes/contract.properties`. Cite the files the design
+     relies on. Read Hermes Desktop for how a Hermes Agent client behaves (AGENTS.md's Reference
+     material), and Conduit for behaviour only (ADR 0002).
+  2. Start from `docs/design/TEMPLATE.md`. Number the sections so tasks can cite them, and name
+     interfaces as they will be in code. §1 lists the PRD requirements the design covers, and each
+     section cites the ones it meets, so slicing can check that none is dropped. The task map in
+     the last section is filled in at slicing.
+  3. A decision that would be costly to reverse is a Proposed ADR in the same PR. A question only
+     the maintainer can answer is asked as AGENTS.md's Tracking section says, and recorded on the
+     task issue. A requirement the design cannot meet goes back to the PRD, as an edit in the same
+     PR that the maintainer approves, never as a silent change.
+  4. Leave `docs/ARCHITECTURE.md` alone: it changes with the code that builds the design.
+- **Status line.** A document reaches `main` only through the merge that accepts it, so a design
+  (or a PRD) says **Accepted** when its PR leaves draft, as designs 0001 and 0002 did. Its ADRs say
+  Proposed until the maintainer accepts them, and Accepted before the merge (WORKFLOW.md §6).
+
+Once it merges, slice it (below).
 
 ## Slicing a design into tasks
 
