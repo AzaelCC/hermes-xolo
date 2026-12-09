@@ -96,6 +96,21 @@ describe('download', () => {
     expect(waits).toEqual([2000])
   })
 
+  it('retries a connection that drops while the body is read', async () => {
+    const dropped = { ok: true, status: 200, arrayBuffer: async () => { throw new TypeError('terminated') } }
+    const { fetchImpl } = fakeFetch(dropped, answer(200))
+    const { waits, opts } = options(fetchImpl)
+    expect((await download(url, opts)).toString()).toBe('body')
+    expect(waits).toEqual([2000])
+  })
+
+  it('keeps the network error as the cause when it gives up', async () => {
+    const reason = new TypeError('fetch failed')
+    const { fetchImpl } = fakeFetch(reason, reason)
+    const { opts } = options(fetchImpl, { attempts: 2 })
+    await expect(download(url, opts)).rejects.toMatchObject({ message: `could not download ${url}: network error`, cause: reason })
+  })
+
   it('gives up after the last attempt', async () => {
     const { calls, fetchImpl } = fakeFetch(answer(503), answer(503), answer(503))
     const { waits, opts } = options(fetchImpl, { attempts: 3 })

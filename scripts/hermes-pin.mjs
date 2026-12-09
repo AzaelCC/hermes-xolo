@@ -128,15 +128,19 @@ export async function download(url, {
     let response
     try {
       response = await fetchImpl(url, { headers })
-    } catch {
-      if (attempt >= attempts) throw new Error(`could not download ${url}: network error`)
+      // Reading the body is inside the try: a connection that drops mid-body is a network error too.
+      if (response.ok) return Buffer.from(await response.arrayBuffer())
+    } catch (error) {
+      // The cause is undici's reason (a reset, DNS); request headers are not part of it.
+      if (attempt >= attempts) throw new Error(`could not download ${url}: network error`, { cause: error })
       await sleep(backoff(attempt))
       continue
     }
-    if (response.ok) return Buffer.from(await response.arrayBuffer())
     if (!RETRIED_STATUSES.has(response.status) || attempt >= attempts) {
       throw new Error(`could not download ${url}: HTTP ${response.status}`)
     }
+    // Frees the connection now rather than when the response is garbage-collected.
+    await response.body?.cancel()
     const retryAfter = Number(response.headers.get('retry-after'))
     await sleep(Number.isInteger(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, maxDelayMs) : backoff(attempt))
   }
