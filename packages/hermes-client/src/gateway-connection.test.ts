@@ -237,7 +237,8 @@ describe('one dial', () => {
       // The vendored channel pings every 15 s. A call still waiting at a tick, with the previous
       // ping unanswered and 15 s of total silence, sends one `gateway.ping` probe with a 5 s budget.
       const STALL_PROBE_AT_MS = 2 * DEFAULT_HEARTBEAT_INTERVAL_MS
-      // Heartbeat pings carry ids of their own; the probe is a request like any other.
+      // The probe is a request like any other. Heartbeat pings carry the vendored channel's own
+      // `heartbeat-<n>` ids, an internal detail: if a re-pin changes that prefix, update this.
       const isProbe = (frame: Frame) => frame.method === 'gateway.ping' && !String(frame.id).startsWith('heartbeat-')
 
       it('ends a dial with a call waiting as heartbeatLost, 10 s before the heartbeat deadline', async () => {

@@ -187,7 +187,7 @@ snapshots and message events into the transcript. [ADR 0006](adr/0006-vendor-her
   `client.capabilities` probe otherwise. The gateway client replays missed events by sequence
   number after a reconnect, but never decides when to reconnect: `GatewayConnection` does (below).
 - The channel ends a socket it finds dead, which `GatewayConnection` reports as `heartbeatLost`:
-  45 s without a sign of life, or sooner, a stall probe. When a call is waiting, the last ping went
+  45 s without a sign of life, or sooner when a stall probe goes unanswered. When a call is waiting, the last ping went
   unanswered and the socket has been silent for a heartbeat interval (15 s), it sends one
   `gateway.ping` with a 5 s budget; no answer ends the socket. Hermes Agent's policy would allow a
   second probe while a turn runs; `GatewayConnection` reports no running turns, as Hermes Agent's
