@@ -1,11 +1,13 @@
 // Design 0002 §7.6 (Sessions): `session.list` for the host, from the cache first; refresh on open
-// and on pull; new session.
+// and on pull; new session. Spike #3 prototype: restyled with the design language.
 import type { HostSummary } from '@xolo/data'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Button, StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { Button, ListRow, Notice, Screen } from '../design/components'
+import { useTheme } from '../design/theme'
 import { useStores } from '../state/provider'
-import { Notice, Screen } from './components'
 import { ConnectionBanner } from './connection-banner'
+import { useWideSessions } from './sessions-layout'
 
 interface SessionsScreenProps {
   host: HostSummary
@@ -14,7 +16,20 @@ interface SessionsScreenProps {
   onBack(): void
 }
 
+/** "now", "5 min", "3 h", "2 d", then the date. */
+export function age(updatedAt: number, now = Date.now()): string | undefined {
+  if (!updatedAt) return undefined
+  const minutes = Math.floor((now - updatedAt) / 60_000)
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes} min`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h`
+  if (minutes < 7 * 24 * 60) return `${Math.floor(minutes / (24 * 60))} d`
+  return new Date(updatedAt).toLocaleDateString()
+}
+
 export function SessionsScreen({ host, onOpen, onSignIn, onBack }: SessionsScreenProps) {
+  const theme = useTheme()
+  const wide = useWideSessions()
   const { connections, sessionList } = useStores()
   const { rows, refreshing, failed } = useSyncExternalStore(sessionList.subscribe, sessionList.getState)
   const open = useSyncExternalStore(
@@ -36,29 +51,35 @@ export function SessionsScreen({ host, onOpen, onSignIn, onBack }: SessionsScree
     ).finally(() => setCreating(false))
   }
 
+  const quiet = [theme.type.body, { color: theme.colors.textSecondary }]
   return (
     <Screen
-      title={`Sessions on ${host.displayName}`}
+      title={host.displayName}
+      largeTitle
+      surface={wide ? 'subtle' : 'canvas'}
+      back={{ label: 'Hosts', onPress: onBack }}
+      actions={<Button variant="primary" title="New session" onPress={create} disabled={!open || creating} />}
       refresh={{ refreshing, onRefresh: () => { void sessionList.refresh() } }}
     >
       <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />
-      <Button title="New session" onPress={create} disabled={!open || creating} />
       {createFailed && <Notice>The session could not be created. Try again.</Notice>}
       {failed && <Notice>Xolo could not refresh the sessions.</Notice>}
-      {rows === undefined && !failed && <Text>Loading sessions…</Text>}
-      {rows?.length === 0 && <Text>No sessions yet.</Text>}
-      {rows?.map(row => (
-        <View key={row.sessionId} style={styles.row}>
-          <Button title={row.title ?? 'Untitled session'} onPress={() => onOpen(row.sessionId)} />
-          {row.preview && <Text numberOfLines={2}>{row.preview}</Text>}
-        </View>
-      ))}
-      <Button title="Refresh" onPress={() => { void sessionList.refresh() }} disabled={!open || refreshing} />
-      <Button title="Back to hosts" onPress={onBack} />
+      {rows === undefined && !failed && <Text style={quiet}>Loading sessions…</Text>}
+      {rows?.length === 0 && <Text style={quiet}>No sessions yet.</Text>}
+      <View style={{ gap: theme.space.xxs, marginHorizontal: -theme.space.sm }}>
+        {rows?.map(row => (
+          <ListRow
+            key={row.sessionId}
+            title={row.title ?? 'Untitled session'}
+            {...(row.preview ? { subtitle: row.preview } : {})}
+            {...(age(row.updatedAt) ? { meta: age(row.updatedAt) } : {})}
+            onPress={() => onOpen(row.sessionId)}
+          />
+        ))}
+      </View>
+      {theme.desktop && (
+        <Button variant="quiet" title="Refresh" onPress={() => { void sessionList.refresh() }} disabled={!open || refreshing} />
+      )}
     </Screen>
   )
 }
-
-const styles = StyleSheet.create({
-  row: { borderBottomColor: '#ccc', borderBottomWidth: 1, gap: 4, paddingBottom: 12 }
-})

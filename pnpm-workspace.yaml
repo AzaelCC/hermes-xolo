@@ -19,3 +19,5 @@ minimumReleaseAgeExclude:
   - '@typescript-eslint/utils@8.75.0'
   - '@typescript-eslint/visitor-keys@8.75.0'
   - typescript-eslint@8.75.0
+  - remend@1.5.2
+  - streamdown@2.8.2

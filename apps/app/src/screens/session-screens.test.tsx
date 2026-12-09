@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import SessionRoute from '../../app/sessions/[hostId]/[sessionId]'
 import HostSessionsLayout from '../../app/sessions/[hostId]/_layout'
 import SessionsRoute from '../../app/sessions/[hostId]/index'
+import { ThemeProvider } from '../design/theme'
 import { StoresProvider } from '../state/provider'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { fakePlatform } from '../testing/fake-gateway'
@@ -52,7 +53,7 @@ async function mount(ui: ReactElement) {
   const fake = fakeAppApi()
   const platform = fakePlatform()
   const view = await render(ui, {
-    wrapper: ({ children }) => <StoresProvider api={fake.api} platform={platform.platform}>{children}</StoresProvider>
+    wrapper: ({ children }) => <ThemeProvider><StoresProvider api={fake.api} platform={platform.platform}>{children}</StoresProvider></ThemeProvider>
   })
   return { ...fake, platform, view }
 }

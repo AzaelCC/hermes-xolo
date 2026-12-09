@@ -2,7 +2,7 @@
 import type { ConnectionState } from '@xolo/hermes-client/gateway'
 import type { HostId } from '@xolo/hermes-client/host'
 import { useSyncExternalStore } from 'react'
-import { Button, StyleSheet, Text, View } from 'react-native'
+import { Banner, Button } from '../design/components'
 import { useStores } from '../state/provider'
 
 function describe(state: ConnectionState | undefined): string | undefined {
@@ -24,16 +24,11 @@ export function ConnectionBanner({ hostId, onSignIn }: { hostId: HostId; onSignI
   const message = describe(state)
   if (!message) return null
   return (
-    <View style={styles.banner} accessibilityLiveRegion="polite">
-      <Text>{message}</Text>
+    <Banner tone={state?.kind === 'signInRequired' ? 'warning' : 'info'} message={message}>
       {state?.kind === 'waiting' && (
-        <Button title="Retry now" onPress={() => connections.current(hostId)?.wake()} />
+        <Button variant="quiet" title="Retry now" onPress={() => connections.current(hostId)?.wake()} />
       )}
-      {state?.kind === 'signInRequired' && <Button title="Sign in" onPress={onSignIn} />}
-    </View>
+      {state?.kind === 'signInRequired' && <Button variant="primary" title="Sign in" onPress={onSignIn} />}
+    </Banner>
   )
 }
-
-const styles = StyleSheet.create({
-  banner: { backgroundColor: '#f4f4f4', borderRadius: 4, gap: 8, padding: 12 }
-})

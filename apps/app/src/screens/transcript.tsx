@@ -1,9 +1,11 @@
-// Design 0002 §7.6: the transcript as plain text. Its interface is narrow on purpose (messages in,
-// nothing out), so Phase 1 can replace this body with the rich-content view without touching the
-// session screen.
-import { StyleSheet, Text, View } from 'react-native'
+// Spike #3 prototype: the transcript's native half. It hands the items and the current theme, as
+// CSS variables, to the DOM component; a theme change re-renders it with the new values.
+import { useMemo } from 'react'
+import { Platform } from 'react-native'
+import { cssVariables } from '../design/css-variables'
+import { useTheme } from '../design/theme'
 import type { TranscriptItem } from '../state/transcript'
-import { Notice } from './components'
+import TranscriptDom, { type TranscriptDomItem } from './transcript/transcript-dom'
 
 const STATUS: Record<NonNullable<Extract<TranscriptItem, { kind: 'message' }>['status']>, string> = {
   streaming: 'Replying…',
@@ -12,24 +14,25 @@ const STATUS: Record<NonNullable<Extract<TranscriptItem, { kind: 'message' }>['s
 }
 
 export function Transcript({ items }: { items: readonly TranscriptItem[] }) {
+  const theme = useTheme()
+  const vars = useMemo(() => cssVariables(theme), [theme])
+  const domItems = useMemo(() => items.map((item): TranscriptDomItem => item.kind === 'notice'
+    ? { id: item.id, kind: 'notice', text: item.text }
+    : {
+        id: item.id,
+        kind: 'message',
+        role: item.role,
+        text: item.text,
+        streaming: item.status === 'streaming',
+        ...(item.status ? { status: STATUS[item.status] } : {})
+      }), [items])
   return (
-    <View style={styles.transcript}>
-      {items.map(item => item.kind === 'notice'
-        ? <Notice key={item.id}>{item.text}</Notice>
-        : (
-          <View key={item.id} style={styles.message}>
-            <Text style={styles.role}>{item.role === 'user' ? 'You' : 'Agent'}</Text>
-            {item.text !== '' && <Text selectable>{item.text}</Text>}
-            {item.status && <Text style={styles.status}>{STATUS[item.status]}</Text>}
-          </View>
-        ))}
-    </View>
+    <TranscriptDom
+      items={domItems}
+      vars={vars}
+      scheme={theme.scheme}
+      native={Platform.OS !== 'web'}
+      dom={{ style: { flex: 1, backgroundColor: theme.colors.canvas } }}
+    />
   )
 }
-
-const styles = StyleSheet.create({
-  transcript: { gap: 16 },
-  message: { gap: 4 },
-  role: { fontWeight: '600' },
-  status: { color: '#555', fontStyle: 'italic' }
-})

@@ -1,0 +1,89 @@
+/* Spike #3 prototype: the transcript's Tailwind. Every value is a read of a --xolo-* variable, which
+   the native side sets from tokens.ts (css-variables.ts), so the transcript has no colours of its
+   own. On desktop the transcript renders inline in the app's document, so no preflight: the reset
+   below is scoped to the transcript. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@source '../../../node_modules/streamdown/dist';
+@source '../../../node_modules/@streamdown/code/dist';
+@source './';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  /* Xolo's roles, as Tailwind colours: bg-canvas, text-secondary, border-subtle, ... */
+  --color-canvas: var(--xolo-color-canvas);
+  --color-subtle: var(--xolo-color-surface-subtle);
+  --color-raised: var(--xolo-color-surface-raised);
+  --color-pressed: var(--xolo-color-surface-pressed);
+  --color-primary-text: var(--xolo-color-text-primary);
+  --color-secondary: var(--xolo-color-text-secondary);
+  --color-tertiary: var(--xolo-color-text-tertiary);
+  --color-link: var(--xolo-color-text-accent);
+  --color-hairline: var(--xolo-color-border-subtle);
+  --color-control: var(--xolo-color-border-control);
+  --color-focus: var(--xolo-color-focus-ring);
+  --color-danger: var(--xolo-color-danger-text);
+  --color-danger-surface: var(--xolo-color-danger-surface);
+
+  /* The shadcn names streamdown's own classes use, mapped onto the same roles. */
+  --color-background: var(--xolo-color-canvas);
+  --color-foreground: var(--xolo-color-text-primary);
+  --color-muted: var(--xolo-color-surface-subtle);
+  --color-muted-foreground: var(--xolo-color-text-secondary);
+  --color-border: var(--xolo-color-border-subtle);
+  --color-primary: var(--xolo-color-accent-fill);
+  --color-primary-foreground: var(--xolo-color-text-on-accent);
+  --color-sidebar: var(--xolo-color-surface-subtle);
+
+  --font-sans: var(--xolo-font-text);
+  --font-mono: var(--xolo-font-mono);
+
+  --text-body: var(--xolo-text-body);
+  --text-body--line-height: var(--xolo-leading-body);
+  --text-small: var(--xolo-text-small);
+  --text-small--line-height: var(--xolo-leading-small);
+  --text-caption: var(--xolo-text-caption);
+  --text-caption--line-height: var(--xolo-leading-caption);
+  --text-code: var(--xolo-text-code);
+  --text-code--line-height: var(--xolo-leading-code);
+
+  --radius-sm: var(--xolo-radius-sm);
+  --radius-md: var(--xolo-radius-md);
+  --radius-lg: var(--xolo-radius-lg);
+  --radius-xl: var(--xolo-radius-xl);
+}
+
+@layer base {
+  .xolo-transcript, .xolo-transcript * { box-sizing: border-box; }
+  .xolo-transcript { color-scheme: light; }
+  .xolo-transcript.dark { color-scheme: dark; }
+  .xolo-transcript :where(p, ul, ol, pre, table, blockquote, h1, h2, h3, h4) { margin: 0; }
+  .xolo-transcript :where(a) { color: var(--xolo-color-text-accent); text-underline-offset: 2px; }
+  .xolo-transcript :where(a, button):focus-visible {
+    outline: 2px solid var(--xolo-color-focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--xolo-radius-sm);
+  }
+  .xolo-transcript :where(code):not(pre code) {
+    font-family: var(--xolo-font-mono);
+    font-size: 0.875em;
+    padding: 0.1em 0.35em;
+    border-radius: var(--xolo-radius-sm);
+    background: var(--xolo-color-surface-subtle);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .xolo-transcript *, .xolo-transcript *::before, .xolo-transcript *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* A WebView's #root is a flex container on Android (spike #22): the list must fill it. */
+html:has(.xolo-transcript-native), body:has(.xolo-transcript-native), #root:has(.xolo-transcript-native) {
+  height: 100%;
+  margin: 0;
+  background: var(--xolo-color-canvas);
+}

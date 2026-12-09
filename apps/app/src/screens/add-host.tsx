@@ -1,8 +1,10 @@
+// Spike #3 prototype: add-host, restyled with the design language.
 import { DataError, MAX_HEADERS, normalizeBaseUrl } from '@xolo/data'
 import { useState } from 'react'
-import { Button, StyleSheet, Switch, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { Button, Screen, SwitchRow, TextField } from '../design/components'
+import { useTheme } from '../design/theme'
 import { useStores } from '../state/provider'
-import { Field, Notice, Screen } from './components'
 
 function allowsPlainHttp(input: string): boolean {
   try {
@@ -13,6 +15,7 @@ function allowsPlainHttp(input: string): boolean {
 }
 
 export function AddHostScreen({ onBack }: { onBack(): void }) {
+  const theme = useTheme()
   const { hosts } = useStores()
   const [baseUrl, setBaseUrl] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -41,71 +44,70 @@ export function AddHostScreen({ onBack }: { onBack(): void }) {
     ).finally(() => setSaving(false))
   }
 
+  const section = { gap: theme.space.md }
+  const heading = [theme.type.bodyStrong, { color: theme.colors.textPrimary }]
   return (
-    <Screen title="Add host">
-      <Field
-        label="Host URL"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        value={baseUrl}
-        editable={!saving}
-        onChangeText={text => {
-          setBaseUrl(text)
-          setAllowCleartext(false)
-        }}
-      />
-      {showCleartext && (
-        <View style={styles.option}>
-          <Switch
-            accessibilityLabel="Allow plain HTTP"
-            value={allowCleartext}
-            onValueChange={setAllowCleartext}
-            disabled={saving}
-          />
-          <Text>Allow plain HTTP</Text>
-        </View>
-      )}
-      <Field label="Display name (optional)" value={displayName} onChangeText={setDisplayName} editable={!saving} />
-      {headers.map((header, index) => (
-        <View key={index} style={styles.header}>
-          <Field
-            label={`Header ${index + 1} name`}
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={header.name}
-            editable={!saving}
-            onChangeText={name => setHeaders(rows => rows.map((row, at) => at === index ? { ...row, name } : row))}
-          />
-          <Field
-            label={`Header ${index + 1} value`}
-            autoCapitalize="none"
-            autoCorrect={false}
-            secureTextEntry
-            value={header.value}
-            editable={!saving}
-            onChangeText={value => setHeaders(rows => rows.map((row, at) => at === index ? { ...row, value } : row))}
-          />
-          <Button
-            title={`Remove header ${index + 1}`}
-            onPress={() => setHeaders(rows => rows.filter((_, at) => at !== index))}
-            disabled={saving}
-          />
-        </View>
-      ))}
-      <Button
-        title="Add custom header"
-        onPress={() => setHeaders(rows => [...rows, { name: '', value: '' }])}
-        disabled={saving || headers.length >= MAX_HEADERS}
-      />
-      {error && <Notice>{error}</Notice>}
-      <Button title={saving ? 'Saving…' : 'Save host'} onPress={save} disabled={saving || !baseUrl.trim()} />
-      <Button title="Cancel" onPress={onBack} disabled={saving} />
+    <Screen title="Add host" width="form" back={{ label: 'Back to hosts', onPress: onBack }}>
+      <View style={section}>
+        <TextField
+          label="Host URL"
+          placeholder="https://hermes.example.com"
+          hint="The address you open Hermes Agent's dashboard at."
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          value={baseUrl}
+          editable={!saving}
+          {...(error ? { error } : {})}
+          onChangeText={next => {
+            setBaseUrl(next)
+            setAllowCleartext(false)
+          }}
+        />
+        {showCleartext && (
+          <SwitchRow label="Allow plain HTTP" value={allowCleartext} onValueChange={setAllowCleartext} disabled={saving} />
+        )}
+        <TextField label="Display name (optional)" value={displayName} onChangeText={setDisplayName} editable={!saving} />
+      </View>
+      <View style={section}>
+        <Text accessibilityRole="header" style={heading}>Custom headers</Text>
+        {headers.map((header, index) => (
+          <View key={index} style={section}>
+            <TextField
+              label={`Header ${index + 1} name`}
+              autoCapitalize="none"
+              autoCorrect={false}
+              value={header.name}
+              editable={!saving}
+              onChangeText={name => setHeaders(rows => rows.map((row, at) => at === index ? { ...row, name } : row))}
+            />
+            <TextField
+              label={`Header ${index + 1} value`}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              value={header.value}
+              editable={!saving}
+              onChangeText={value => setHeaders(rows => rows.map((row, at) => at === index ? { ...row, value } : row))}
+            />
+            <Button
+              variant="danger"
+              title={`Remove header ${index + 1}`}
+              onPress={() => setHeaders(rows => rows.filter((_, at) => at !== index))}
+              disabled={saving}
+            />
+          </View>
+        ))}
+        <Button
+          title="Add custom header"
+          onPress={() => setHeaders(rows => [...rows, { name: '', value: '' }])}
+          disabled={saving || headers.length >= MAX_HEADERS}
+        />
+      </View>
+      <View style={{ flexDirection: 'row', gap: theme.space.sm, flexWrap: 'wrap' }}>
+        <Button variant="primary" title={saving ? 'Saving…' : 'Save host'} onPress={save} disabled={saving || !baseUrl.trim()} />
+        <Button variant="quiet" title="Cancel" onPress={onBack} disabled={saving} />
+      </View>
     </Screen>
   )
 }
-
-const styles = StyleSheet.create({
-  option: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  header: { gap: 8 }
-})

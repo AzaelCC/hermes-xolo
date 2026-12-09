@@ -1,0 +1,17 @@
+/* Spike #3 prototype: desktop-only rules React Native styles cannot express. */
+
+/* PRD R6: a visible focus ring on every control reached by keyboard, from the focus-ring token.
+   Pointer clicks do not show it (:focus-visible). Text fields draw their own focused border. */
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--xolo-color-focus-ring);
+  outline-offset: 2px;
+}
+input:focus-visible, textarea:focus-visible { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

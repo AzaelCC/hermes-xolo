@@ -1,10 +1,11 @@
-// Design 0002 §7.6 (Session): the transcript as plain text with the reply streaming in, a composer
-// that calls `prompt.submit`, and the connection state in a banner.
+// Design 0002 §7.6 (Session): the transcript with the reply streaming in, a composer that calls
+// `prompt.submit`, and the connection state in a banner. Spike #3 prototype: restyled.
 import type { HostSummary } from '@xolo/data'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Button, Text } from 'react-native'
+import { KeyboardAvoidingView, Platform, Text, View } from 'react-native'
+import { Button, Composer, Notice, Screen } from '../design/components'
+import { useTheme } from '../design/theme'
 import { useStores } from '../state/provider'
-import { Field, Notice, Screen } from './components'
 import { ConnectionBanner } from './connection-banner'
 import { Transcript } from './transcript'
 
@@ -20,6 +21,7 @@ interface SessionScreenProps {
 export function SessionScreen({
   host, sessionId, onSignIn, showConnection = true, backLabel = 'Back to sessions', onBack
 }: SessionScreenProps) {
+  const theme = useTheme()
   const { connections, session } = useStores()
   const { status, items, title } = useSyncExternalStore(session.subscribe, session.getState)
   const open = useSyncExternalStore(
@@ -38,26 +40,27 @@ export function SessionScreen({
     setText('')
   }
 
+  const inset = { paddingHorizontal: theme.space.lg, paddingTop: theme.space.md, gap: theme.space.sm }
   return (
-    <Screen title={title ?? 'Session'}>
-      {showConnection && <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />}
-      {status === 'loading' && <Text>Loading session…</Text>}
-      {status === 'failed' && (
-        <>
-          <Notice>Xolo could not load this session.</Notice>
-          <Button title="Retry" onPress={() => session.retry()} />
-        </>
-      )}
-      <Transcript items={items} />
-      <Field
-        label="Message"
-        multiline
-        value={text}
-        onChangeText={setText}
-        editable={status === 'ready'}
-      />
-      <Button title="Send" onPress={send} disabled={!canSend} />
-      <Button title={backLabel} onPress={onBack} />
+    <Screen title={title ?? 'Session'} back={{ label: backLabel, onPress: onBack }} width="full" scroll={false}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {(showConnection || status !== 'ready') && (
+          <View style={inset}>
+            {showConnection && <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />}
+            {status === 'loading' && <Text style={[theme.type.body, { color: theme.colors.textSecondary }]}>Loading session…</Text>}
+            {status === 'failed' && (
+              <>
+                <Notice>Xolo could not load this session.</Notice>
+                <Button title="Retry" onPress={() => session.retry()} />
+              </>
+            )}
+          </View>
+        )}
+        <View style={{ flex: 1, minHeight: 0 }}>
+          <Transcript items={items} />
+        </View>
+        <Composer value={text} onChangeText={setText} onSend={send} canSend={canSend} editable={status === 'ready'} />
+      </KeyboardAvoidingView>
     </Screen>
   )
 }

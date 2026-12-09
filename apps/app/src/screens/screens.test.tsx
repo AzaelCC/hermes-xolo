@@ -3,6 +3,7 @@ import { DataError } from '@xolo/data'
 import { HermesError, type Identity } from '@xolo/hermes-client/host'
 import type { ReactNode } from 'react'
 import { expect, it, vi } from 'vitest'
+import { ThemeProvider } from '../design/theme'
 import { StoresProvider } from '../state/provider'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { fakePlatform } from '../testing/fake-gateway'
@@ -13,7 +14,7 @@ import { SignInScreen } from './sign-in'
 const { platform } = fakePlatform()
 
 function mount(ui: ReactNode, { api }: ReturnType<typeof fakeAppApi>) {
-  return render(<StoresProvider api={api} platform={platform}>{ui}</StoresProvider>)
+  return render(<ThemeProvider><StoresProvider api={api} platform={platform}>{ui}</StoresProvider></ThemeProvider>)
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
@@ -180,9 +181,9 @@ it('explains why the browser button is disabled on another host and leaves token
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Sign in with Password' }))
   await view.rerender(
-    <StoresProvider api={fake.api} platform={platform}>
+    <ThemeProvider><StoresProvider api={fake.api} platform={platform}>
       <SignInScreen key={otherHost.id} host={otherHost} onOpenSessions={vi.fn()} onBack={onBack} />
-    </StoresProvider>
+    </StoresProvider></ThemeProvider>
   )
   expect(await screen.findByRole('button', { name: 'Sign in with Password' })).toBeDisabled()
   expect(screen.getByText('Finishing sign-in to Test host in the browser…')).toBeOnTheScreen()
@@ -192,9 +193,9 @@ it('explains why the browser button is disabled on another host and leaves token
   fake.host.providers.mockResolvedValueOnce([])
   const tokenOnly = { ...testHost, id: 'token-only', displayName: 'Token-only host' }
   await view.rerender(
-    <StoresProvider api={fake.api} platform={platform}>
+    <ThemeProvider><StoresProvider api={fake.api} platform={platform}>
       <SignInScreen key={tokenOnly.id} host={tokenOnly} onOpenSessions={vi.fn()} onBack={onBack} />
-    </StoresProvider>
+    </StoresProvider></ThemeProvider>
   )
   expect(await screen.findByText('Browser sign-in is unavailable for this host.')).toBeOnTheScreen()
   expect(screen.getByText('Finishing sign-in to Test host in the browser…')).toBeOnTheScreen()
