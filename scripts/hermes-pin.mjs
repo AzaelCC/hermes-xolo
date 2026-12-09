@@ -7,7 +7,9 @@
 //
 //   pnpm hermes:verify
 //       Downloads the vendored set at the pinned commit from GitHub and fails unless the files in
-//       packages/hermes-vendored/src are exactly those, byte for byte. CI runs it.
+//       packages/hermes-vendored/src are exactly those, byte for byte. CI runs it with its
+//       GITHUB_TOKEN set, which lifts GitHub's rate limit on anonymous downloads; locally,
+//       `GITHUB_TOKEN="$(gh auth token)" pnpm hermes:verify` does the same.
 
 import { execFileSync } from 'node:child_process'
 import { readdir, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
@@ -103,6 +105,43 @@ async function repin(checkout) {
   console.log(`Pinned to ${commit}. Run pnpm check, fix what breaks, and commit it all together.`)
 }
 
+const RAW_HOST = 'raw.githubusercontent.com'
+const RETRIED_STATUSES = new Set([429, 500, 502, 503, 504])
+
+/**
+ * Downloads one file. GitHub rate-limits anonymous downloads by IP, and CI runners share IPs, so the
+ * token (CI's own GITHUB_TOKEN) is sent when there is one, and only to raw.githubusercontent.com.
+ * Rate limits, server errors and network failures are retried with backoff, honouring Retry-After
+ * up to a cap; any other answer fails at once. Errors name the URL and status, never the token.
+ */
+export async function download(url, {
+  token = process.env.GITHUB_TOKEN,
+  fetchImpl = fetch,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  attempts = 5,
+  baseDelayMs = 2000,
+  maxDelayMs = 30000
+} = {}) {
+  const headers = token && new URL(url).hostname === RAW_HOST ? { authorization: `Bearer ${token}` } : {}
+  const backoff = attempt => Math.min(baseDelayMs * 2 ** (attempt - 1), maxDelayMs)
+  for (let attempt = 1; ; attempt += 1) {
+    let response
+    try {
+      response = await fetchImpl(url, { headers })
+    } catch {
+      if (attempt >= attempts) throw new Error(`could not download ${url}: network error`)
+      await sleep(backoff(attempt))
+      continue
+    }
+    if (response.ok) return Buffer.from(await response.arrayBuffer())
+    if (!RETRIED_STATUSES.has(response.status) || attempt >= attempts) {
+      throw new Error(`could not download ${url}: HTTP ${response.status}`)
+    }
+    const retryAfter = Number(response.headers.get('retry-after'))
+    await sleep(Number.isInteger(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, maxDelayMs) : backoff(attempt))
+  }
+}
+
 async function verify() {
   const commit = pinnedCommit(await readFile(propertiesFile, 'utf8'))
   const problems = []
@@ -114,10 +153,7 @@ async function verify() {
       problems.push(`${file} is missing`)
       continue
     }
-    const url = `https://raw.githubusercontent.com/NousResearch/hermes-agent/${commit}/${SOURCE_DIR}/${file}`
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`could not download ${url}: HTTP ${response.status}`)
-    const upstream = Buffer.from(await response.arrayBuffer())
+    const upstream = await download(`https://${RAW_HOST}/NousResearch/hermes-agent/${commit}/${SOURCE_DIR}/${file}`)
     const local = await readFile(path.join(targetDir, file))
     if (!upstream.equals(local)) problems.push(`${file} differs from hermes-agent at ${commit}`)
   }

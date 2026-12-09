@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { importProblems, importSpecifiers, pinnedCommit, properties } from './hermes-pin.mjs'
+import { download, importProblems, importSpecifiers, pinnedCommit, properties } from './hermes-pin.mjs'
 
 const set = { 'a.ts': [], 'b.ts': [], 'a.test.ts': ['vitest'] }
 
@@ -51,5 +51,81 @@ describe('contract.properties', () => {
 
   it('refuses a file without a full commit hash', () => {
     expect(() => pinnedCommit('commit=7e39facb\n')).toThrow()
+  })
+})
+
+describe('download', () => {
+  const url = 'https://raw.githubusercontent.com/NousResearch/hermes-agent/abc/apps/shared/src/a.ts'
+  const answer = (status, headers = {}) => new Response(status === 200 ? 'body' : '', { status, headers })
+
+  function fakeFetch(...answers) {
+    const calls = []
+    const fetchImpl = async (requested, init) => {
+      calls.push({ url: requested, headers: init.headers })
+      const next = answers.shift()
+      if (next instanceof Error) throw next
+      return next
+    }
+    return { calls, fetchImpl }
+  }
+
+  function options(fetchImpl, extra = {}) {
+    const waits = []
+    return { waits, opts: { token: '', fetchImpl, sleep: async ms => { waits.push(ms) }, baseDelayMs: 2000, maxDelayMs: 30000, ...extra } }
+  }
+
+  it('retries a rate limit with backoff and returns the body', async () => {
+    const { calls, fetchImpl } = fakeFetch(answer(429), answer(503), answer(200))
+    const { waits, opts } = options(fetchImpl)
+    expect((await download(url, opts)).toString()).toBe('body')
+    expect(calls).toHaveLength(3)
+    expect(waits).toEqual([2000, 4000])
+  })
+
+  it('honours Retry-After in seconds, up to the cap', async () => {
+    const { fetchImpl } = fakeFetch(answer(429, { 'retry-after': '7' }), answer(429, { 'retry-after': '600' }), answer(200))
+    const { waits, opts } = options(fetchImpl)
+    await download(url, opts)
+    expect(waits).toEqual([7000, 30000])
+  })
+
+  it('retries a network error', async () => {
+    const { fetchImpl } = fakeFetch(new TypeError('fetch failed'), answer(200))
+    const { waits, opts } = options(fetchImpl)
+    expect((await download(url, opts)).toString()).toBe('body')
+    expect(waits).toEqual([2000])
+  })
+
+  it('gives up after the last attempt', async () => {
+    const { calls, fetchImpl } = fakeFetch(answer(503), answer(503), answer(503))
+    const { waits, opts } = options(fetchImpl, { attempts: 3 })
+    await expect(download(url, opts)).rejects.toThrow(`could not download ${url}: HTTP 503`)
+    expect(calls).toHaveLength(3)
+    expect(waits).toHaveLength(2)
+  })
+
+  it('fails at once on an answer that retrying cannot fix', async () => {
+    const { calls, fetchImpl } = fakeFetch(answer(404))
+    const { waits, opts } = options(fetchImpl)
+    await expect(download(url, opts)).rejects.toThrow('HTTP 404')
+    expect(calls).toHaveLength(1)
+    expect(waits).toEqual([])
+  })
+
+  it('sends the token only to raw.githubusercontent.com, and never in an error', async () => {
+    const token = 'ghs_secret-token-value'
+    const withToken = fakeFetch(answer(404))
+    await expect(download(url, options(withToken.fetchImpl, { token }).opts)).rejects.toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining(token) })
+    )
+    expect(withToken.calls[0].headers).toEqual({ authorization: `Bearer ${token}` })
+
+    const elsewhere = fakeFetch(answer(200))
+    await download('https://example.com/a.ts', options(elsewhere.fetchImpl, { token }).opts)
+    expect(elsewhere.calls[0].headers).toEqual({})
+
+    const anonymous = fakeFetch(answer(200))
+    await download(url, options(anonymous.fetchImpl).opts)
+    expect(anonymous.calls[0].headers).toEqual({})
   })
 })

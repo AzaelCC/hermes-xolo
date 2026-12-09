@@ -44,6 +44,9 @@ jobs:
       - name: Vendored files match the Hermes Agent pin
         if: runner.os == 'Linux'
         run: pnpm hermes:verify
+        env:
+          # Lifts GitHub's rate limit on anonymous downloads (scripts/hermes-pin.mjs).
+          GITHUB_TOKEN: ${{ github.token }}
 
   # The Android native project, generated from clean, and the JVM unit tests of our Expo modules.
   # Linux minutes are cheap; iOS builds on demand in ios.yml.
