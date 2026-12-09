@@ -172,7 +172,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     else if (command === 'verify') await verify()
     else throw new Error('usage: hermes-pin.mjs repin <path to a hermes-agent checkout> | hermes-pin.mjs verify')
   } catch (error) {
-    console.error(error instanceof Error ? error.message : error)
+    if (!(error instanceof Error)) console.error(error)
+    // The cause, when there is one, is a download's network reason; it carries no request headers.
+    else if (error.cause) console.error(error.message, error.cause)
+    else console.error(error.message)
     process.exitCode = 1
   }
 }
