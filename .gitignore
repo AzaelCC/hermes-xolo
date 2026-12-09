@@ -27,6 +27,7 @@ keystore.properties
 *.pem
 
 # Local settings and secrets
+.env
 .env*.local
 
 # Python (plugin/)

@@ -10,20 +10,55 @@ minimum 64K context requirement. The second prompt requests
 200 short numbered lines so the suite can disconnect while a reply is streaming. Inference uses
 that host's configured provider and may incur its usual cost.
 
+| Variable | Value |
+| --- | --- |
+| `XOLO_LIVE_URL` | The Hermes Agent gateway's private HTTP origin, for example `http://127.0.0.1:49152`. Discover the actual port using the control socket below. |
+| `XOLO_LIVE_TOKEN` | The gateway's deployment bearer token. Use the contents of the fresh token file created below. The OpenCode Go API key is not this token; it goes in `.env` (see below). |
+
 ## Start a host at Xolo's pin
 
-Read the commit from `spec/hermes/contract.properties`. For the current pin:
+Set `XOLO_ROOT` from the Xolo repository root, then clone Hermes Agent into a sibling
+directory. The checkout command reads the pin from Xolo's contract.
 
 ```sh
+export XOLO_ROOT="$PWD"
+cd ..
 git clone https://github.com/NousResearch/hermes-agent.git xolo-live-hermes
 cd xolo-live-hermes
-git checkout 7e39facb66f32a81d68f943ab3c033ee5f9909de
+git checkout --detach "$(sed -n 's/^commit=//p' "$XOLO_ROOT/spec/hermes/contract.properties")"
 uv sync --python 3.14 --extra web
 export HERMES_HOME="$(mktemp -d)"
 ```
 
-Configure the model in this new home's `config.yaml`, using a provider you have access to.
-For an existing OpenAI-compatible local inference server, the shape is:
+### Use the OpenCode Go provider
+
+Xolo's `.env` holds the OpenCode Go key and is ignored by git. If
+`$XOLO_ROOT/.env` does not exist yet, create it with the line below, put the key in
+place of the placeholder, and restrict it with `chmod 600 "$XOLO_ROOT/.env"`.
+
+```dotenv
+OPENCODE_GO_API_KEY=YOUR_OPENCODE_GO_KEY
+```
+
+From the Hermes Agent checkout, copy that file to the temporary home and configure
+the model. Hermes Agent loads its home's `.env` at startup.
+
+```sh
+install -m 600 "$XOLO_ROOT/.env" "$HERMES_HOME/.env"
+cat > "$HERMES_HOME/config.yaml" <<'YAML'
+model:
+  default: deepseek-v4.1-flash
+  provider: opencode-go
+  api_mode: chat_completions
+sessions:
+  orphan_end_grace_s: 2
+YAML
+```
+
+### Use another provider
+
+Configure the model and credentials in the new home using a provider you have
+access to. This example uses an OpenAI-compatible local inference server.
 
 ```yaml
 model:
@@ -34,6 +69,8 @@ model:
 sessions:
   orphan_end_grace_s: 2
 ```
+
+### Start the gateway
 
 The two-second grace is for this dedicated test host. The supported gateway at the pin uses
 canonical sessions and reads `sessions.orphan_end_grace_s` (default 300 seconds).
@@ -53,19 +90,22 @@ path.write_text(secrets.token_urlsafe(32))
 path.chmod(0o600)
 PY
 export HERMES_DASHBOARD_SESSION_TOKEN="file:$HERMES_HOME/live-token"
+printf 'Test HERMES_HOME=%s\n' "$HERMES_HOME"
 uv run hermes gateway run --no-supervise
 ```
 
-Keep that process running. Leave the Webapp disabled: this suite exercises the gateway's private
+Keep that process running and save the printed `HERMES_HOME` path for the next terminal.
+Leave the Webapp disabled: this suite exercises the gateway's private
 loopback HTTP/WS listener, including the 404 webapp-ticket fallback. Do not use the deprecated
 standalone `hermes dashboard` or `hermes serve` backend.
 
 ## Run from the Xolo root
 
-In another terminal, set `HERMES_HOME` to the same temporary directory. From the Hermes Agent
-checkout, obtain only the private listener's origin:
+In another terminal, enter the Hermes Agent checkout and substitute the path printed by the
+gateway for `/path/to/test-home`. The control socket returns the private listener's origin.
 
 ```sh
+export HERMES_HOME=/path/to/test-home
 uv run python - <<'PY'
 import os
 from pathlib import Path
@@ -77,9 +117,10 @@ print(reply["api_origin"])
 PY
 ```
 
-Use that origin as `XOLO_LIVE_URL`, then run from the Xolo repository root:
+Use that origin as `XOLO_LIVE_URL`, then change to the Xolo repository root and run:
 
 ```sh
+cd /path/to/xolo
 export XOLO_LIVE_URL=http://127.0.0.1:PORT_FROM_IDENTIFY
 export XOLO_LIVE_TOKEN="$(cat "$HERMES_HOME/live-token")"
 export XOLO_LIVE_ORPHAN_GRACE_MS=2000
