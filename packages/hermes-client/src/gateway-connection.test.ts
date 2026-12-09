@@ -419,6 +419,7 @@ describe('the loop', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     expect(conn.state).toEqual({ kind: 'stopped' })
     expect(gateway.sockets).toHaveLength(1)
+    expect(states.map(state => state.kind)).toEqual(['idle', 'connecting', 'open', 'stopped'])
   })
 
   it('stop() while waiting cancels the next dial', async () => {

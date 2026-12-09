@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GatewayConnection, type GatewayEvent, HermesError, WAKE_PROBE_TIMEOUT_MS } from './gateway'
+import { type ConnectionState, GatewayConnection, type GatewayEvent, HermesError, WAKE_PROBE_TIMEOUT_MS } from './gateway'
 import { FakeGateway, FakeHostApi, type FakeSocket, NO_ANSWER } from './testing'
 
 const settle = () => vi.advanceTimersByTimeAsync(0)
@@ -258,6 +258,8 @@ describe('wake', () => {
     await open()
     push(gateway.last, delta('shown', 1))
     const zombie = gateway.last
+    const states: ConnectionState['kind'][] = []
+    conn.onState(state => states.push(state.kind))
     gateway.answerPings = false
     conn.wake()
     await vi.advanceTimersByTimeAsync(WAKE_PROBE_TIMEOUT_MS - 1)
@@ -265,7 +267,7 @@ describe('wake', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(zombie.closedByClient).toBeDefined()
     expect(gateway.sockets).toHaveLength(2)
-    expect(conn.state.kind).toBe('open')
+    expect(states).toEqual(['open', 'connecting', 'open'])
     expect(resyncs).toEqual([])
     replyReplay('shown', { events: [delta('shown', 2)] })
     await settle()

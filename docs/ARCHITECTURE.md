@@ -219,6 +219,9 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
   sign-in is gone. Calls fail at once with `notConnected` while the socket is down; they are never
   queued. The app shares a connection among the screens and layout using that host. Releasing the
   last reference closes it.
+  The `closedByUs` variant was removed from `DialEnd` because `stop()` goes straight to
+  `stopped` and a failed wake probe redials immediately
+  ([design 0001 §6.2 closing note](design/0001-hermes-client.md#closing-notes)).
 - **Resync.** After reconnect and replay, the store calls `session.resume` by stored session ID.
   It adopts the returned runtime ID for events, keeps a partial reply if the snapshot reports a
   running turn, and applies buffered events newer than the snapshot. `wake()` probes the socket

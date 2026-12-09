@@ -10,7 +10,6 @@ export type DialEnd =
   | { kind: 'tryLater' } // close 1013, 1012, 1001, or mint 5xx
   | { kind: 'heartbeatLost' } // the vendored client's heartbeat deadline passed
   | { kind: 'networkLost'; cause: string } // `cause` is ours, never the platform's text (§8)
-  | { kind: 'closedByUs' }
 
 /** A socket that closed with `code`, before or after it opened. */
 export function closeEnd(code: number): DialEnd {
