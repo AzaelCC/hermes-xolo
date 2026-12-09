@@ -12,10 +12,14 @@ interface SessionScreenProps {
   host: HostSummary
   sessionId: string
   onSignIn(): void
+  showConnection?: boolean
+  backLabel?: string
   onBack(): void
 }
 
-export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScreenProps) {
+export function SessionScreen({
+  host, sessionId, onSignIn, showConnection = true, backLabel = 'Back to sessions', onBack
+}: SessionScreenProps) {
   const { connections, session } = useStores()
   const { status, items, title } = useSyncExternalStore(session.subscribe, session.getState)
   const open = useSyncExternalStore(
@@ -36,7 +40,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
 
   return (
     <Screen title={title ?? 'Session'}>
-      <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />
+      {showConnection && <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />}
       {status === 'loading' && <Text>Loading session…</Text>}
       {status === 'failed' && (
         <>
@@ -53,7 +57,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
         editable={status === 'ready'}
       />
       <Button title="Send" onPress={send} disabled={!canSend} />
-      <Button title="Back to sessions" onPress={onBack} />
+      <Button title={backLabel} onPress={onBack} />
     </Screen>
   )
 }

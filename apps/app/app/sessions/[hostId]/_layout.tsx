@@ -1,0 +1,54 @@
+import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
+import { useEffect } from 'react'
+import { useWindowDimensions } from 'react-native'
+import { SessionsScreen } from '../../../src/screens/sessions'
+import { SessionsLayout } from '../../../src/screens/sessions-layout'
+import { useHost } from '../../../src/screens/use-host'
+import { useStores } from '../../../src/state/provider'
+
+const WIDE_SESSIONS_WIDTH = 768
+
+export default function HostSessionsLayout() {
+  const { width } = useWindowDimensions()
+  const wide = width >= WIDE_SESSIONS_WIDTH
+  const router = useRouter()
+  const navigation = useNavigation()
+  const { hostId } = useLocalSearchParams<{ hostId: string }>()
+  const host = useHost(hostId)
+  const savedHostId = host?.id
+  const { connections } = useStores()
+
+  // The two list instances swap on resize, so hold the gateway through their effect cleanup.
+  useEffect(() => {
+    if (savedHostId !== undefined) return connections.acquire(savedHostId).release
+  }, [connections, savedHostId])
+
+  return (
+    <SessionsLayout
+      wide={wide}
+      sidebar={wide && host && (
+        <SessionsScreen
+          key={host.id}
+          host={host}
+          onOpen={sessionId => {
+            // Creation can finish after the user switches sessions or leaves this host.
+            if (!navigation.isFocused()) return
+            const parent = navigation.getState()
+            const stack = parent?.routes[parent.index]?.state
+            const current = stack && stack.routes[stack.index ?? stack.routes.length - 1]
+            const params = current?.params
+            const href = { pathname: '/sessions/[hostId]/[sessionId]', params: { hostId: host.id, sessionId } } as const
+            if (current?.name === 'index') router.push(href)
+            if (current?.name === '[sessionId]' && params && 'sessionId' in params && params.sessionId !== sessionId) {
+              router.replace(href)
+            }
+          }}
+          onSignIn={() => router.push({ pathname: '/sign-in/[hostId]', params: { hostId: host.id } })}
+          onBack={() => router.dismissTo('/')}
+        />
+      )}
+    >
+      <Stack screenOptions={{ headerShown: false, animation: wide ? 'none' : 'default' }} />
+    </SessionsLayout>
+  )
+}
