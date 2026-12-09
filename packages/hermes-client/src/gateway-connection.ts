@@ -85,14 +85,19 @@ export class GatewayConnection {
       connectTimeoutMs: CONNECT_TIMEOUT_MS,
       notConnectedErrorMessage: NOT_CONNECTED,
       requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      // The stall probe's in-flight-work signal. This package does not know which sessions are
+      // mid-turn, so it answers "none", as Hermes Agent's web client does: a probe that goes
+      // unanswered for its 5 s budget ends the dial at once, instead of waiting for a second one.
+      workingSessionCount: () => 0,
       socketFactory: url => this.#createSocket(url),
       onSocketClose: event => {
         this.#socketClosed(event.code)
         return false
       }
     })
-    // A transition to closed that no socket close explains is the heartbeat giving up (the vendored
-    // client drops the socket itself, then closes it after its close listener stopped listening).
+    // A transition to closed that no socket close explains is the vendored client finding the socket
+    // dead: its heartbeat deadline passed, or its stall probe went unanswered. Both leave through the
+    // same exit: it drops the socket itself, then closes it after its close listener stopped listening.
     this.#client.onState(state => {
       const dial = this.#dial
       if (state === 'closed' && dial?.openedAt !== undefined && !dial.ended) {

@@ -11,9 +11,12 @@ import {
   REQUEST_TIMEOUT_MS,
   RETRY_BASE_MS,
   RETRY_CAP_MS,
-  STABLE_OPEN_MS
+  STABLE_OPEN_MS,
+  WAKE_PROBE_TIMEOUT_MS
 } from './gateway'
-import { FakeGateway, FakeHostApi, NO_ANSWER, RpcFailure } from './testing'
+import { DEFAULT_HEARTBEAT_DEADLINE_MS, DEFAULT_HEARTBEAT_INTERVAL_MS } from '@xolo/hermes-vendored/json-rpc-channel'
+import { LIVENESS_PROBE_TIMEOUT_MS } from '@xolo/hermes-vendored/gateway-liveness-policy'
+import { FakeGateway, FakeHostApi, type Frame, NO_ANSWER, RpcFailure } from './testing'
 
 let gateway: FakeGateway
 let host: FakeHostApi
@@ -107,6 +110,9 @@ describe('one dial', () => {
       [1013, { kind: 'tryLater' }],
       [1012, { kind: 'tryLater' }],
       [1001, { kind: 'tryLater' }],
+      // SessionRelay accepts the upgrade before it dials the gateway, so these follow an open.
+      [4513, { kind: 'tryLater' }],
+      [4514, { kind: 'tryLater' }],
       [1000, { kind: 'networkLost', cause: 'closed with code 1000' }],
       [1006, { kind: 'networkLost', cause: 'closed with code 1006' }],
       [1011, { kind: 'networkLost', cause: 'closed with code 1011' }]
@@ -227,6 +233,68 @@ describe('one dial', () => {
       expect(gateway.sockets[0]?.closedByClient).toBeDefined()
     })
 
+    describe('the stall probe', () => {
+      // The vendored channel pings every 15 s. A call still waiting at a tick, with the previous
+      // ping unanswered and 15 s of total silence, sends one `gateway.ping` probe with a 5 s budget.
+      const STALL_PROBE_AT_MS = 2 * DEFAULT_HEARTBEAT_INTERVAL_MS
+      // Heartbeat pings carry ids of their own; the probe is a request like any other.
+      const isProbe = (frame: Frame) => frame.method === 'gateway.ping' && !String(frame.id).startsWith('heartbeat-')
+
+      it('ends a dial with a call waiting as heartbeatLost, 10 s before the heartbeat deadline', async () => {
+        gateway.handle('session.resume', () => NO_ANSWER)
+        const conn = connection()
+        await opened(conn)
+        gateway.answerPings = false
+        const call = failure(conn.request('session.resume', { session_id: 's1' }))
+        await vi.advanceTimersByTimeAsync(STALL_PROBE_AT_MS)
+        const probes = gateway.last.sent.filter(isProbe)
+        expect(probes).toHaveLength(1)
+        await vi.advanceTimersByTimeAsync(LIVENESS_PROBE_TIMEOUT_MS - 1)
+        expect(conn.state).toEqual({ kind: 'open' })
+        await vi.advanceTimersByTimeAsync(1)
+        expect(lastEnd(conn)).toEqual({ kind: 'heartbeatLost' })
+        expect(STALL_PROBE_AT_MS + LIVENESS_PROBE_TIMEOUT_MS).toBeLessThan(DEFAULT_HEARTBEAT_DEADLINE_MS)
+        expect(gateway.sockets[0]?.closedByClient).toBeDefined()
+        // Calls are never carried across a reconnect.
+        expect(await call).toEqual({ kind: 'notConnected' })
+      })
+
+      it('keeps a socket whose probe is answered, even while its heartbeat pings are not', async () => {
+        gateway.handle('session.resume', () => NO_ANSWER)
+        const conn = connection()
+        await opened(conn)
+        gateway.answerPings = false
+        void conn.request('session.resume', { session_id: 's1' }).catch(() => undefined)
+        await vi.advanceTimersByTimeAsync(STALL_PROBE_AT_MS)
+        const probe = gateway.last.sent.find(isProbe)
+        gateway.last.push({ jsonrpc: '2.0', id: probe?.id, result: { pong: true } })
+        await vi.advanceTimersByTimeAsync(LIVENESS_PROBE_TIMEOUT_MS)
+        expect(conn.state).toEqual({ kind: 'open' })
+        expect(gateway.sockets).toHaveLength(1)
+      })
+
+      it('shares the dial’s end with a wake probe: one redial, never two', async () => {
+        gateway.handle('session.resume', () => NO_ANSWER)
+        const conn = connection()
+        await opened(conn)
+        gateway.answerPings = false
+        void conn.request('session.resume', { session_id: 's1' }).catch(() => undefined)
+        await vi.advanceTimersByTimeAsync(STALL_PROBE_AT_MS)
+        expect(gateway.last.sent.filter(isProbe)).toHaveLength(1)
+        // The app wakes while the stall probe waits: the 2 s wake probe decides first.
+        conn.wake()
+        await vi.advanceTimersByTimeAsync(WAKE_PROBE_TIMEOUT_MS)
+        expect(gateway.sockets).toHaveLength(2)
+        expect(conn.state).toEqual({ kind: 'open' })
+        gateway.answerPings = true
+        // The stall probe's own deadline passes on the old socket and changes nothing.
+        await vi.advanceTimersByTimeAsync(LIVENESS_PROBE_TIMEOUT_MS)
+        expect(gateway.sockets).toHaveLength(2)
+        expect(conn.state).toEqual({ kind: 'open' })
+        expect(states.filter(state => state.kind === 'waiting')).toEqual([])
+      })
+    })
+
     it('answered pings keep the socket open', async () => {
       const conn = connection()
       await opened(conn)
@@ -278,6 +346,24 @@ describe('the loop', () => {
     await opened(conn)
     gateway.last.serverClose(4404)
     expect(conn.state).toEqual({ kind: 'waiting', retryInMs: RETRY_CAP_MS, last: { kind: 'unavailable' } })
+  })
+
+  it('backs off from a relay that accepts, then cannot reach its gateway, without asking for auth', async () => {
+    const conn = connection(() => 0.999999)
+    await opened(conn)
+    // SessionRelay accepts the upgrade, fails to dial the gateway, and closes with 4513 at once.
+    gateway.last.serverClose(4513, 'gateway_unavailable: not_running')
+    expect(conn.state).toEqual({ kind: 'waiting', retryInMs: 299, last: { kind: 'tryLater' } })
+    await vi.advanceTimersByTimeAsync(299)
+    gateway.last.serverClose(4513, 'gateway_unavailable: not_running')
+    // Open for no time at all is not a success: the delays keep growing.
+    expect(conn.state).toEqual({ kind: 'waiting', retryInMs: 599, last: { kind: 'tryLater' } })
+    await vi.advanceTimersByTimeAsync(599)
+    gateway.last.serverClose(4514)
+    expect(conn.state).toEqual({ kind: 'waiting', retryInMs: 1199, last: { kind: 'tryLater' } })
+    await vi.advanceTimersByTimeAsync(1199)
+    expect(conn.state).toEqual({ kind: 'open' })
+    expect(host.calls).not.toContain('authState')
   })
 
   it('resets the attempt counter after a socket stayed open for 5 s', async () => {

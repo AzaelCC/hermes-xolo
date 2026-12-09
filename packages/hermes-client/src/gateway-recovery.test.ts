@@ -230,6 +230,118 @@ describe('reconnect resync', () => {
   })
 })
 
+describe('reconnect resync over client.hello (a canonical gateway at v1.0.0)', () => {
+  // tui_gateway/ws.py at the pin: a socket with session authority advertises the folded handshake.
+  const FOLD_READY = {
+    heartbeat: true, change_events: true, replay_epoch: 'epoch-1', resumed_handshake: true, session_authority: true
+  }
+  const withWatermarks = (params: Record<string, unknown>) =>
+    Object.keys((params.watermarks ?? {}) as Record<string, number>).length > 0
+
+  function replyHello(result: unknown, socket = gateway.last) {
+    const call = socket.calls('client.hello').find(frame => withWatermarks(frame.params ?? {}))
+    if (!call) throw new Error('no client.hello carrying watermarks')
+    socket.push({ jsonrpc: '2.0', id: call.id, result })
+  }
+
+  beforeEach(() => {
+    gateway.ready = FOLD_READY
+  })
+
+  it('opens every socket with client.hello instead of the capabilities probe', async () => {
+    gateway.handle('client.hello', () => ({ capabilities_result: {} }))
+    await open()
+    expect(gateway.last.sent.filter(frame => frame.method !== 'gateway.ping').map(frame => frame.method))
+      .toEqual(['client.hello'])
+    // The first socket knows no epoch yet: the hello goes out before the ready frame is dispatched.
+    expect(gateway.last.calls('client.hello')[0]?.params).toEqual({
+      capabilities: { server_requests: true }, watermarks: {}
+    })
+  })
+
+  it('folds the replay into one round trip; nothing is lost or repeated, then it resyncs', async () => {
+    gateway.handle('client.hello', params => withWatermarks(params) ? NO_ANSWER : { capabilities_result: {} })
+    gateway.handle('session.events.since', () => { throw new Error('the fold replaces the per-session replay') })
+    await open()
+    push(gateway.last, delta('shown', 1))
+    await reconnect()
+    expect(gateway.last.calls('client.hello')[0]?.params).toEqual({
+      capabilities: { server_requests: true }, watermarks: { shown: 1 }, replay_epoch: 'epoch-1'
+    })
+    expect(gateway.last.calls('session.events.since')).toEqual([])
+    const order: string[] = []
+    conn.onEvent(event => { if (event.seq) order.push(`event ${event.seq}`) })
+    conn.onResync(() => order.push('resync'))
+    // Live frames that race the answer are parked behind it.
+    push(gateway.last, delta('shown', 3))
+    push(gateway.last, delta('shown', 4))
+    await settle()
+    expect(resyncs).toEqual([])
+    replyHello({
+      capabilities_result: {},
+      per_session_replay: [{
+        session_id: 'shown', events: [delta('shown', 2), delta('shown', 3)], latest_seq: 3, last_sequence: 3,
+        epoch: 'epoch-1', replay_epoch: 'epoch-1', truncated: false, snapshot_required: false, count: 2
+      }]
+    })
+    await settle()
+    expect(events.filter(event => event.seq).map(event => event.seq)).toEqual([1, 2, 3, 4])
+    expect(order).toEqual(['event 2', 'event 3', 'event 4', 'resync'])
+    expect(resyncs).toEqual([['shown']])
+    expect(gateway.sockets).toHaveLength(2)
+  })
+
+  it('falls back to the per-session replay on the same socket when the host answers -32601', async () => {
+    // No client.hello handler: the fake answers -32601, as a host that does not know the method.
+    gateway.handle('session.events.since', () => NO_ANSWER)
+    await open()
+    push(gateway.last, delta('shown', 1))
+    await reconnect()
+    await settle()
+    expect(gateway.sockets).toHaveLength(2)
+    expect(gateway.last.calls().map(frame => frame.method)).toEqual([
+      'client.hello', 'session.events.since', 'client.capabilities'
+    ])
+    expect(gateway.last.calls('session.events.since')[0]?.params).toEqual({ session_id: 'shown', last_seen: 1 })
+    push(gateway.last, delta('shown', 3))
+    expect(resyncs).toEqual([])
+    replyReplay('shown', { events: [delta('shown', 2), delta('shown', 3)], latest_seq: 3, truncated: false, epoch: 'epoch-1' })
+    await settle()
+    expect(events.filter(event => event.seq).map(event => event.seq)).toEqual([1, 2, 3])
+    expect(resyncs).toEqual([['shown']])
+  })
+
+  it('fans out per session when the host stops advertising the fold', async () => {
+    gateway.handle('client.hello', () => ({ capabilities_result: {} }))
+    gateway.handle('session.events.since', () => NO_ANSWER)
+    await open()
+    push(gateway.last, delta('shown', 1))
+    // Restarted on the legacy backend, whose sockets have no session authority.
+    gateway.ready = { heartbeat: true, replay_epoch: 'epoch-1', resumed_handshake: false }
+    await reconnect()
+    expect(gateway.last.calls('client.hello')).toEqual([])
+    replyReplay('shown', { events: [delta('shown', 2)], latest_seq: 2, truncated: false, epoch: 'epoch-1' })
+    await settle()
+    expect(events.filter(event => event.seq).map(event => event.seq)).toEqual([1, 2])
+    expect(resyncs).toEqual([['shown']])
+  })
+
+  it('abandons a fold lost with its socket; only the replacement may notify', async () => {
+    gateway.handle('client.hello', params => withWatermarks(params) ? NO_ANSWER : { capabilities_result: {} })
+    await open()
+    push(gateway.last, delta('shown', 1))
+    await reconnect()
+    const old = gateway.last
+    await reconnect()
+    replyHello({ capabilities_result: {}, per_session_replay: [] }, old)
+    await settle()
+    expect(resyncs).toEqual([])
+    replyHello({ capabilities_result: {}, per_session_replay: [] })
+    await settle()
+    expect(resyncs).toEqual([['shown']])
+  })
+})
+
 describe('wake', () => {
   it('probes a live socket without redialling, and resyncs on each wake', async () => {
     await open()
