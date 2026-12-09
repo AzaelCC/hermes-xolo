@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   OWNER,
+  REPO,
   changedSections,
   citations,
   criticalPath,
@@ -54,6 +55,12 @@ const feature = issue(9, { labels: ['feature', 'area:hermes-client'], parent: nu
 const NOW = Date.parse('2026-12-20T00:00:00Z')
 const quiet = { now: NOW, exists: () => true, changedSince: () => new Set() }
 const problems = (issues, prs = [], options = quiet) => triage(issues, prs, options).map(f => `#${f.number} ${f.problem}`)
+
+describe('repository', () => {
+  it('reads this repository, not the one GitHub redirects a moved name to', () => {
+    expect({ OWNER, REPO }).toEqual({ OWNER: 'AzaelCC', REPO: 'hermes-xolo' })
+  })
+})
 
 describe('parseBrief', () => {
   it('splits an issue form into its sections and reads "_No response_" as empty', () => {
