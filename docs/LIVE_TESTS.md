@@ -142,7 +142,9 @@ which reads the ring without attaching a viewer; `session.resume` is the call th
 
 On success, the suite has checked status, providers, deployment-token sign-in, ticket refusal and
 fallback, `gateway.ready.replay_epoch`, `client.capabilities`, session listing, streaming to
-completion, and snapshot recovery after a mid-stream drop. It verifies cleanup before returning.
+completion, a reconnect whose replay comes through `client.hello`, and snapshot recovery after a
+mid-stream drop. It verifies cleanup before returning. It records the method of each frame the
+client sends, and for `client.hello` the sessions it holds watermarks for, never other params.
 
 ## Diagnose a failure
 
@@ -159,6 +161,8 @@ Facts observed at the pinned gateway:
   `hermes-gateway-v1` on that path, so Node rejects a handshake that offers it.
 - `gateway.ready` includes a non-empty process `replay_epoch`. Canonical session events have
   their own replay epoch.
+- `gateway.ready` advertises `resumed_handshake: true` on the private listener, so the client opens
+  every socket with `client.hello`, and a reconnect's replay arrives in its answer.
 - Canonical session creation and resume do not accept `close_on_disconnect`; canonical prompt
   submissions need a unique submission id, and deletion uses revision-fenced `session.mutate`.
 

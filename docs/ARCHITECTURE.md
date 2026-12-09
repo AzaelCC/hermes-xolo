@@ -141,7 +141,7 @@ Dependencies point downward, and lint enforces platform-free code in `packages/`
 
 | Package | Job | Design |
 |---|---|---|
-| `@xolo/hermes-vendored` | Hermes Agent's `gateway-contract.generated.ts`, `json-rpc-channel.ts`, `json-rpc-gateway.ts` and `gateway-events.ts`, unchanged, with Hermes Agent's tests for them | [ADR 0006](adr/0006-vendor-hermes-typescript.md) |
+| `@xolo/hermes-vendored` | Hermes Agent's `gateway-contract.generated.ts`, `json-rpc-channel.ts`, `json-rpc-gateway.ts` and `gateway-events.ts`, and the `gateway-liveness-policy.ts`, `user-device.ts` and `websocket-url.ts` they import, unchanged, with Hermes Agent's tests for them | [ADR 0006](adr/0006-vendor-hermes-typescript.md) |
 | `@xolo/hermes-client` | Host configuration, the cleartext gate, sign-in, credentials, ticket minting, `GatewayConnection` (reconnect and resync), the desktop IPC split | [0001](design/0001-hermes-client.md) |
 | `@xolo/data` | Stored documents (hosts, session cache), the secret key index, `HostRepository`, `SessionCache`, `AppApi` | [0002 §3–§6](design/0002-device-data-and-first-app.md) |
 | `@xolo/app` | Every screen and store; the mobile adapters and native modules | [0002 §7](design/0002-device-data-and-first-app.md#7-the-first-app) |
@@ -173,16 +173,25 @@ The vendored channel and gateway client decode the wire protocol. The app projec
 snapshots and message events into the transcript. [ADR 0006](adr/0006-vendor-hermes-typescript.md).
 
 - Hermes Agent keeps the gateway contract's TypeScript types, generated from its Pydantic models,
-  and its JSON-RPC channel and gateway client, in `apps/shared/src`. We copy those four files
-  unchanged at the commit pinned in `spec/hermes/contract.properties` and run Hermes Agent's tests
-  for them in our CI.
+  and its JSON-RPC channel and gateway client, in `apps/shared/src`. We copy those files, and the
+  three more they import, unchanged at the commit pinned in `spec/hermes/contract.properties` and
+  run Hermes Agent's tests for them in our CI. The pin is Hermes Agent v1.0.0 (`2e0157dd`).
+  `user-device.ts` comes in for its types only: Xolo declares no computer to remote agents, which
+  is the vendored client's default.
 - Re-pinning is done only with `pnpm hermes:repin`, which fails if the files import anything
   outside the vendored set. CI's `pnpm hermes:verify` fails if the copy differs from the pin.
 - The channel gives request ids, timeouts, cancellation, server-to-client requests that are always
   answered (Hermes Agent would block on an unanswered one for up to an hour), the
-  `client.capabilities` handshake and the `gateway.ping` heartbeat. The gateway client replays
-  missed events by sequence number after a reconnect, but never decides when to reconnect:
-  `GatewayConnection` does (below).
+  opening handshake and the `gateway.ping` heartbeat. The handshake is one `client.hello` when
+  `gateway.ready` advertises `resumed_handshake` (a canonical gateway does), and the
+  `client.capabilities` probe otherwise. The gateway client replays missed events by sequence
+  number after a reconnect, but never decides when to reconnect: `GatewayConnection` does (below).
+- The channel ends a socket it finds dead, which `GatewayConnection` reports as `heartbeatLost`:
+  45 s without a sign of life, or sooner, a stall probe. When a call is waiting, the last ping went
+  unanswered and the socket has been silent for a heartbeat interval (15 s), it sends one
+  `gateway.ping` with a 5 s budget; no answer ends the socket. Hermes Agent's policy would allow a
+  second probe while a turn runs; `GatewayConnection` reports no running turns, as Hermes Agent's
+  web client does, so the first unanswered probe decides.
 - Types are compile-time only. The session store checks fields before using them. Unknown events
   and malformed message deltas leave the connection running.
 
@@ -222,7 +231,15 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
   The `closedByUs` variant was removed from `DialEnd` because `stop()` goes straight to
   `stopped` and a failed wake probe redials immediately
   ([design 0001 §6.2 closing note](design/0001-hermes-client.md#closing-notes)).
-- **Resync.** After reconnect and replay, the store calls `session.resume` by stored session ID.
+  Since v1.0.0 the host's session relay accepts the upgrade before it dials its gateway, and
+  closes with 4513 when it cannot reach the gateway or 4514 when it loses it; both are `tryLater`,
+  and, since the socket did not stay open, the delays keep growing.
+- **Resync.** On a reconnect to a host whose `gateway.ready` advertised `resumed_handshake`, the
+  replay of every session with a cursor comes in the answer to the socket's first request,
+  `client.hello`. A host that answers it with an error, `-32601` included, gets one
+  `session.events.since` per session on the same socket, as before v1.0.0. Either way
+  `onResync` waits for the same replay barriers.
+  After reconnect and replay, the store calls `session.resume` by stored session ID.
   It adopts the returned runtime ID for events, keeps a partial reply if the snapshot reports a
   running turn, and applies buffered events newer than the snapshot. `wake()` probes the socket
   with `gateway.ping` (2 s).
@@ -291,8 +308,8 @@ Not built yet; the shape below is the plan.
 - Hermes Agent's own tests for the vendored files, unchanged.
 - A live suite against a real Hermes Agent, `pnpm test:live`, opt-in by URL and token and never
   part of `pnpm check` or CI. Against `gateway run`'s private listener, at the pin, it signs in with
-  a session token, dials, streams a prompt, and recovers a drop longer than the host's orphan grace
-  with `session.resume` ([LIVE_TESTS.md](LIVE_TESTS.md)).
+  a session token, dials, streams a prompt, reconnects through `client.hello`, and recovers a drop
+  longer than the host's orphan grace with `session.resume` ([LIVE_TESTS.md](LIVE_TESTS.md)).
 - The Android loopback server has JVM tests. Browser sign-in exercised the Swift receiver on iPad
   and the Android receiver on a physical phone. The maintainer verified the first-app flows on
   iPad Air, Galaxy S23+, macOS and Windows 11.
