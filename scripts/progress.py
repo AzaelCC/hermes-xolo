@@ -10,7 +10,7 @@ import json
 import subprocess
 import sys
 
-OWNER, REPO = "AzaelCC", "xolo"
+OWNER, REPO = "AzaelCC", "hermes-xolo"
 
 QUERY = """
 query($owner: String!, $repo: String!) {

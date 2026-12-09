@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 export const OWNER = 'AzaelCC'
-export const REPO = 'xolo'
+export const REPO = 'hermes-xolo'
 
 /** Files most tasks touch (WORKFLOW.md, Slice). Two tasks that run together must not restructure one. */
 export const HOTSPOTS = ['package.json', 'pnpm-workspace.yaml', 'NOTICE', 'ARCHITECTURE.md']
