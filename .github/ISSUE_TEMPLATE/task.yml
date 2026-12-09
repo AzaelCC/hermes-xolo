@@ -1,5 +1,5 @@
 name: Task
-description: A piece of work sized for one pull request, written so anyone (or any agent) can pick it up cold.
+description: For maintainers and agents; to report a problem, use the Bug form. A piece of work sized for one pull request, written so anyone (or any agent) can pick it up cold.
 labels: ["task"]
 body:
   - type: markdown

@@ -97,6 +97,11 @@ other than `decision`, and do not write task lists or status into repo files.
 Several agents may work at the same time, so each one works in its own copy of the repo and only
 ever on its own branch.
 
+GitHub enforces three rules, all on `main`: it changes only through a pull request whose CI is
+green, it cannot be force-pushed, and it cannot be deleted. It enforces nothing else (not other
+branches, not who merges), so the rest of this section and the **Never** list below stay rules you
+keep yourself.
+
 **Start** from a fresh `main`, in a working copy nobody else is using:
 
 ```shell
@@ -232,6 +237,13 @@ The screens are written once, in `apps/app`. Its react-native-web build is the d
 - Keep commits focused; do not reformat unrelated code.
 - Do not merge your own PR. The maintainer reviews and squash-merges it; the PR title becomes the
   commit subject on `main`.
+- Outside contributors send PRs from forks ([CONTRIBUTING.md](CONTRIBUTING.md)). CI runs on one
+  once the maintainer approves the workflow run. The Claude review does not: `claude-review.yml`
+  skips forks. To have it reviewed, the maintainer reads its diff, then pushes its commits to a
+  branch of this repository and opens a PR from there, which is reviewed like any other. A PR from
+  such a branch runs its own workflow files with the repository's secrets, so the maintainer does
+  not push one that changes `.github/`, the package manifests, `scripts/` or the agent
+  instructions ([WORKFLOW.md](docs/WORKFLOW.md#6-review-and-merge)).
 
 ## Reference material
 

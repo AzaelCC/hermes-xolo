@@ -1,5 +1,5 @@
 name: Spike
-description: A time-boxed investigation. Its output is a design section or an ADR, not production code.
+description: For maintainers and agents; to report a problem, use the Bug form. A time-boxed investigation. Its output is a design section or an ADR, not production code.
 labels: ["spike"]
 body:
   - type: textarea

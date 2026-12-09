@@ -1,5 +1,5 @@
 name: Feature
-description: A slice of the product, demonstrable on a device. Its tasks are sub-issues.
+description: For maintainers; to report a problem, use the Bug form. A slice of the product, demonstrable on a device. Its tasks are sub-issues.
 labels: ["feature"]
 body:
   - type: markdown

@@ -36,6 +36,7 @@ Two things follow from this:
 | Maintainer | Sets direction, approves specs, reviews and merges PRs | Moves board cards by hand |
 | Claude, planning | Drafts PRDs, designs and ADRs; slices work into issues; reviews agent PRs | Merges |
 | Coding agents | Build one task each, with tests, and open a PR | Merge; leave the task's scope; edit the board |
+| Outside contributors | File bugs with the bug form; open PRs from a fork ([`CONTRIBUTING.md`](../CONTRIBUTING.md)) | Merge; start the Claude review |
 | CI | Builds, tests and lints every push and PR | (Nothing red is merged) |
 
 ## Documents
@@ -166,6 +167,24 @@ with its findings.
 The maintainer squash-merges: one commit per issue on `main`, titled with the PR title. GitHub
 deletes the branch, the issue closes and the card moves to Done.
 
+**A PR from outside** (a fork) takes a different path, because the repository is public:
+
+- GitHub holds back the workflows of an outside contributor's PR until the maintainer approves the
+  run (a later push may need approving again). CI then runs as for any PR, with read-only
+  permissions, and must be green.
+- The Claude review does not run on the PR itself: `claude-review.yml` skips PRs from forks, so
+  that its token is never exposed to code from outside. To have it reviewed, the maintainer pushes
+  its commits to a branch of this repository and opens a PR from that branch, which is reviewed as
+  any other. The findings go back to the contributor, who pushes the fixes to the original PR.
+- That step gives the contributor's code what the skip withholds. A PR from a branch of this
+  repository runs the workflow files of its own head with the repository's secrets, CI runs the
+  contributor's code (install scripts, tests, configs), and the review reads the contributor's text
+  as input. So the maintainer first reads the whole diff, and does not push a PR that changes
+  `.github/`, a `package.json` or `pnpm-workspace.yaml`, `scripts/`, `AGENTS.md`, `CLAUDE.md` or
+  `docs/REVIEW.md`. Such a PR gets no automated review; the maintainer reviews it alone.
+- Everything else is as above: one issue per PR, the same definition of done, and only the
+  maintainer merges.
+
 ### 7. Wrap up the feature
 
 The wrap-up task marks the design Implemented (frozen from then on), reconciles `ARCHITECTURE.md`,
@@ -197,13 +216,17 @@ When the exit criteria in `ROADMAP.md` are met, the maintainer confirms, the mil
   the app run their own Metro or Electron and, for a device build, Gradle or Xcode.
 - Tasks that run together must not both restructure a hotspot file (see Slice).
 - Branches catch up by merging `main` in, never by rebasing; squash merges keep `main` clean.
-- Nothing on GitHub enforces this (branch protection needs a paid plan for a private repository).
-  `AGENTS.md` states the rules, and `.claude/settings.json` denies Claude Code agents pushes to
-  `main`, force pushes and merging PRs. Other agents rely on the written rules alone.
+- GitHub enforces three rules on `main`, through a ruleset: it changes only through a PR whose CI
+  is green, it cannot be force-pushed, and it cannot be deleted. The ruleset covers `main` only
+  and is silent on who merges, so the rest is still written down: `AGENTS.md` states the rules
+  (one working copy and one branch per agent, never another task's branch, only the maintainer
+  merges), and `.claude/settings.json` denies Claude Code agents pushes to `main`, force pushes
+  and merging PRs. Other agents rely on the written rules alone.
 - The deny rules match command text, not parsed git arguments, so they are a safety net with known
   gaps: a force flag combined with others (`-uf`) is not caught, and a bare `git push` is not
   checked against its upstream (branches are created with `--no-track`, so their upstream is never
-  `main`). Closing those gaps would take a hook that parses each push; we have not needed one.
+  `main`). Closing those gaps would take a hook that parses each push; we have not needed one,
+  because GitHub now rejects a push to `main` that skips a PR.
 
 ## The board
 

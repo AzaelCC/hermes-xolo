@@ -47,6 +47,15 @@ to what the gateway reports, and pleasant to read.
 
 **Exit criteria.** Set by the Phase 1 PRD.
 
+**Features.**
+
+| Feature | PRD | Design | Issue |
+|---|---|---|---|
+| Publish Xolo as a public repository | n/a | n/a (repository work) | [AzaelCC/xolo-archive#89](https://github.com/AzaelCC/xolo-archive/issues/89), in the archive |
+
+This feature's issues are in the private archive `AzaelCC/xolo-archive`, the repository as it was
+before the move. They close there and do not move to this repository.
+
 **Candidate features**, to be shaped in the PRD: the session list and history, streaming
 transcript, rich content (Markdown with code, math, Mermaid and previews, in the Expo DOM
 component the spike proved), attachments, steer, queue and stop, model switching,
