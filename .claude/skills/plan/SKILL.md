@@ -127,11 +127,19 @@ schedules it, so you start it.
   attachments, say), and say why in the batch.
 - **The design task.** A `task` with `area:docs` and the areas the design shapes, in the phase's
   milestone, written in the task template's sections:
-  - Goal: the design file (`docs/design/NNNN-name.md`, the next free number) and the PRD
-    requirements it covers, by number.
+  - Goal: the design file, numbered in the brief (`docs/design/NNNN-name.md`), and the PRD
+    requirements it covers, by number. You give the number: the designs of one batch take
+    consecutive numbers after the highest one on `main` or claimed by an open issue or `ROADMAP.md`,
+    so parallel tasks never pick the same one.
   - Design: the PRD, and the designs and ADRs it builds on.
+  - Context: the decisions behind it (the PRD's, the maintainer's) and what blocks it.
   - In scope: the design, any Proposed ADR with its line in `docs/adr/README.md`, and the Design
     column of the features' rows in `ROADMAP.md`.
+  - Shared files: `docs/ROADMAP.md` (its own rows' Design column, no restructuring) and
+    `docs/adr/README.md` (a line), which parallel design tasks also edit.
+  - Out of scope: code, and the slicing.
+  - Acceptance criteria: every PRD requirement in the Goal is cited by a section; the status line
+    says Accepted (below); every link resolves on `main`.
   - How to verify: `pnpm check`.
 
   It is the first sub-issue of its feature issue. Create the feature issue in the same batch if
@@ -142,7 +150,8 @@ schedules it, so you start it.
 - **Writing it**, whoever drafts it (you in a session, or an agent on the task):
   1. Read the PRD, `docs/ARCHITECTURE.md`, the designs and ADRs it builds on, and Hermes Agent's
      source at the commit pinned in `spec/hermes/contract.properties`. Cite the files the design
-     relies on. Hermes Desktop and Conduit show behaviour only (ADR 0002).
+     relies on. Read Hermes Desktop for how a Hermes Agent client behaves (AGENTS.md's Reference
+     material), and Conduit for behaviour only (ADR 0002).
   2. Start from `docs/design/TEMPLATE.md`. Number the sections so tasks can cite them, and name
      interfaces as they will be in code. §1 lists the PRD requirements the design covers, and each
      section cites the ones it meets, so slicing can check that none is dropped. The task map in
