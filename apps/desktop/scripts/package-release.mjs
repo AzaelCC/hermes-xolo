@@ -85,7 +85,8 @@ function packageRelease(target, metadataPath) {
     checkReleaseFiles(files.map(entry => entry.name), filename)
     if (!files[0].isFile()) throw new Error(`Expected a regular installer file: ${filename}`)
     const artifact = join(output, filename)
-    verifyDesktopRelease[target](artifact, work, metadata)
+    // Keep the mounted DMG's Applications link outside test and source discovery in the repo.
+    verifyDesktopRelease[target](artifact, stage, metadata)
     const destination = join(release, filename)
     renameSync(artifact, destination)
     checkReleaseFiles(readdirSync(release), filename)
