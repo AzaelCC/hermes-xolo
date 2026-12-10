@@ -150,6 +150,19 @@ it('tells Hosts when a saved host lost a header value', async () => {
   expect(await screen.findByText('A header value is missing. Use Edit to enter it again.')).toBeOnTheScreen()
 })
 
+it('reads a host’s sign-in status again after an edit changes it', async () => {
+  const fake = fakeAppApi()
+  fake.host.authState.mockRejectedValueOnce(new DataError('missingSecret'))
+  await mount(<HostsScreen onAdd={vi.fn()} onEdit={vi.fn()} onOpen={vi.fn()} />, fake)
+  expect(await screen.findByText('A header value is missing. Use Edit to enter it again.')).toBeOnTheScreen()
+
+  // The update replaced the host summary, so its status is read again.
+  await act(() => { fake.setHosts([{ ...testHost, headerNames: ['X-Test'] }]) })
+
+  expect(await screen.findByText('Signed out')).toBeOnTheScreen()
+  expect(screen.queryByText('A header value is missing. Use Edit to enter it again.')).toBeNull()
+})
+
 it('edits a saved host in place without showing its header values', async () => {
   const host = {
     ...testHost,
