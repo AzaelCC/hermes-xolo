@@ -485,7 +485,7 @@ Inside the reading column, 20 dp gutters, blocks 12 dp apart (14 on desktop):
   Links are `textAccent`, underlined. Inline code in `code` at 0.875 em on `surfaceCode`, radius `sm`.
 - **Code block:** one surface, no frame inside a frame: `surfaceCode`, radius `chip`, no border. A
   header with the language in `caption` `textTertiary` and the copy and download buttons, then the
-  code in `code`, highlighted by Shiki (§12.1, question 2).
+  code in `code`, highlighted by Shiki's default light and dark themes (§12.1).
 - **Table:** a 1 dp `borderSubtle` frame with radius `chip`, no fill.
 - **Tool chip** (R29–R31): one line, starting at the left edge: `surfaceTool`, radius `chip`,
   padding 10 × 6, a 16 dp glyph in `textAccent` for the tool's kind (read, run, search, edit), then
@@ -547,10 +547,11 @@ never carried by colour alone: a failed step also says "failed", a selected row 
 
 Control boundaries (PRD R3, WCAG 1.4.11): a control that only its edge identifies uses
 `borderControl` (3:1), as text fields do. Buttons are identified by their labels, so their outlines
-(`borderQuiet`) are decorative. **The composer is an exception to settle** (§12.1, question 1): the
-approved mockup draws it with a `borderSubtle` hairline and a `surfaceRaised` fill, about 1.1:1 on
-the canvas; its placeholder and send button identify it, but a strict reading of R3 asks for a 3:1
-edge.
+(`borderQuiet`) are decorative. **The composer keeps the mockup's hairline** (the maintainer,
+2026-12-09, on #3): a `borderSubtle` edge and a `surfaceRaised` fill, about 1.1:1 on the canvas. It is
+identified by its placeholder, its send button and its fixed place under the transcript, and on focus
+it draws the `focusRing` edge. This is a deliberate exception to R3's 3:1 boundary rule for this one
+control; every other text field keeps `borderControl`.
 
 ### 7.2 Text size
 
@@ -639,12 +640,12 @@ items it already showed and the theme's values; no secret crosses into the WebVi
 
 ### 12.1 Open questions
 
-1. **The composer's edge** (§7.1): keep the mockup's hairline, or give the composer a `borderControl`
-   edge to meet R3 strictly. To be answered by the maintainer before the composer task.
-2. **Code highlighting:** the prototype used Shiki's default light and dark themes, whose reds and
-   purples sit outside the palette. A pair of themes derived from the roles is a small task of its
-   own; until then the defaults stay.
-3. **The mark as a vector:** the bitmap is cut from the maintainer's sheet. The app-icon task draws
+Settled by the maintainer on 2026-12-09, on #3: the composer keeps its hairline (§7.1), and code
+blocks keep Shiki's default light and dark themes (§6.9). Themes derived from the roles may come
+later, as a task of their own.
+
+
+1. **The mark as a vector:** the bitmap is cut from the maintainer's sheet. The app-icon task draws
    the SVG.
 
 ### 12.2 Task map

@@ -1,6 +1,6 @@
 # ADR 0007: Style screens with StyleSheet and a typed theme, and the transcript with Tailwind on the same tokens
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-09
 
 ## Context
