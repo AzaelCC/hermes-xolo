@@ -191,15 +191,15 @@ A unit test (§10.1) computes every pair below with WCAG 2.2's formula, in both 
 | Foreground | On | At least |
 |---|---|---|
 | `textPrimary`, `textSecondary` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected` | 4.5 |
-| `textPrimary` | `surfaceBubble`, `surfaceCode`, `surfaceTool` | 4.5 |
+| `textPrimary` | `surfaceBubble`, `surfaceCode`, `surfaceTool`, `dangerSurface`, `warningSurface` | 4.5 |
 | `textSecondary` | `surfaceTool`, `surfaceCode` | 4.5 |
 | `textTertiary` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool` | 4.5 |
-| `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected` | 4.5 |
+| `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `dangerSurface`, `warningSurface` | 4.5 |
 | `textAccent` (chip glyphs) | `surfaceTool` | 3 |
 | `textOnAccent` | `accentFill`, `accentFillPressed` | 4.5 |
 | `dangerText`, `warningText` | `canvas`, their own surface, `surfaceRaised` | 4.5 |
 | `borderControl`, `accentFill` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 3 |
-| `focusRing` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool` | 3 |
+| `focusRing` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool`, `dangerSurface`, `warningSurface` | 3 |
 
 The table lists every surface a foreground sits on in §6, pressed and hovered states included: a pair that is not listed is not allowed until it is added here and to the test. The lowest ratios are 4.72 for `textTertiary` (light, on `surfacePressed`) and 4.62 for `textAccent` (light, on `surfacePressed`).
 
