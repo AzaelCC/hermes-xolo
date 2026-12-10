@@ -70,9 +70,17 @@ waiting".
 
 Agents write UI blind unless they look. Before you mark a PR that changes a screen ready:
 
-1. **Run it.** Desktop: `pnpm --filter @xolo/desktop start`; mobile: a simulator or emulator build.
-   Use a running Hermes Agent, or, once task 1 of #15 has ported it, the demo host:
-   `EXPO_PUBLIC_XOLO_DEMO=1` before the command.
+1. **Run it.** With a running Hermes Agent:
+   - Desktop: `pnpm --filter @xolo/desktop start`
+   - iOS: `pnpm --filter @xolo/app exec expo run:ios --device`
+   - Android: `pnpm --filter @xolo/app exec expo run:android --device`
+
+   Or against the demo host, which needs no Hermes Agent. Put `EXPO_PUBLIC_XOLO_DEMO=1` before the
+   command: Expo inlines it at bundle time, so it applies to the app you build there.
+   - Desktop: `EXPO_PUBLIC_XOLO_DEMO=1 pnpm --filter @xolo/desktop start`. `start` rebuilds the
+     renderer's web bundle first, and the variable reaches that build.
+   - iOS: `EXPO_PUBLIC_XOLO_DEMO=1 pnpm --filter @xolo/app exec expo run:ios --device`
+   - Android: `EXPO_PUBLIC_XOLO_DEMO=1 pnpm --filter @xolo/app exec expo run:android --device`
 2. **Screenshot it** in light and dark: on Electron, and on an iPhone or Android build. On iOS or
    Android, also at the largest text size.
 3. **Put it next to the mockup** it implements, if there is one, and list every difference you see:
