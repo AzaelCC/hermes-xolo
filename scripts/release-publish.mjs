@@ -314,7 +314,7 @@ export function createGitHub({ repository = process.env.GITHUB_REPOSITORY } = {}
     async findRelease(tag) {
       let output
       try {
-        output = run(['release', 'view', tag, '--json', 'isDraft,isPrerelease,body,assets'])
+        output = run(['release', 'view', tag, '--repo', repository, '--json', 'isDraft,isPrerelease,body,assets'])
       } catch (error) {
         if (notFound(error)) return null
         throw error
@@ -332,15 +332,28 @@ export function createGitHub({ repository = process.env.GITHUB_REPOSITORY } = {}
     },
 
     async createDraft(tag, notes) {
-      run(['release', 'create', tag, '--verify-tag', '--draft', '--prerelease', '--title', tag, '--notes', notes])
+      run([
+        'release',
+        'create',
+        tag,
+        '--repo',
+        repository,
+        '--verify-tag',
+        '--draft',
+        '--prerelease',
+        '--title',
+        tag,
+        '--notes',
+        notes
+      ])
     },
 
     async upload(tag, file) {
-      run(['release', 'upload', tag, file])
+      run(['release', 'upload', tag, file, '--repo', repository])
     },
 
     async publish(tag) {
-      run(['release', 'edit', tag, '--draft=false', '--prerelease'])
+      run(['release', 'edit', tag, '--repo', repository, '--draft=false', '--prerelease'])
     }
   }
 }
