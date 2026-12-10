@@ -192,9 +192,9 @@ the lowest ratio measured.
 | `textPrimary` | every surface, and `borderSubtle` as the secondary button's pressed fill (§6.2) | 4.5 | 13.8 (`borderSubtle`) | 12.2 (`surfacePressed`, `borderSubtle`) |
 | `textSecondary` | every surface | 4.5 | 6.4 (`surfacePressed`) | 6.3 (`surfacePressed`) |
 | `textTertiary` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 4.5 | 4.9 (`surfaceSubtle`) | 5.0 (`surfaceRaised`) |
-| `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfaceSelected` | 4.5 | 5.2 (`surfaceSelected`) | 8.4 (`surfaceSelected`) |
+| `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfaceSelected`, `surfacePressed` | 4.5 | 5.0 (`surfacePressed`) | 7.0 (`surfacePressed`) |
 | `textOnAccent` | `accentFill`, `accentFillPressed` | 4.5 | 5.8 | 6.1 |
-| `dangerText` | `canvas`, `dangerSurface`, `surfaceRaised` | 4.5 | 5.3 | 9.0 |
+| `dangerText` | `canvas`, `dangerSurface`, `surfaceRaised`, `surfacePressed` | 4.5 | 5.1 (`surfacePressed`) | 7.4 (`surfacePressed`) |
 | `warningText` | `canvas`, `warningSurface`, `surfaceRaised` | 4.5 | 5.7 | 9.8 |
 | `borderControl` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 3 | 3.2 (`surfaceSubtle`) | 3.1 (`surfaceRaised`) |
 | `accentFill` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 3 | 5.8 | 7.1 |
