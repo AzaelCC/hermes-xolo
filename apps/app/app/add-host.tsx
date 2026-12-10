@@ -1,7 +1,7 @@
 import { Redirect, useRouter } from 'expo-router'
 import { useSyncExternalStore } from 'react'
 import { Text } from 'react-native'
-import { AddHostScreen } from '../src/screens/add-host'
+import { HostFormScreen } from '../src/screens/add-host'
 import { Screen } from '../src/screens/components'
 import { useStores } from '../src/state/provider'
 
@@ -13,5 +13,5 @@ export default function AddHostRoute() {
     return <Screen title="Add host"><Text>Loading hosts…</Text></Screen>
   }
   if (list.kind !== 'ready') return <Redirect href="/" />
-  return <AddHostScreen onBack={() => router.dismissTo('/')} />
+  return <HostFormScreen onBack={() => router.dismissTo('/')} />
 }

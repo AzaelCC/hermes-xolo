@@ -62,9 +62,11 @@ docs/        roadmap, workflow, architecture, PRDs, designs, ADRs
 
 ## The app on each platform
 
-Expo Router serves the same five screens on mobile and desktop. Hosts lists saved hosts with their
-sign-in state. A signed-in host opens its sessions. Other hosts open Sign in. Add host accepts
-custom headers and offers a cleartext opt-in for eligible URLs.
+Expo Router serves the same six screens on mobile and desktop. Hosts lists saved hosts with their
+sign-in state, and offers Edit. A signed-in host opens its sessions. Other hosts open Sign in. Add
+host and Edit host share one form, prefilled from `HostSummary` when editing; it never shows stored
+header values, so a save replaces them all and needs each value entered again. When a stored header
+value is gone, Hosts, Sign in and Sessions say so and offer Edit host instead of a generic error.
 
 `apps/app/src/design/` provides the shared tokens and live system theme, including CSS variables and
 keyboard focus styles for Electron ([design 0003](design/0003-design-language.md#5-styling-approach)).
