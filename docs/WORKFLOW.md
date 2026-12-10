@@ -133,7 +133,7 @@ written and before any code:
    layouts of the signature screen, then a tuning board with a live contrast check, in spike #3).
 5. **Commit the chosen mockups** in the design's PR, in `docs/design/NNNN-name/` (the HTML and a
    PNG rendered from it, light and dark), and record each round's choice on the design task. The
-   committed HTML is a plain static page, without the canvas's controls, and its renders are
+   committed HTML is a plain static page, without the design canvas's controls, and its renders are
    compared with what the maintainer chose before they are committed. The
    design cites them; where a mockup's exact value differs from a token, the token wins.
 
