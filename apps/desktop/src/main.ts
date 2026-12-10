@@ -19,8 +19,8 @@ import { SocketHeaderRegistry, upgradeHeaders } from './socket-headers'
 
 const webRoot = path.join(__dirname, 'web')
 
-/** The walk takes seconds; past this, a stuck page fails the command rather than hanging it. */
-const WALK_TIMEOUT_MS = 120_000
+/** One route costs seconds; past this per route, a stuck page fails the command rather than hanging it. */
+const WALK_ROUTE_TIMEOUT_MS = 60_000
 
 /** `keyboard-walk` sets this: the routes to walk before quitting. Unset starts the app as before. */
 const walkRoutes = parseWalkRoutes(process.env.XOLO_KEYBOARD_WALK)
@@ -129,7 +129,9 @@ void app.whenReady().then(async () => {
   const win = await openWindow()
   if (walkRoutes.length > 0) {
     try {
-      const report = await withTimeout(keyboardWalk(win, walkRoutes), WALK_TIMEOUT_MS)
+      const report = await withTimeout(
+        keyboardWalk(win, walkRoutes), WALK_ROUTE_TIMEOUT_MS * walkRoutes.length
+      )
       process.stdout.write(`${report.text}\n`)
       app.exit(walkExitCode(report))
     } catch (error) {
