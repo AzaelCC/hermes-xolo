@@ -241,5 +241,20 @@ but the repository already generates the native project and runs Gradle in GitHu
 
 ## 10. Open questions and task map
 
-The task map is filled in during slicing. The maintainer accepts the Proposed ADRs before
-merging the design and provisions the Android release key before the first release build.
+No open questions. The maintainer accepted ADR 0009 and ADR 0010 after this design merged, and
+provisions the Android release key before the first release build (task 6).
+
+Sliced into tasks under [#22](https://github.com/AzaelCC/hermes-xolo/issues/22):
+
+| Task | Sections |
+|---|---|
+| 1. [#53](https://github.com/AzaelCC/hermes-xolo/issues/53) The release metadata script | §3 |
+| 2. [#54](https://github.com/AzaelCC/hermes-xolo/issues/54) Build and sign the Android release APK | §3, §5, §7 |
+| 3. [#55](https://github.com/AzaelCC/hermes-xolo/issues/55) Package the desktop app as DMG, NSIS and DEB | §3, §4 |
+| 4. [#56](https://github.com/AzaelCC/hermes-xolo/issues/56) The release publish script | §6, §8 |
+| 5. [#57](https://github.com/AzaelCC/hermes-xolo/issues/57) The release workflow | §2, §6, §7 |
+| 6. [#58](https://github.com/AzaelCC/hermes-xolo/issues/58) The release settings, the first candidate and the install walk, by the maintainer | §7, §8 |
+| 7. [#59](https://github.com/AzaelCC/hermes-xolo/issues/59) Wrap-up | all |
+
+The installer icons, which this design leaves open, come from the mark drawn as a vector in
+[#45](https://github.com/AzaelCC/hermes-xolo/issues/45) (design 0003 §3.3).
