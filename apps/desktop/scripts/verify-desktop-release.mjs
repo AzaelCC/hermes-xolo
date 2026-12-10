@@ -16,7 +16,7 @@ function checkAppArchive(archive, metadata) {
   const webScript = entries.some(entry => entry.startsWith('/build/web/_expo/') && entry.endsWith('.js'))
   if (!webScript) throw new Error(`${archive}: missing exported web scripts`)
   for (const file of ['build/main.cjs', 'build/preload.cjs', 'build/web/index.html', 'LICENSE', 'NOTICE']) {
-    if (!statFile(archive, file).size) throw new Error(`${archive}: missing or empty ${file}`)
+    if (!statFile(archive, join(...file.split('/'))).size) throw new Error(`${archive}: missing or empty ${file}`)
   }
 }
 
