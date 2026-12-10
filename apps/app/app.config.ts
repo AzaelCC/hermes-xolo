@@ -1,38 +1,52 @@
 import type { ExpoConfig } from 'expo/config'
+import { readAndroidReleaseMetadata } from './scripts/android-release-metadata.mjs'
 
-export default {
-  "name": "Xolo",
-  "slug": "xolo",
-  "scheme": "dev.xolo.app",
-  "version": "0.0.0",
-  "orientation": "default",
-  "userInterfaceStyle": "automatic",
-  "ios": {
-    "supportsTablet": true,
-    "bundleIdentifier": "dev.xolo.app",
-    "infoPlist": {
-      "NSAppTransportSecurity": {
-        "NSAllowsArbitraryLoads": true
+const developmentConfig = {
+  name: 'Xolo',
+  slug: 'xolo',
+  scheme: 'dev.xolo.app',
+  version: '0.0.0',
+  orientation: 'default',
+  userInterfaceStyle: 'automatic',
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: 'dev.xolo.app',
+    infoPlist: {
+      NSAppTransportSecurity: {
+        NSAllowsArbitraryLoads: true
       }
     }
   },
-  "android": {
-    "package": "dev.xolo.app"
+  android: {
+    package: 'dev.xolo.app'
   },
-  "web": {
-    "output": "single"
+  web: {
+    output: 'single'
   },
-  "plugins": [
+  plugins: [
     [
-      "expo-secure-store",
+      'expo-secure-store',
       {
-        "configureAndroidBackup": true
+        configureAndroidBackup: true
       }
     ],
-    "expo-web-browser",
-    "expo-sqlite",
-    "./plugins/withLiveFontScale",
-    "./plugins/withNetworkSecurityConfig",
-    "expo-router"
+    'expo-web-browser',
+    'expo-sqlite',
+    './plugins/withLiveFontScale',
+    './plugins/withNetworkSecurityConfig',
+    'expo-router'
   ]
 } satisfies ExpoConfig
+
+export default function appConfig(): ExpoConfig {
+  const metadataFile = process.env.XOLO_RELEASE_METADATA
+  if (!metadataFile) return developmentConfig
+
+  const { version, androidVersionCode } = readAndroidReleaseMetadata(metadataFile)
+  return {
+    ...developmentConfig,
+    version,
+    android: { ...developmentConfig.android, versionCode: androidVersionCode },
+    plugins: [...developmentConfig.plugins, './plugins/withUnsignedAndroidRelease']
+  }
+}
