@@ -12,5 +12,5 @@ that supersedes the old one. Start from [TEMPLATE.md](TEMPLATE.md). Add a line h
 | [0005](0005-one-typescript-app-expo-and-electron.md) | One TypeScript app: Expo React Native on mobile, Electron on desktop | Accepted |
 | [0006](0006-vendor-hermes-typescript.md) | Vendor Hermes' TypeScript client code unchanged, pinned to a commit | Accepted |
 | [0007](0007-styling-approach.md) | Style screens with `StyleSheet` and a typed theme, and the transcript with Tailwind on the same tokens | Accepted |
-| [0008](0008-package-desktop-pre-releases.md) | Package desktop pre-releases as DMG, NSIS and DEB | Proposed |
-| [0009](0009-keep-one-android-release-key.md) | Keep one Android release signing key for Xolo | Proposed |
+| [0009](0009-package-desktop-pre-releases.md) | Package desktop pre-releases as DMG, NSIS and DEB | Proposed |
+| [0010](0010-keep-one-android-release-key.md) | Keep one Android release signing key for Xolo | Proposed |

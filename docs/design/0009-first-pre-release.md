@@ -4,8 +4,8 @@
 - **Feature issue:** [#22](https://github.com/AzaelCC/hermes-xolo/issues/22)
 - **PRD:** [0001](../prd/0001-chat.md#release)
 - **Decisions:** [ADR 0005](../adr/0005-one-typescript-app-expo-and-electron.md),
-  [ADR 0008](../adr/0008-package-desktop-pre-releases.md),
-  [ADR 0009](../adr/0009-keep-one-android-release-key.md)
+  [ADR 0009](../adr/0009-package-desktop-pre-releases.md),
+  [ADR 0010](../adr/0010-keep-one-android-release-key.md)
 
 Sections are numbered so tasks can point at them. Once Implemented this document is frozen. The
 current state of the system is in [ARCHITECTURE.md](../ARCHITECTURE.md).
@@ -48,7 +48,7 @@ product is separate from the pre-release.
 ## 3. Tags and version metadata
 
 R63. Use `vMAJOR.MINOR.PATCH-rc.N`, for example `v0.1.0-rc.1`. `prepare` runs
-`node scripts/release-metadata.mjs <tag> <commit>` to produce `release-metadata.json`. The script
+`node scripts/release-metadata.mjs <tag> <commit>` and writes its JSON output to `release-metadata.json`. The script
 validates canonical decimal numbers with no leading zeroes, components from 0 to 99, and a
 candidate number from 1 to 98. It rejects stable tags, malformed or out-of-range tags, and an
 invalid commit SHA. The next candidate increments `N`. A higher core version sorts above every
@@ -109,8 +109,9 @@ client bundle and talks to the user's host, as described in [ADR 0002](../adr/00
 ## 5. Android package
 
 R63. Run `pnpm --filter @xolo/app run package:android -- <metadata-file>` on Ubuntu with Java 21
-and the Android SDK and NDK selected by the Expo SDK. Dynamic Expo config consumes `version`
-and `androidVersionCode` for the release prebuild and keeps application ID `dev.xolo.app`.
+and the Android SDK and NDK selected by the Expo SDK. Move the static Expo settings from `apps/app/app.json` to `apps/app/app.config.ts`. The dynamic
+config consumes `version` and `androidVersionCode` for the release prebuild and keeps application
+ID `dev.xolo.app`.
 Run `expo prebuild --platform android --clean --no-install` and Gradle `:app:assembleRelease`
 with the Gradle build cache disabled and `arm64-v8a` as the target ABI. The generated release
 variant outputs one unsigned APK. The prebuild config removes the template's debug signing
@@ -123,7 +124,8 @@ the key in §7. CI verifies the final signature and expected SHA-256 certificate
 application ID, version name, version code and ABI before uploading
 `xolo-<version>-android-arm64-v8a.apk`. It fails on a missing credential, unsigned or debug-signed
 output at upload, or a fingerprint or metadata mismatch. The package remains a sideloadable
-APK. Release notes publish the minimum Android version from the generated APK and the supported ABI.
+APK. The job exposes the minimum Android API level from the verified APK as `min_sdk`, a job
+output for the release notes. The notes also name the supported ABI.
 [Android app signing](https://developer.android.com/studio/publish/app-signing),
 [apksigner](https://developer.android.com/tools/apksigner).
 
@@ -136,18 +138,26 @@ identifies the four files to download and links the smoke report on [feature iss
 The maintainer tests those downloads (§8) before approving the `release-publish` environment,
 which requires the maintainer as a reviewer.
 
-`publish` verifies that all four expected files are present for the same commit and that the
-tag still resolves to that commit. It generates `SHA256SUMS.txt` from the installer bytes and
-renders installation notes from the tag, the supported platform matrix in this design and the
-APK metadata. The notes link the workflow run for the installation results. Create a draft
-GitHub release for the existing tag with `gh release create --verify-tag --draft --prerelease`.
-Upload the assets and checksum file, check that the draft has the complete asset set and the
-expected SHA-256 digests, then publish it as a pre-release. The packages stay byte-for-byte
-identical to those the maintainer tested. [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create).
+`publish` runs `node scripts/release-publish.mjs <metadata-file> <artifacts-dir> <android-min-sdk>`.
+The artifacts directory contains the four downloads, each under its Actions artifact name with
+the target, tag and commit. The Android minimum SDK is the `min_sdk` output from §5. The script
+validates the expected files and their commit, and checks that the remote tag still resolves to
+that commit. It generates `SHA256SUMS.txt` from the installer bytes and renders installation notes
+from the tag, the supported platform matrix, the Android minimum API level and the Hermes Agent
+commit in the tagged checkout's [contract.properties](../../spec/hermes/contract.properties).
+The notes link the workflow run for the installation results.
+
+The script uses the GitHub CLI to create a draft for the existing tag with
+`gh release create --verify-tag --draft --prerelease`. It uploads the assets and checksum file,
+checks that the draft has the complete asset set and the expected SHA-256 digests, then publishes
+it as a pre-release. Tests substitute a fake for the GitHub operations. The packages stay
+byte-for-byte identical to those the maintainer tested.
+[GitHub CLI release creation](https://cli.github.com/manual/gh_release_create).
 
 A failed build or smoke test leaves the release unpublished. Rerunning a failed publish job can
-resume a draft for the same commit and checksum set by uploading missing assets only. A conflicting
-tag, draft or asset fails with the differing value identified. If a retry finds an already
+resume a draft for the same commit and checksum set by uploading missing assets only. The script fails for a missing or unexpected local file, a
+commit or digest mismatch, or a conflicting draft or published release. It identifies the file,
+tag or release that failed validation. If a retry finds an already
 published pre-release with the expected assets and digests, it reports success without editing
 it. A replacement for an already published build uses a new tag and repeats the install walk.
 If package jobs are rerun and supply new artifacts, the maintainer tests those artifacts before
@@ -179,7 +189,7 @@ or build output is committed. Desktop packaging needs no signing secrets for the
 
 ## 8. Install and verify
 
-R63 and R64. Release notes list the tagged commit, the pinned host version (v1.0.0), supported systems,
+R63 and R64. Release notes list the tagged commit, the pinned Hermes Agent commit, supported systems,
 installer names and checksum verification. A user downloads the file for their platform
 from the pre-release and compares its SHA-256 with `SHA256SUMS.txt` before following these steps.
 

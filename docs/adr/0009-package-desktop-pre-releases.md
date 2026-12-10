@@ -1,4 +1,4 @@
-# ADR 0008: Package desktop pre-releases as DMG, NSIS and DEB
+# ADR 0009: Package desktop pre-releases as DMG, NSIS and DEB
 
 - **Status:** Proposed
 - **Date:** 2026-12-10

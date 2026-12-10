@@ -1,4 +1,4 @@
-# ADR 0009: Keep one Android release signing key for Xolo
+# ADR 0010: Keep one Android release signing key for Xolo
 
 - **Status:** Proposed
 - **Date:** 2026-12-10
