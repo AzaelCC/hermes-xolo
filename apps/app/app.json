@@ -30,6 +30,7 @@
       ],
       "expo-web-browser",
       "expo-sqlite",
+      "./plugins/withLiveFontScale",
       "./plugins/withNetworkSecurityConfig",
       "expo-router"
     ]

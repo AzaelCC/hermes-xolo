@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react'
 import {
-  AccessibilityInfo, Platform, useColorScheme, useWindowDimensions, type TextStyle
+  AccessibilityInfo, Platform, useColorScheme, type TextStyle
 } from 'react-native'
 import { applyDocumentTheme } from './document-theme'
+import { useFontScale } from './font-scale'
 import {
   colorRoles, elevation, fontFamilies, layout, motion, radius, space, typeScale,
   type ColorRoles, type ColorScheme, type TypeStyle
@@ -70,7 +71,7 @@ function useReduceMotion(): boolean {
 
 export function ThemeProvider({ children }: PropsWithChildren) {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light'
-  const { fontScale } = useWindowDimensions()
+  const fontScale = useFontScale()
   const reduceMotion = useReduceMotion()
   const theme = useMemo(() => buildTheme(scheme, fontScale, reduceMotion), [scheme, fontScale, reduceMotion])
   useEffect(() => applyDocumentTheme(theme), [theme])

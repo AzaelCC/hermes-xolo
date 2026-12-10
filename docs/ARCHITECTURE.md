@@ -68,6 +68,7 @@ custom headers and offers a cleartext opt-in for eligible URLs.
 
 `apps/app/src/design/` provides the shared tokens and live system theme, including CSS variables and
 keyboard focus styles for Electron ([design 0003](design/0003-design-language.md#5-styling-approach)).
+Android reports font-scale changes through a local Expo module so the open screen can stay mounted.
 
 Sessions shows cached rows first, then refreshes from the host. If the gateway returns a live
 list, the app also requests stored conversations, merges by session ID and caches the latest 50.
