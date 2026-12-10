@@ -110,10 +110,11 @@ function signApk(input, metadata, outputDir) {
     }
 
     const certs = tool('apksigner', ['verify', '--print-certs', signed], 'Verify signed APK')
-    if (/^Signer #\d+ certificate DN: .*\bCN=Android Debug(?:,|$)/mi.test(certs)) {
+    // Build Tools 37 prefixes these fields with the signature scheme instead of a signer number.
+    if (/^[^\r\n]+ certificate DN: .*\bCN=Android Debug(?:,|\r?$)/mi.test(certs)) {
       throw new Error('Signed APK uses an Android debug signing certificate')
     }
-    const digests = [...certs.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})$/gmi)]
+    const digests = [...certs.matchAll(/^[^\r\n]+ certificate SHA-256 digest: ([a-f0-9]{64})\r?$/gmi)]
     if (digests.length !== 1 || digests[0][1].toLowerCase() !== fingerprint) {
       throw new Error('APK signing certificate fingerprint does not match ANDROID_SIGNING_CERT_SHA256')
     }
