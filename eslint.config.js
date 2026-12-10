@@ -5,6 +5,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 const PLATFORM_FREE = 'Packages are platform-free: take what the platform provides through an adapter.'
+const COLOR_LITERAL = String.raw`(?<![\w#])#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])|\b(?:rgba?|hsla?)\(`
 
 export default tseslint.config(
   {
@@ -51,6 +52,28 @@ export default tseslint.config(
   {
     files: ['apps/app/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser }
+  },
+  {
+    files: ['apps/app/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}'],
+    ignores: [
+      'apps/app/src/design/**',
+      'apps/app/src/screens/hosts.tsx', // #42 replaces Phase 0 styles.
+      // #43 replaces Phase 0 styles in the shared controls and sessions screens.
+      'apps/app/src/screens/components.tsx',
+      'apps/app/src/screens/connection-banner.tsx',
+      'apps/app/src/screens/sessions-layout.tsx',
+      'apps/app/src/screens/sessions.tsx',
+      'apps/app/src/screens/transcript.tsx'
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `Literal[value=/${COLOR_LITERAL}/i], TemplateElement[value.cooked=/${COLOR_LITERAL}/i]`,
+          message: 'Use a colour role from the Xolo theme.'
+        }
+      ]
+    }
   },
   {
     // Packages are platform-free and never import from an app (AGENTS.md, Rules).
