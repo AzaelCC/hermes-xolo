@@ -1,16 +1,22 @@
-import { fireEvent, render, screen, userEvent } from '@testing-library/react-native'
+import { fireEvent, render, screen, userEvent, within } from '@testing-library/react-native'
 import { Dimensions, Platform, useColorScheme } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as fontScale from './font-scale'
 import { Composer, Sidebar } from './index'
+import { markPath } from './mark-path'
 import { ThemeProvider } from './theme'
 import { colorRoles } from './tokens'
 
-vi.mock('react-native-svg', () => ({
-  default: () => null, Circle: () => null, Path: () => null
-}))
-vi.mock('../../../../docs/design/0003-design-language/mark.jpg', () => ({ default: 1 }))
-vi.mock('../../../../docs/design/0003-design-language/mark-white.jpg', () => ({ default: 2 }))
+// Keep the native SVG host out of the component tests while its props stay visible: the mark's
+// path carries its tint, the glyphs carry nothing.
+vi.mock('react-native-svg', async () => {
+  const { View } = await import('react-native')
+  return {
+    default: (props: React.ComponentProps<typeof View>) => <View testID="svg" {...props} />,
+    Path: (props: React.ComponentProps<typeof View>) => <View testID="path" {...props} />,
+    Circle: () => null
+  }
+})
 
 const originalPlatform = Platform.OS
 const originalWindow = Dimensions.get('window')
@@ -55,7 +61,13 @@ it.each(['light', 'dark'] as const)('renders the %s sidebar with focus, selectio
   expect(search.parent).toHaveStyle({ borderColor: colors.borderControl })
 
   const user = userEvent.setup()
-  await user.press(screen.getByRole('button', { name: `Switch host, Studio Mac, ${props.connected ? 'Connected' : 'Offline'}` }))
+  const switcher = screen.getByRole('button', { name: `Switch host, Studio Mac, ${props.connected ? 'Connected' : 'Offline'}` })
+  // The mark is the vector, tinted with the text colour, hidden inside the switcher's own name.
+  const paths = within(switcher).getAllByTestId('path', { includeHiddenElements: true })
+  const marks = paths.filter(path => path.props.d === markPath)
+  expect(marks).toHaveLength(1)
+  expect(marks[0]).toHaveProp('fill', colors.textPrimary)
+  await user.press(switcher)
   await user.press(screen.getByRole('button', { name: 'New session' }))
   await user.press(earlier)
   await user.press(screen.getByRole('button', { name: 'Settings' }))

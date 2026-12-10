@@ -1,14 +1,9 @@
 import { useState } from 'react'
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Button } from './Button'
 import { Icon } from './icons'
+import { Mark } from './Mark'
 import { useStyles, useTheme, type Theme } from './theme'
-
-// Metro uses static requires for bundled image assets.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const inkMark = require('../../../../docs/design/0003-design-language/mark.jpg') as number
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const whiteMark = require('../../../../docs/design/0003-design-language/mark-white.jpg') as number
 
 export interface SidebarSession {
   id: string
@@ -35,7 +30,6 @@ export function Sidebar({
   const styles = useStyles(makeStyles)
   const [searchFocused, setSearchFocused] = useState(false)
   const status = connected ? 'Connected' : 'Offline'
-  const desktopMark = theme.desktop ? { dataSet: { xoloHostMark: theme.scheme } } : {}
   const desktopEdge = theme.desktop ? { dataSet: { xoloFocusEdge: true } } : {}
 
   return (
@@ -47,13 +41,7 @@ export function Sidebar({
           onPress={onSwitchHost}
           style={({ pressed }) => [styles.host, pressed && styles.pressed]}
         >
-          <View {...desktopMark} aria-hidden>
-            <Image
-              source={theme.scheme === 'light' ? inkMark : whiteMark}
-              resizeMode="contain"
-              style={styles.mark}
-            />
-          </View>
+          <Mark size={24} />
           <View style={styles.hostText}>
             <Text numberOfLines={1} style={styles.hostName}>{hostName}</Text>
             <View style={styles.status}>
@@ -160,7 +148,6 @@ const makeStyles = (t: Theme) => {
       minHeight: 40, paddingHorizontal: t.space.sm, borderRadius: t.radius.md,
       backgroundColor: t.colors.surfaceSubtle
     },
-    mark: { width: 24, height: 24 },
     hostText: { flex: 1, minWidth: 0 },
     hostName: { ...t.type.small, fontWeight: '600', color: t.colors.textPrimary },
     status: { flexDirection: 'row', alignItems: 'center', gap: t.space.xs },
