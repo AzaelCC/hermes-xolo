@@ -13,9 +13,17 @@ import { serveAppApi, type AppApiHandler } from '@xolo/data/ipc'
 import { createDesktopAdapters } from './adapters'
 import { APP_ORIGIN, CONTENT_SECURITY_POLICY, isAppUrl, resolveAppFile } from './app-protocol'
 import { AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, RESUME_CHANNEL } from './channels'
+import { parseWalkRoutes, walkExitCode, withTimeout } from './keyboard-walk'
+import { keyboardWalk } from './keyboard-walk-driver'
 import { SocketHeaderRegistry, upgradeHeaders } from './socket-headers'
 
 const webRoot = path.join(__dirname, 'web')
+
+/** One route costs seconds; past this per route, a stuck page fails the command rather than hanging it. */
+const WALK_ROUTE_TIMEOUT_MS = 60_000
+
+/** `keyboard-walk` sets this: the routes to walk before quitting. Unset starts the app as before. */
+const walkRoutes = parseWalkRoutes(process.env.XOLO_KEYBOARD_WALK)
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }
@@ -77,7 +85,7 @@ async function serveTrustedHalf(): Promise<void> {
   powerMonitor.on('resume', () => broadcast(RESUME_CHANNEL))
 }
 
-async function openWindow(): Promise<void> {
+async function openWindow(): Promise<BrowserWindow> {
   const win = new BrowserWindow({
     width: 1000,
     height: 760,
@@ -98,6 +106,7 @@ async function openWindow(): Promise<void> {
     if (!event.url.startsWith(`${APP_ORIGIN}/`)) event.preventDefault()
   })
   await win.loadURL(`${APP_ORIGIN}/`)
+  return win
 }
 
 app.on('window-all-closed', () => {
@@ -117,5 +126,17 @@ void app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void openWindow()
   })
-  await openWindow()
+  const win = await openWindow()
+  if (walkRoutes.length > 0) {
+    try {
+      const report = await withTimeout(
+        keyboardWalk(win, walkRoutes), WALK_ROUTE_TIMEOUT_MS * walkRoutes.length
+      )
+      process.stdout.write(`${report.text}\n`)
+      app.exit(walkExitCode(report))
+    } catch (error) {
+      console.error(error)
+      app.exit(1)
+    }
+  }
 })

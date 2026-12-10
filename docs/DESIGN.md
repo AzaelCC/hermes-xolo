@@ -93,6 +93,14 @@ Agents write UI blind unless they look. Before you mark a PR that changes a scre
    win; the mockup decides layout, hierarchy and look.
 4. **Check the rules above** one by one.
 5. **Put the screenshots in the PR description**, next to the mockup.
+6. **Walk the keyboard on desktop** through every route whose screen you changed. The walk builds the
+   demo host, opens each route in Electron, presses Tab through it and prints every stop's element,
+   accessible name and focus indicator; it exits non-zero when a stop has no name or no indicator:
+   ```shell
+   pnpm --filter @xolo/desktop keyboard-walk / /sessions/demo /sessions/demo/s1
+   ```
+   Copy its output into the PR. A screen whose walk fails is not done; fixing it belongs to the task
+   that restyles it.
 
 ## Designing something new
 
