@@ -2,9 +2,9 @@
 // prefilled from HostSummary, which never carries a header value, so every value is entered again.
 import { DataError, editableDisplayName, MAX_HEADERS, normalizeBaseUrl, type HostSummary } from '@xolo/data'
 import { useState } from 'react'
-import { Button, StyleSheet, Switch, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
+import { Banner, Button, Notice, Screen, SwitchRow, TextField, useStyles, type Theme } from '../design'
 import { useStores } from '../state/provider'
-import { Field, Notice, Screen } from './components'
 
 function allowsPlainHttp(input: string): boolean {
   try {
@@ -22,6 +22,7 @@ interface HostFormScreenProps {
 
 export function HostFormScreen({ host, onBack }: HostFormScreenProps) {
   const { hosts } = useStores()
+  const styles = useStyles(makeStyles)
   const [baseUrl, setBaseUrl] = useState(host?.baseUrl ?? '')
   const [displayName, setDisplayName] = useState(host ? editableDisplayName(host) : '')
   const [allowCleartext, setAllowCleartext] = useState(host?.allowCleartext ?? false)
@@ -60,8 +61,12 @@ export function HostFormScreen({ host, onBack }: HostFormScreenProps) {
   }
 
   return (
-    <Screen title={host ? 'Edit host' : 'Add host'}>
-      <Field
+    <Screen
+      title={host ? 'Edit host' : 'Add host'}
+      width="form"
+      back={{ label: 'Cancel', onPress: onBack, disabled: saving }}
+    >
+      <TextField
         label="Host URL"
         autoCapitalize="none"
         autoCorrect={false}
@@ -74,23 +79,20 @@ export function HostFormScreen({ host, onBack }: HostFormScreenProps) {
         }}
       />
       {showCleartext && (
-        <View style={styles.option}>
-          <Switch
-            accessibilityLabel="Allow plain HTTP"
-            value={allowCleartext}
-            onValueChange={setAllowCleartext}
-            disabled={saving}
-          />
-          <Text>Allow plain HTTP</Text>
-        </View>
+        <SwitchRow
+          label="Allow plain HTTP"
+          value={allowCleartext}
+          onValueChange={setAllowCleartext}
+          disabled={saving}
+        />
       )}
-      <Field label="Display name (optional)" value={displayName} onChangeText={setDisplayName} editable={!saving} />
+      <TextField label="Display name (optional)" value={displayName} onChangeText={setDisplayName} editable={!saving} />
       {host && headers.length > 0 && (
-        <Text>Xolo never shows stored header values. Enter each one again to save.</Text>
+        <Banner tone="info" message="Xolo never shows stored header values. Enter each one again to save." />
       )}
       {headers.map((header, index) => (
         <View key={index} style={styles.header}>
-          <Field
+          <TextField
             label={`Header ${index + 1} name`}
             autoCapitalize="none"
             autoCorrect={false}
@@ -98,7 +100,7 @@ export function HostFormScreen({ host, onBack }: HostFormScreenProps) {
             editable={!saving}
             onChangeText={name => setHeaders(rows => rows.map((row, at) => at === index ? { ...row, name } : row))}
           />
-          <Field
+          <TextField
             label={`Header ${index + 1} value`}
             autoCapitalize="none"
             autoCorrect={false}
@@ -109,6 +111,7 @@ export function HostFormScreen({ host, onBack }: HostFormScreenProps) {
           />
           <Button
             title={`Remove header ${index + 1}`}
+            variant="quiet"
             onPress={() => setHeaders(rows => rows.filter((_, at) => at !== index))}
             disabled={saving}
           />
@@ -116,17 +119,21 @@ export function HostFormScreen({ host, onBack }: HostFormScreenProps) {
       ))}
       <Button
         title="Add custom header"
+        variant="quiet"
         onPress={() => setHeaders(rows => [...rows, { name: '', value: '' }])}
         disabled={saving || headers.length >= MAX_HEADERS}
       />
       {error && <Notice>{error}</Notice>}
-      <Button title={saving ? 'Saving…' : 'Save host'} onPress={save} disabled={saving || !baseUrl.trim()} />
-      <Button title="Cancel" onPress={onBack} disabled={saving} />
+      <Button
+        title={saving ? 'Saving…' : 'Save host'}
+        variant="primary"
+        onPress={save}
+        disabled={saving || !baseUrl.trim()}
+      />
     </Screen>
   )
 }
 
-const styles = StyleSheet.create({
-  option: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  header: { gap: 8 }
+const makeStyles = (t: Theme) => StyleSheet.create({
+  header: { gap: t.space.sm }
 })

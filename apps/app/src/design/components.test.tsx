@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import { Platform, useColorScheme } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Banner, Button, Fret, Icon, IconButton, ListRow, Notice, Screen, SwitchRow, TextField } from './index'
+import { Banner, Button, Fret, Icon, IconButton, ListRow, Notice, Screen, SwitchRow, Text, TextField } from './index'
 import { ThemeProvider } from './theme'
 import { colorRoles } from './tokens'
 
@@ -39,6 +39,8 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
         <Button title="Refresh list" variant="quiet" onPress={onPress} />
         <Button title="Remove host" variant="danger" onPress={onPress} />
         <ListRow title="Release planning" subtitle="Review the checklist." meta="2m" selected onPress={onPress} />
+        <ListRow title="Locked host" disabled onPress={onPress} />
+        <Text variant="caption" tone="danger">Could not save.</Text>
         <TextField label="Host address" error="Enter an address." onChangeText={onChangeText} />
         <TextField label="Host name" value="Studio" editable={false} readOnly={false} />
         <SwitchRow label="Keep awake" value onValueChange={onToggle} />
@@ -72,6 +74,9 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
   const row = screen.getByRole('button', { name: 'Release planning, 2m, Review the checklist.', selected: true })
   expect(row).toHaveStyle({ backgroundColor: colors.surfaceSelected })
   expect(screen.getByText('Review the checklist.')).toHaveProp('numberOfLines', 2)
+  const locked = screen.getByRole('button', { name: 'Locked host', disabled: true })
+  expect(locked).toHaveStyle({ opacity: 0.45 })
+  expect(screen.getByText('Could not save.')).toHaveStyle({ color: colors.dangerText, fontSize: 12 })
 
   const address = screen.getByLabelText('Host address')
   expect(address).not.toHaveProp('accessibilityRole')
@@ -104,9 +109,20 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
   const user = userEvent.setup()
   await user.press(options)
   await user.press(secondary)
+  await user.press(locked)
   expect(onPress).not.toHaveBeenCalled()
   await user.press(primary)
   expect(onPress).toHaveBeenCalledOnce()
+})
+
+it('disables the bar back control while a form is saving', async () => {
+  const onPress = vi.fn()
+  await render(
+    <ThemeProvider><Screen title="Edit host" back={{ label: 'Cancel', onPress, disabled: true }} /></ThemeProvider>
+  )
+  const back = screen.getByRole('button', { name: 'Cancel', disabled: true })
+  await userEvent.setup().press(back)
+  expect(onPress).not.toHaveBeenCalled()
 })
 
 it('keeps the Android text field labelled, editable and focusable without an explicit role', async () => {

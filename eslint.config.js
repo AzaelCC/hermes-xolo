@@ -57,7 +57,6 @@ export default tseslint.config(
     files: ['apps/app/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}'],
     ignores: [
       'apps/app/src/design/**',
-      'apps/app/src/screens/hosts.tsx', // #42 replaces Phase 0 styles.
       // #43 replaces Phase 0 styles in the shared controls and sessions screens.
       'apps/app/src/screens/components.tsx',
       'apps/app/src/screens/connection-banner.tsx',

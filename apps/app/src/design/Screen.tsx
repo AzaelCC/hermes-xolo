@@ -9,7 +9,7 @@ interface ScreenProps {
   subtitle?: string
   /** List screens show a large title below the bar on iOS. */
   largeTitle?: boolean
-  back?: { label: string; onPress(): void }
+  back?: { label: string; onPress(): void; disabled?: boolean }
   actions?: ReactNode
   width?: 'reading' | 'form' | 'full'
   /** False when the content manages its own scrolling. */

@@ -1,11 +1,10 @@
 import type { HostSummary } from '@xolo/data'
 import { HermesError, type Provider } from '@xolo/hermes-client/host'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Button, Text } from 'react-native'
+import { Banner, Button, Notice, Screen, Text, TextField } from '../design'
 import { browserSignInHost } from '../state/auth'
 import { isMissingSecret } from '../state/hosts'
 import { useStores } from '../state/provider'
-import { Field, MissingHeaderNotice, Notice, Screen } from './components'
 
 type ProviderState =
   | { kind: 'loading' | 'failed' }
@@ -109,21 +108,32 @@ export function SignInScreen({ host, onOpenSessions, onEditHost, onBack }: SignI
     })
   }
 
+  const available = providers.kind === 'ready' ? providers.providers : []
+  // Paste-a-token is the only visible way in while no browser provider is offered, so it takes the
+  // screen's one primary action then. Providers arriving later move the primary to the first one.
+  const tokenOnly = providers.kind !== 'ready' || available.length === 0
+
   return (
-    <Screen title={`Sign in to ${host.displayName}`}>
-      <Text>{host.baseUrl}</Text>
+    <Screen
+      title={`Sign in to ${host.displayName}`}
+      width="form"
+      back={{ label: 'Back to hosts', onPress: onBack }}
+    >
+      <Text variant="small" tone="tertiary">{host.baseUrl}</Text>
       {headerMissing ? (
-        <MissingHeaderNotice onEdit={onEditHost} />
+        <Banner tone="danger" message="A custom header value for this host is missing. Edit the host and enter it again.">
+          <Button title="Edit host" variant="primary" onPress={onEditHost} />
+        </Banner>
       ) : signedIn ? (
         <>
           <Text>{`Signed in as ${state.identity.displayName || state.identity.userId}.`}</Text>
-          <Button title="Open sessions" onPress={onOpenSessions} />
+          <Button title="Open sessions" variant="primary" onPress={onOpenSessions} />
         </>
       ) : (
         <>
-          {state?.kind === 'signedOut' && <Text>Signed out.</Text>}
-          {state?.kind === 'expired' && <Notice>Your sign-in expired. Sign in again.</Notice>}
-          {providers.kind === 'loading' && <Text>Looking for browser sign-in providers…</Text>}
+          {state?.kind === 'signedOut' && <Text tone="secondary">Signed out.</Text>}
+          {state?.kind === 'expired' && <Banner tone="warning" message="Your sign-in expired. Sign in again." />}
+          {providers.kind === 'loading' && <Text tone="tertiary">Looking for browser sign-in providers…</Text>}
           {providers.kind === 'failed' && (
             <>
               <Notice>Xolo could not load browser sign-in providers.</Notice>
@@ -134,23 +144,24 @@ export function SignInScreen({ host, onOpenSessions, onEditHost, onBack }: SignI
             </>
           )}
           {browserHostId !== undefined && browserHostId !== host.id && (
-            <Text accessibilityLiveRegion="polite">
+            <Text tone="secondary" accessibilityLiveRegion="polite">
               {`Finishing sign-in to ${otherBrowserHost?.displayName ?? 'another host'} in the browser…`}
             </Text>
           )}
-          {providers.kind === 'ready' && (providers.providers.length === 0
-            ? <Text>Browser sign-in is unavailable for this host.</Text>
-            : providers.providers.map(provider => (
+          {providers.kind === 'ready' && (available.length === 0
+            ? <Text tone="secondary">Browser sign-in is unavailable for this host.</Text>
+            : available.map((provider, index) => (
               <Button
                 key={provider.name}
                 title={`Sign in with ${provider.displayName}`}
+                variant={index === 0 ? 'primary' : 'secondary'}
                 disabled={busy || browserHostId !== undefined}
                 onPress={() => browserSignIn(provider.name)}
               />
             )))}
           {showToken ? (
             <>
-              <Field
+              <TextField
                 label="Session token"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -159,17 +170,21 @@ export function SignInScreen({ host, onOpenSessions, onEditHost, onBack }: SignI
                 value={token}
                 onChangeText={setToken}
               />
-              <Button title="Sign in with session token" onPress={tokenSignIn} disabled={busy || !token.trim()} />
+              <Button
+                title="Sign in with session token"
+                variant={tokenOnly ? 'primary' : 'secondary'}
+                onPress={tokenSignIn}
+                disabled={busy || !token.trim()}
+              />
             </>
-          ) : <Button title="Paste a session token" onPress={() => setShowToken(true)} disabled={busy} />}
+          ) : <Button title="Paste a session token" variant="quiet" onPress={() => setShowToken(true)} disabled={busy} />}
         </>
       )}
-      {busy && <Text accessibilityLiveRegion="polite">Signing in…</Text>}
+      {busy && <Text tone="secondary" accessibilityLiveRegion="polite">Signing in…</Text>}
       {browserHostId === host.id && (
         <Button title="Cancel" disabled={cancelling} onPress={cancelSignIn} />
       )}
       {error && !signedIn && !headerMissing && <Notice>{error}</Notice>}
-      <Button title="Back to hosts" onPress={onBack} />
     </Screen>
   )
 }
