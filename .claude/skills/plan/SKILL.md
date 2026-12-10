@@ -132,7 +132,9 @@ Act on each `plan.mjs` finding, plus anything you notice reading the issues:
 
 Also look for complete briefs that lack `agent-ready`: propose the label when the brief meets the
 definition of ready (WORKFLOW.md §4: self-contained, every link resolves on `main`, the verify
-command stated, the assessment recorded with low ambiguity). New bugs follow WORKFLOW.md's Special cases.
+command stated, the assessment recorded with low ambiguity). New bugs follow WORKFLOW.md's Special
+cases: once reproducible, triage rewrites the body in the task form's sections, keeping the report
+under Context, so `plan.mjs` checks it like any other ready brief.
 
 ## Drafting a design
 
