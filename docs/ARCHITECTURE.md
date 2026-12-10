@@ -73,7 +73,10 @@ keyboard focus styles for Electron ([design 0003](design/0003-design-language.md
 Android reports font-scale changes through a local Expo module so the open screen can stay mounted.
 The module also converts scaled line heights to layout sizes for the composer.
 `apps/app/src/design/` also exports shared bars, controls, banners and decorative SVG icons
-([design 0003](design/0003-design-language.md#6-components)).
+([design 0003](design/0003-design-language.md#6-components)). The mark is one of them: the
+maintainer's drawing traced to `apps/app/assets/mark.svg`, drawn tinted with the text colour, and
+`pnpm icons:render` makes the app icon, splash and window icon PNGs from that vector
+([design 0003](design/0003-design-language.md#33-the-mexica-nod)).
 
 Sessions shows cached rows first, then refreshes from the host. If the gateway returns a live
 list, the app also requests stored conversations, merges by session ID and caches the latest 50.
@@ -106,7 +109,8 @@ Desktop is built the same way. The gateway socket stays in the renderer; main ad
 headers to its upgrade request.
 
 On desktop, main builds the `AppApi` and serves it, with every host's `HostApi`, on one IPC
-channel, answering only the top frame of the app's own window. The preload exposes
+channel, answering only the top frame of the app's own window. The window carries the mark as its
+icon where the platform shows one: Windows and Linux draw it in the title bar, macOS the app's own. The preload exposes
 `window.xoloDesktop`: `invoke`, the host-change, auth-state and resume-from-sleep events, and the
 platform, and nothing else. The renderer rebuilds an `AppApi` from it with `@xolo/data/ipc`.
 Socket headers registered by `socketPrep` are used once, by the next upgrade from the app's window
