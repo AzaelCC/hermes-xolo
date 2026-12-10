@@ -46,7 +46,12 @@ function packageRelease(target, metadataPath) {
   const filename = assetName(target, metadata.version)
   mkdirSync(dist, { recursive: true })
   // The web and main builds share build/. Claim this checkout's build directory for this run.
-  mkdirSync(work)
+  try {
+    mkdirSync(work)
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+    throw new Error(`Desktop packaging directory is in use: ${work}. If no build is running, remove it and retry.`)
+  }
   let stage
   try {
     mkdirSync(release, { recursive: true })
@@ -63,16 +68,16 @@ function packageRelease(target, metadataPath) {
     stageApp(stage, metadata)
     const { devDependencies } = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'))
     const config = builderConfig({
-      stage, output, metadata, artifactName: filename, electronVersion: devDependencies.electron
+      target, stage, output, metadata, artifactName: filename, electronVersion: devDependencies.electron
     })
-    if (target === 'windows-x64') config.buildNumber = metadata.windowsFileVersion.split('.').at(-1)
     const configPath = join(work, 'electron-builder.json')
     writeFileSync(configPath, JSON.stringify(config))
     const env = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
     // electron-builder can otherwise append a CI build number to the Debian version.
     for (const variable of ['BUILD_NUMBER', 'TRAVIS_BUILD_NUMBER', 'APPVEYOR_BUILD_NUMBER',
-      'CIRCLE_BUILD_NUM', 'BUILD_BUILDNUMBER', 'CI_PIPELINE_IID',
-      'CSC_LINK', 'WIN_CSC_LINK', 'CSC_NAME']) delete env[variable]
+      'CIRCLE_BUILD_NUM', 'BUILD_BUILDNUMBER', 'CI_PIPELINE_IID']) delete env[variable]
+    // Ignore ambient signing settings for packages built without signing credentials.
+    for (const variable of ['CSC_LINK', 'WIN_CSC_LINK', 'CSC_NAME']) delete env[variable]
     const cli = fileURLToPath(import.meta.resolve('electron-builder/cli.js'))
     run(process.execPath, [cli, ...spec.args, '--config', configPath, '--publish', 'never'], { cwd: stage, env })
 
