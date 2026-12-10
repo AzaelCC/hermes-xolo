@@ -8,6 +8,23 @@
   outline-offset: 2px;
 }
 
+/* The visible web switch is 20 px tall. Its transparent input gets the 32 px hit target. */
+input[role='switch'] {
+  min-height: 32px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+div:has(> input[role='switch']:disabled) {
+  opacity: 0.45;
+}
+
+/* The web switch focuses its transparent input. Draw the ring around the visible switch. */
+div:has(> input[role='switch']:focus-visible) {
+  outline: 2px solid var(--xolo-color-focus-ring);
+  outline-offset: 2px;
+}
+
 /* Text fields use their edge for focus (design 0003 §7.4). */
 :is(
   input:not([type]), input[type='text'], input[type='password'], input[type='email'],

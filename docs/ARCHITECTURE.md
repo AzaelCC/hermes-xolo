@@ -71,6 +71,8 @@ value is gone, Hosts, Sign in and Sessions say so and offer Edit host instead of
 `apps/app/src/design/` provides the shared tokens and live system theme, including CSS variables and
 keyboard focus styles for Electron ([design 0003](design/0003-design-language.md#5-styling-approach)).
 Android reports font-scale changes through a local Expo module so the open screen can stay mounted.
+`apps/app/src/design/` also exports shared bars, controls, banners and decorative SVG icons
+([design 0003](design/0003-design-language.md#6-components)).
 
 Sessions shows cached rows first, then refreshes from the host. If the gateway returns a live
 list, the app also requests stored conversations, merges by session ID and caches the latest 50.
