@@ -4,6 +4,8 @@
   "version": "0.0.0",
   "main": "expo-router/entry",
   "scripts": {
+    "package:android": "node scripts/package-android.mjs",
+    "sign:android": "node scripts/sign-android.mjs",
     "start": "expo start",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run"

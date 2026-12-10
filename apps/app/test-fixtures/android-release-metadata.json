@@ -1,0 +1,10 @@
+{
+  "tag": "v0.1.0-rc.1",
+  "commit": "0123456789012345678901234567890123456789",
+  "version": "0.1.0-rc.1",
+  "androidVersionCode": 10001,
+  "macShortVersion": "0.1.0",
+  "macBundleVersion": "2.0.1",
+  "windowsFileVersion": "0.1.0.1",
+  "debVersion": "0.1.0~rc.1"
+}
