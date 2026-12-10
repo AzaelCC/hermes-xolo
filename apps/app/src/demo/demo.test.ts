@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 // `demoMode` is read when the module loads; make sure the suite does not inherit the variable.
 vi.hoisted(() => { delete process.env.EXPO_PUBLIC_XOLO_DEMO })
 
+import { createConnectionsStore } from '../state/connections'
+import { createSessionStore } from '../state/session'
 import { readSessionList } from '../state/session-list'
 import { readSnapshot } from '../state/transcript'
 import { DEMO_HOST, demoApi, demoMode, demoPlatform } from './demo'
@@ -92,4 +94,35 @@ it('gives each turn its own id, so a prompt sent mid-reply starts a new reply', 
     type: 'message.complete',
     payload: { status: 'complete', text: expect.stringContaining('This is the demo host') }
   })
+})
+
+it('draws each scripted reply below the prompt it answers', async () => {
+  vi.useFakeTimers()
+  const connections = createConnectionsStore(demoApi(), demoPlatform.buildGateway)
+  const session = createSessionStore(connections, { randomId: demoPlatform.randomId })
+  const close = session.open(DEMO_HOST.id, 's1')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(session.getState().status).toBe('ready')
+
+  await session.send('One.')
+  await vi.advanceTimersByTimeAsync(400)
+  await session.send('Two.')
+  await vi.advanceTimersByTimeAsync(10_000)
+
+  const items = session.getState().items
+  const messages = items.flatMap(item => item.kind === 'message' ? [item] : [])
+  const replies = messages.filter(message => message.role === 'assistant')
+  const one = messages.findIndex(message => message.text === 'One.')
+  const two = messages.findIndex(message => message.text === 'Two.')
+  const first = messages.findIndex(message => message.role === 'assistant' && message.text.includes('This is the demo host'))
+  const last = messages.findLastIndex(message => message.role === 'assistant')
+
+  // The first reply is cut short when the second prompt arrives; each sits below its own prompt.
+  expect(one).toBeGreaterThan(-1)
+  expect(first).toBeGreaterThan(one)
+  expect(two).toBeGreaterThan(first)
+  expect(last).toBeGreaterThan(two)
+  expect(replies.length).toBeGreaterThanOrEqual(3)
+  expect(messages[last]).toMatchObject({ status: undefined, text: expect.stringMatching(/does\.$/) })
+  close()
 })
