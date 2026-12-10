@@ -11,6 +11,8 @@ describe('closeEnd', () => {
     [1001, { kind: 'tryLater' }],
     [1012, { kind: 'tryLater' }],
     [1013, { kind: 'tryLater' }],
+    [4513, { kind: 'tryLater' }],
+    [4514, { kind: 'tryLater' }],
     [1000, { kind: 'networkLost', cause: 'closed with code 1000' }],
     [4400, { kind: 'networkLost', cause: 'closed with code 4400' }]
   ])('close %i', (code, end) => {

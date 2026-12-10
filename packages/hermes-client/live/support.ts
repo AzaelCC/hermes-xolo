@@ -67,6 +67,38 @@ export class Journal<T> {
 }
 
 /**
+ * What one frame the client sent asked for: its method and, for `client.hello`, the sessions it
+ * holds replay watermarks for. Nothing else of the frame is kept, since params can carry secrets.
+ */
+export interface SentCall {
+  method: string
+  watermarks?: string[]
+}
+
+export function sentCall(data: unknown): SentCall | undefined {
+  if (typeof data !== 'string') return undefined
+  let frame: unknown
+  try { frame = JSON.parse(data) } catch { return undefined }
+  if (typeof frame !== 'object' || frame === null) return undefined
+  const { method, params } = frame as { method?: unknown; params?: { watermarks?: unknown } }
+  if (typeof method !== 'string') return undefined
+  const watermarks = params?.watermarks
+  return method === 'client.hello' && typeof watermarks === 'object' && watermarks !== null
+    ? { method, watermarks: Object.keys(watermarks) }
+    : { method }
+}
+
+/** Records every call `socket` sends, in order, into `calls`. */
+export function recordCalls(socket: WebSocket, calls: SentCall[]): void {
+  const send = socket.send.bind(socket)
+  socket.send = data => {
+    const call = sentCall(data)
+    if (call) calls.push(call)
+    send(data)
+  }
+}
+
+/**
  * Poll `session.events.since` until the host has released the session's replay ring, or `deadline`
  * (epoch milliseconds) passes.
  *

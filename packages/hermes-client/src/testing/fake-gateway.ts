@@ -102,7 +102,10 @@ export class FakeGateway {
   readonly sockets: FakeSocket[] = []
   /** `accept`: every new socket opens on its own, after the dial returns. `manual`: the test decides. */
   behaviour: 'accept' | 'manual' = 'accept'
-  /** gateway.ready's payload. */
+  /**
+   * gateway.ready's payload: the legacy backend's by default. A canonical gateway also advertises
+   * `resumed_handshake: true`; give the test a `client.hello` handler then, or it answers -32601.
+   */
   ready: Record<string, unknown> = { heartbeat: true, replay_epoch: 'epoch-1' }
   answerPings = true
   readonly #methods = new Map<string, MethodHandler>()
