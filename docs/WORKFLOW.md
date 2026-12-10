@@ -15,6 +15,7 @@ copies the other.
 | Where are we on the roadmap? | Roadmap, milestone progress | [`docs/ROADMAP.md`](ROADMAP.md), GitHub milestones |
 | Why are we building this? | PRD | [`docs/prd/`](prd/) |
 | How will we build it? | Design doc | [`docs/design/`](design/) |
+| What should a screen look like? | The approved mockups, next to their design; the rules every screen keeps | [`docs/design/`](design/), [`docs/DESIGN.md`](DESIGN.md) |
 | Why this choice and not another? | ADR | [`docs/adr/`](adr/) |
 | What does the system look like now? | Architecture | [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) |
 | What exactly do I do next? | Task issue | GitHub issues |
@@ -51,6 +52,8 @@ numbered (`0001-short-name.md`) and numbers are never reused.
 | ADR | One decision: context, decision, consequences | Proposed → Accepted, or Superseded by NNNN | Never; a new ADR supersedes it |
 | `ARCHITECTURE.md` | The system as it is today, linking the ADRs behind it | (always current) | In the same PR as the code that changes it |
 | `ROADMAP.md` | Phases: goal, exit criteria, features | Per phase: Not started, In progress, Done | Through a PR the maintainer merges |
+| Mockups | The screens the maintainer chose, as static HTML and PNG, in a folder named after their design (`docs/design/NNNN-name/`) | Approved with their design | Only while the design is Draft or Accepted |
+| `DESIGN.md` | The rules every screen keeps, and how to check a screen | (always current) | Yes: a correction the maintainer gives twice becomes a rule |
 
 One exception to the last column: an edit that only removes personal or installation details, or
 repoints references after the repository moves, may change any document, whatever its status. The
@@ -66,6 +69,9 @@ When each is needed:
   that touches the protocol, concurrency or security. A change that fits one task needs only its
   issue.
 - **ADR:** a decision that is costly to reverse, or one an agent might "helpfully" undo.
+- **Mockups:** a design that adds a screen or a visual pattern the app does not have yet. A screen
+  assembled from existing components needs at most one mockup, or none if the design's text is
+  enough.
 
 ## GitHub objects
 
@@ -85,8 +91,9 @@ Labels: type (`feature`, `task`, `bug`, `spike`), readiness (`agent-ready`), nee
 
 ```
 1 Plan ─▶ 2 Shape ─▶ 3 Design ─▶ 4 Slice ─▶ 5 Build ─▶ 6 Review ─▶ 7 Wrap up ─▶ 8 Close phase
-  agree     merge      merge       skim       draft PR   merge      feature     confirm
-  phase     PRD        design      issues     → ready    PR         closes      exit criteria
+  agree     merge      mock it,    skim       draft PR   merge      feature     confirm
+  phase     PRD        merge       issues     → ready    PR         closes      exit criteria
+                       design
 ```
 
 ### 1. Plan a phase
@@ -108,12 +115,31 @@ the test strategy, and alternatives considered. Every decision that would be cos
 becomes an ADR in the same PR. Sections are numbered so tasks can point at them. Merging makes the
 design **Accepted**: agents build against it.
 
+**Mock it first, for a feature with screens.** Agents fill every gap with the most average choice,
+and taste is hard to put into words, so the look is settled by choosing, before the design is
+written and before any code:
+
+1. **In a session with the maintainer, never unattended.** Each round should take the maintainer
+   minutes: they pick, mix or point at options rather than describe what they want.
+2. **Options that really differ**, along named axes (layout, density, where things go), not one
+   layout with small variations. Two or three per round.
+3. **Static HTML on the real tokens** ([DESIGN.md](DESIGN.md)), laid out with flexbox and system
+   fonts, so the build can match it. Explore in a private canvas or local files; only the chosen
+   ones are committed.
+4. **Rounds as the feature needs them.** A feature that only uses existing components may need one
+   mockup; a new pattern gets options; the app's whole look got three rounds (style tiles, then
+   layouts of the signature screen, then a tuning board with a live contrast check, in spike #3).
+5. **Commit the chosen mockups** in the design's PR, in `docs/design/NNNN-name/` (the HTML and a
+   PNG rendered from it, light and dark), and record each round's choice on the design task. The
+   design cites them; where a mockup's exact value differs from a token, the token wins.
+
 ### 4. Slice it into tasks
 
 Claude creates the feature issue and its task sub-issues. A task:
 
 - is one PR, small enough for one agent session and about 30 minutes of review;
-- names the design section it implements, and adds only what the design leaves open;
+- names the design section it implements, and the mockup it must match if it builds a screen,
+  and adds only what the design leaves open;
 - states what is in scope, what is out, the acceptance criteria and the command that proves it;
 - is ordered with blocked-by links;
 - lists the **shared files** it will edit, from the hotspot list below, so tasks that run at the
@@ -142,7 +168,9 @@ The agent's loop:
 3. Branch `<issue>-<slug>` from a fresh `origin/main`, in a working copy of its own (a git
    worktree for a local agent; see the Git section of `AGENTS.md`). Push, and **open a draft PR
    with `Closes #<issue>`** straight away. The board moves the card to In Progress.
-4. Build with tests; run the verify command.
+4. Build with tests; run the verify command. A task that changes a screen also **checks it by
+   eye**, as [DESIGN.md](DESIGN.md#checking-your-screen) says: screenshots in light and dark on
+   Electron and a phone build, next to the mockup, every difference fixed or explained.
 5. When the specs do not cover something:
    - a question only the maintainer can answer: ask in the session if someone is there and
      answers, otherwise on the issue with `decision`; stop if the work cannot continue without it,
@@ -166,6 +194,7 @@ with its findings.
 
 - every acceptance criterion is met and the verify command passes;
 - tests come with the change;
+- a change to a screen shows screenshots next to its mockup, light and dark;
 - every finding of the Claude PR review is fixed or answered on the PR;
 - `ARCHITECTURE.md` is updated if the change alters how the system works;
 - a Proposed ADR in the PR is accepted or removed;
@@ -196,7 +225,8 @@ deletes the branch, the issue closes and the card moves to Done.
 
 The wrap-up task marks the design Implemented (frozen from then on), reconciles `ARCHITECTURE.md`,
 and marks the PRD Shipped. The feature issue closes when all its sub-issues are closed. Lessons
-feed back: the same agent mistake twice becomes a rule in `AGENTS.md`; an assumption that proved
+feed back: the same agent mistake twice becomes a rule in `AGENTS.md`, or in `DESIGN.md` when it
+is about how a screen looks; an assumption that proved
 wrong becomes a superseding ADR.
 
 ### 8. Close the phase
@@ -211,6 +241,8 @@ When the exit criteria in `ROADMAP.md` are met, the maintainer confirms, the mil
 | Bug | Bug form. Triage adds area, milestone and, once reproducible, `agent-ready`. Then it is a task |
 | Unknown or risky area | A spike: time-boxed, ends in a design section or an ADR |
 | Small change (typo, version bump, one-file fix) | An issue and a PR; no design |
+| A task needs a screen or pattern its design did not mock | It stops and asks, as for any gap: a mockup round with the maintainer, recorded on the issue, the mockup committed with the task |
+| The look itself changes (colours, type, shapes) | Mockup rounds with the maintainer, then a revision of design 0003 or a design that supersedes it, and DESIGN.md updated in the same PR |
 | A decision has to change | A new ADR supersedes the old one. An affected design is revised while Draft or Accepted, or superseded by a new one once Implemented |
 | Scope changes mid-phase | `ROADMAP.md` changes in a PR the maintainer merges; issues are re-milestoned |
 | An agent is stuck, or the task is wrong | The PR stays a draft; the agent explains on the issue and adds `decision`; the task is re-sliced. No workarounds |
