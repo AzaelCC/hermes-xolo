@@ -1,10 +1,10 @@
 import { act, renderHook } from '@testing-library/react-native'
 import { expect, it, vi } from 'vitest'
 import { fontScaleModule } from '../../modules/font-scale'
-import { useFontScale } from './font-scale.android'
+import { getScaledLineHeight, useFontScale } from './font-scale.android'
 
 vi.mock('../../modules/font-scale', () => ({
-  fontScaleModule: { getFontScale: vi.fn(), addListener: vi.fn() }
+  fontScaleModule: { getFontScale: vi.fn(), getScaledLineHeight: vi.fn(), addListener: vi.fn() }
 }))
 
 it('reads Android text-size changes while subscribed and removes its listener on unmount', async () => {
@@ -22,4 +22,10 @@ it('reads Android text-size changes while subscribed and removes its listener on
   expect(result.current).toBe(2)
   await unmount()
   expect(remove).toHaveBeenCalledOnce()
+})
+
+it('uses Android’s effective scaled line height for layout', () => {
+  vi.mocked(fontScaleModule.getScaledLineHeight).mockReturnValue(38)
+  expect(getScaledLineHeight(24)).toBe(38)
+  expect(fontScaleModule.getScaledLineHeight).toHaveBeenCalledExactlyOnceWith(24)
 })

@@ -3,8 +3,10 @@ package dev.xolo.fontscale
 import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
+import android.util.TypedValue
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlin.math.ceil
 
 /** React Native's Android Dimensions module refreshes its font scale on activity resume. */
 class FontScaleModule : Module() {
@@ -22,6 +24,12 @@ class FontScaleModule : Module() {
     Name("XoloFontScale")
     Events("fontScaleChanged")
     Function("getFontScale") { context.resources.configuration.fontScale }
+    Function("getScaledLineHeight") { lineHeight: Float ->
+      val metrics = context.resources.displayMetrics
+      val pixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, lineHeight, metrics)
+      // React Native rounds its Android line-height spans up to a whole pixel.
+      ceil(pixels) / metrics.density
+    }
     OnStartObserving("fontScaleChanged") {
       val application = context
       application.registerComponentCallbacks(configurationListener)

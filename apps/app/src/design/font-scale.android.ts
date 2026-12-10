@@ -9,3 +9,7 @@ function subscribe(listener: () => void): () => void {
 export function useFontScale(): number {
   return useSyncExternalStore(subscribe, () => fontScaleModule.getFontScale())
 }
+
+export function getScaledLineHeight(lineHeight: number): number {
+  return fontScaleModule.getScaledLineHeight(lineHeight)
+}

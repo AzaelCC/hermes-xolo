@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { getScaledLineHeight } from './font-scale'
 import { Icon } from './icons'
 import { useStyles, useTheme, type Theme } from './theme'
 import { typeScale } from './tokens'
@@ -60,7 +61,8 @@ export function Composer({ value, onChangeText, onSend, canSend, hostName }: Com
 const makeStyles = (t: Theme) => {
   const pad = t.space.xs + t.space.xxs
   // React Native scales text styles. Only the layout bounds need the scale here.
-  const scaledLineHeight = (t.type.body.lineHeight ?? typeScale.body.lineHeight) * t.fontScale
+  const lineHeight = t.type.body.lineHeight ?? typeScale.body.lineHeight
+  const scaledLineHeight = getScaledLineHeight(lineHeight, t.fontScale)
   return StyleSheet.create({
     dock: {
       width: '100%', maxWidth: t.layout.readingWidth + 2 * t.space.lg, alignSelf: 'center',

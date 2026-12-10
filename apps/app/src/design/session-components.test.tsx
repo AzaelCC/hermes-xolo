@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import { Dimensions, Platform, useColorScheme } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as fontScale from './font-scale'
 import { Composer, Sidebar } from './index'
 import { ThemeProvider } from './theme'
 import { colorRoles } from './tokens'
@@ -19,6 +20,7 @@ afterEach(() => {
   Object.assign(Platform, { OS: originalPlatform })
   vi.mocked(useColorScheme).mockReturnValue('light')
   Dimensions.set({ window: originalWindow, screen: originalScreen })
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -62,10 +64,11 @@ it.each(['light', 'dark'] as const)('renders the %s sidebar with focus, selectio
 it.each([
   { platform: 'web', scale: 1, minHeight: 36, maxHeight: 204 },
   { platform: 'ios', scale: 2, minHeight: 60, maxHeight: 396 },
-  { platform: 'android', scale: 1.5, minHeight: 48, maxHeight: 300 }
+  { platform: 'android', scale: 2, minHeight: 50, maxHeight: 316 }
 ] as const)('bounds the $platform composer to one through eight scaled lines', async ({ platform, scale, minHeight, maxHeight }) => {
   Object.assign(Platform, { OS: platform })
   if (platform === 'web') vi.stubGlobal('window', new EventTarget())
+  if (platform === 'android') vi.spyOn(fontScale, 'getScaledLineHeight').mockReturnValue(38)
   Dimensions.set({
     window: { ...originalWindow, fontScale: scale },
     screen: { ...originalScreen, fontScale: scale }

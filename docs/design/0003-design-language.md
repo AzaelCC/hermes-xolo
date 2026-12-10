@@ -560,8 +560,10 @@ control; every other text field keeps `borderControl`.
 - **React Native scales line heights itself,** on iOS and Android, so theme styles hold default-size
   values and nothing multiplies a text style by the font scale. The first run did, and lines came out
   about three times too tall.
-- **Layout values do not scale.** A layout value derived from text (the composer's height limit) is
-  multiplied by `theme.fontScale`.
+- **Layout values do not scale.** The composer derives its height limit from the scaled line
+  height. iOS multiplies the default line height by `theme.fontScale`. Android converts the line
+  height from sp to dp with the system font scaling curve, which is non-linear on Android 14 and
+  newer. Desktop uses the default line height. Padding stays in dp.
 - **No fixed heights on text:** `minHeight` and padding only. `numberOfLines` only where an ellipsis
   means something (a row's title and preview, the bar).
 - **Single-line inputs set no `lineHeight`:** on iOS it pushes the text to the bottom of the box.
