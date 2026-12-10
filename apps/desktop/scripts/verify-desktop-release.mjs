@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, openSync, readlinkSync, readSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readlinkSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { extractFile, listPackage, statFile } from '@electron/asar'
+import { debDependencies } from '../packaging/electron-builder.mjs'
 import { checkFields } from './desktop-release.mjs'
 
 function inspect(command, args, options) {
@@ -94,12 +95,19 @@ function verifyLinux(artifact, work, metadata) {
   checkFields(artifact, {
     Package: field('Package'), Version: field('Version'), Architecture: field('Architecture')
   }, { Package: 'xolo', Version: metadata.debVersion, Architecture: 'amd64' })
+  const depends = field('Depends').split(',').map(dependency => dependency.trim())
+  const missing = debDependencies.filter(dependency => !depends.includes(dependency))
+  if (missing.length > 0) throw new Error(`${artifact}: missing dependencies ${missing.join(', ')}`)
   const extracted = join(work, 'deb-root')
   inspect('dpkg-deb', ['--extract', artifact, extracted])
   const app = join(extracted, 'opt', 'Xolo')
   const executable = join(app, 'xolo')
   if (!/^ELF 64-bit LSB.*x86-64/.test(inspect('file', ['-b', executable]))) {
     throw new Error(`${artifact}: expected x86-64 Linux executable`)
+  }
+  // electron-builder ships the profile with the app. Its post-install script loads it into AppArmor.
+  for (const file of ['opt/Xolo/resources/apparmor-profile', 'usr/share/applications/dev.xolo.app.desktop']) {
+    if (!statSync(join(extracted, file)).size) throw new Error(`${artifact}: empty ${file}`)
   }
   checkAppArchive(join(app, 'resources', 'app.asar'), metadata)
 }
