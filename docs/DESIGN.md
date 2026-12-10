@@ -109,10 +109,23 @@ For a new screen or a new pattern (not a screen assembled from existing componen
 1. **Mock it first, in static HTML,** on the real token values, with flexbox and system fonts, so
    React Native can build it. Show two or three genuinely different options to the maintainer, not
    one layout with small variations.
-2. **The maintainer picks or mixes.** Iterate on the static mockup, which is cheaper than iterating
+2. **Show them in a private design canvas** when your session has one (an artifact made as a
+   visual design), and in local files only when it does not. In a canvas the maintainer sees the
+   options side by side, opens them on any device, and comments on a spot instead of describing
+   it. It stays private until they share it.
+3. **Check every render before the maintainer sees it.** Render each option in a headless browser,
+   at every size it shows (phone, desktop) and in light and dark, and look at the images. Layout
+   bugs, such as a rail that covers the content or a phone screen that overflows, show up in the
+   render, not in the HTML. The canvas is for the maintainer to choose; it does not replace this
+   check.
+4. **The maintainer picks or mixes.** Iterate on the static mockup, which is cheaper than iterating
    on code.
-3. **Commit the chosen mockup** (its HTML and a PNG) next to the design that uses it, and have the
-   tasks cite it.
+5. **Commit the chosen mockup** next to the design that uses it, and have the tasks cite it:
+   - its HTML as a plain static page: flexbox, system fonts and the token values, with none of the
+     canvas's controls, tweaks or scripts;
+   - a PNG rendered from that HTML, in light and in dark;
+   - then render the committed files once more and compare them with what the maintainer chose.
+     Fix any difference before you commit.
 
 A screen built entirely from existing components needs one mockup, or none if the design's text is
 enough.

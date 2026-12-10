@@ -124,13 +124,17 @@ written and before any code:
 2. **Options that really differ**, along named axes (layout, density, where things go), not one
    layout with small variations. Two or three per round.
 3. **Static HTML on the real tokens** ([DESIGN.md](DESIGN.md)), laid out with flexbox and system
-   fonts, so the build can match it. Explore in a private canvas or local files; only the chosen
-   ones are committed.
+   fonts, so the build can match it. Show the options in a private design canvas when the session
+   has one, and in local files only when it does not; only the chosen ones are committed. The agent
+   renders every option and looks at it before the maintainer does
+   ([DESIGN.md](DESIGN.md#designing-something-new)).
 4. **Rounds as the feature needs them.** A feature that only uses existing components may need one
    mockup; a new pattern gets options; the app's whole look got three rounds (style tiles, then
    layouts of the signature screen, then a tuning board with a live contrast check, in spike #3).
 5. **Commit the chosen mockups** in the design's PR, in `docs/design/NNNN-name/` (the HTML and a
    PNG rendered from it, light and dark), and record each round's choice on the design task. The
+   committed HTML is a plain static page, without the canvas's controls, and its renders are
+   compared with what the maintainer chose before they are committed. The
    design cites them; where a mockup's exact value differs from a token, the token wins.
 
 ### 4. Slice it into tasks
