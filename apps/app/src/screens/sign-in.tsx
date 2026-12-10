@@ -109,14 +109,13 @@ export function SignInScreen({ host, onOpenSessions, onEditHost, onBack }: SignI
   }
 
   const available = providers.kind === 'ready' ? providers.providers : []
-  // Paste-a-token is the only way in when no browser provider is offered, so it takes the screen's
-  // one primary action then. With providers, the first is the default and the rest are alternatives.
+  // Paste-a-token is the only visible way in while no browser provider is offered, so it takes the
+  // screen's one primary action then. Providers arriving later move the primary to the first one.
   const tokenOnly = providers.kind !== 'ready' || available.length === 0
 
   return (
     <Screen
-      title="Sign in"
-      subtitle={host.displayName}
+      title={`Sign in to ${host.displayName}`}
       width="form"
       back={{ label: 'Back to hosts', onPress: onBack }}
     >
