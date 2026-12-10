@@ -1,6 +1,8 @@
+import { createContext, runInContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  formatWalkReport, isWalkStopPassing, parseWalkRoutes, walkExitCode, withTimeout, type WalkRoute
+  CAPTURE_REST, formatWalkReport, isWalkStopPassing, parseWalkRoutes, READ_STOP, walkExitCode, withTimeout,
+  type WalkRoute
 } from './keyboard-walk'
 
 describe('parseWalkRoutes', () => {
@@ -86,6 +88,39 @@ describe('formatWalkReport', () => {
     }])
     expect(report.text.endsWith('1 stop, 0 failed')).toBe(true)
   })
+})
+
+it.each([true, false])('requires a changed edge on the input or its designated container (marked: %s)', marked => {
+  const parent = { hasAttribute: (name: string) => marked && name === 'data-xolo-focus-edge' }
+  const input = {
+    parentElement: parent,
+    tagName: 'TEXTAREA',
+    closest: () => null,
+    getAttribute: (name: string) => name === 'aria-label' ? 'Message' : null,
+    matches: () => false
+  }
+  const rest = { outlineStyle: 'none', borderTopColor: 'transparent', borderTopWidth: '0px', boxShadow: 'none' }
+  const focused = { ...rest, borderTopColor: 'teal', borderTopWidth: '1px', boxShadow: 'teal 0px 0px 0px 1px' }
+  let parentStyle = focused
+  let inputStyle = rest
+  const page = createContext({
+    document: { querySelectorAll: () => [input], activeElement: input },
+    getComputedStyle: (element: unknown) => element === parent ? parentStyle : inputStyle,
+    MutationObserver: class { observe() {} },
+    window: {}
+  })
+
+  runInContext(CAPTURE_REST, page)
+  expect(runInContext(READ_STOP, page)).toMatchObject({ name: 'Message', indicator: null })
+
+  parentStyle = rest
+  runInContext(CAPTURE_REST, page)
+  parentStyle = focused
+  expect(runInContext(READ_STOP, page)).toMatchObject({ indicator: marked ? 'edge' : null })
+
+  parentStyle = rest
+  inputStyle = focused
+  expect(runInContext(READ_STOP, page)).toMatchObject({ indicator: 'edge' })
 })
 
 describe('walkExitCode', () => {

@@ -1,0 +1,94 @@
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { getScaledLineHeight } from './font-scale'
+import { Icon } from './icons'
+import { useStyles, useTheme, type Theme } from './theme'
+import { typeScale } from './tokens'
+
+interface ComposerProps {
+  value: string
+  onChangeText(text: string): void
+  onSend(): void
+  canSend: boolean
+  hostName: string
+}
+
+const MAX_LINES = 8
+const SEND_SIZE = 36
+
+export function Composer({ value, onChangeText, onSend, canSend, hostName }: ComposerProps) {
+  const theme = useTheme()
+  const styles = useStyles(makeStyles)
+  const [focused, setFocused] = useState(false)
+  const desktopInput = theme.desktop ? { rows: 1, dataSet: { xoloComposer: 'input' } } : {}
+  const desktopEdge = theme.desktop ? { dataSet: { xoloFocusEdge: true } } : {}
+
+  return (
+    <View style={styles.dock}>
+      <View {...desktopEdge} style={[styles.card, focused && styles.focused]}>
+        <TextInput
+          {...desktopInput}
+          accessibilityLabel="Message"
+          placeholder={theme.desktop && hostName ? `Message ${hostName}` : 'Message'}
+          placeholderTextColor={theme.colors.textTertiary}
+          selectionColor={theme.colors.accentFill}
+          multiline
+          scrollEnabled
+          value={value}
+          onChangeText={onChangeText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={styles.input}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Send"
+          accessibilityState={{ disabled: !canSend }}
+          disabled={!canSend}
+          hitSlop={Math.max(0, (theme.hitTarget - SEND_SIZE) / 2)}
+          onPress={onSend}
+          style={({ pressed }) => [
+            styles.send, pressed && styles.sendPressed, !canSend && styles.sendDisabled
+          ]}
+        >
+          <Icon name="send" color={canSend ? 'textOnAccent' : 'textTertiary'} size={18} />
+        </Pressable>
+      </View>
+      {theme.desktop && <Text style={styles.hint}>Enter to send · Shift+Enter for a new line</Text>}
+    </View>
+  )
+}
+
+const makeStyles = (t: Theme) => {
+  const pad = t.space.xs + t.space.xxs
+  // React Native scales text styles. Only the layout bounds need the scale here.
+  const lineHeight = t.type.body.lineHeight ?? typeScale.body.lineHeight
+  const scaledLineHeight = getScaledLineHeight(lineHeight, t.fontScale)
+  return StyleSheet.create({
+    dock: {
+      width: '100%', maxWidth: t.layout.readingWidth + 2 * t.space.lg, alignSelf: 'center',
+      paddingHorizontal: t.space.lg, paddingTop: t.space.sm,
+      paddingBottom: t.desktop ? t.space.lg : t.space.md, gap: t.space.xs
+    },
+    card: {
+      flexDirection: 'row', alignItems: 'flex-end', gap: t.space.sm,
+      backgroundColor: t.colors.surfaceRaised, borderRadius: t.radius.composer,
+      borderWidth: 1, borderColor: t.colors.borderSubtle,
+      paddingLeft: t.space.lg, paddingRight: pad, paddingVertical: pad
+    },
+    focused: { borderColor: t.colors.focusRing, boxShadow: `0 0 0 1px ${t.colors.focusRing}` },
+    input: {
+      ...t.type.body, color: t.colors.textPrimary, flex: 1, minWidth: 0,
+      paddingVertical: pad, paddingHorizontal: 0, textAlignVertical: 'top', includeFontPadding: false,
+      minHeight: scaledLineHeight + 2 * pad,
+      maxHeight: MAX_LINES * scaledLineHeight + 2 * pad
+    },
+    send: {
+      width: SEND_SIZE, height: SEND_SIZE, flexShrink: 0, borderRadius: t.radius.full,
+      alignItems: 'center', justifyContent: 'center', backgroundColor: t.colors.accentFill
+    },
+    sendPressed: { backgroundColor: t.colors.accentFillPressed },
+    sendDisabled: { backgroundColor: t.colors.surfacePressed },
+    hint: { ...t.type.caption, color: t.colors.textTertiary, textAlign: 'center' }
+  })
+}
