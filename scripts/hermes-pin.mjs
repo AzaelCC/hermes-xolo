@@ -24,12 +24,19 @@ export const SOURCE_DIR = 'apps/shared/src'
 export const VENDORED = {
   'gateway-contract.generated.ts': [],
   'gateway-events.ts': [],
+  'gateway-liveness-policy.ts': [],
   'json-rpc-channel.ts': [],
   'json-rpc-gateway.ts': [],
+  'user-device.ts': [],
+  'websocket-url.ts': [],
+  'json-rpc-channel-stall-probe.test.ts': ['vitest'],
   'json-rpc-channel.test.ts': ['vitest'],
+  'json-rpc-device-declaration.test.ts': ['vitest'],
   'json-rpc-gateway-connect.test.ts': ['vitest'],
+  'json-rpc-gateway-handshake.test.ts': ['vitest'],
   'json-rpc-gateway-legacy-replay.test.ts': ['vitest'],
-  'json-rpc-gateway-replay.test.ts': ['vitest']
+  'json-rpc-gateway-replay.test.ts': ['vitest'],
+  'user-device.test.ts': ['vitest']
 }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')

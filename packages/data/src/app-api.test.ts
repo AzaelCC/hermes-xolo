@@ -207,6 +207,97 @@ describe('secretsPersist', () => {
   })
 })
 
+describe('the install document', () => {
+  const protectedStates = [
+    ['unreadable', '{'],
+    ['newer', JSON.stringify({ schema: 2 })]
+  ] as const
+
+  it.each(protectedStates)('stops every host operation while it is %s and changes neither store', async kind => {
+    const store = new MemorySecretStore()
+    store.values.set(SECRET_HOST_INDEX, JSON.stringify(['seeded']))
+    store.values.set(authSecretKey('seeded'), TOKEN)
+    const fixture = createTestAppApi({ install: kind, store })
+    const documents = new Map(fixture.documents.values)
+    const secrets = new Map(fixture.store.values)
+
+    expect(await kindOf(fixture.api.hosts.list())).toBe(kind)
+    expect(await kindOf(fixture.api.hosts.add(draft()))).toBe(kind)
+    expect(await kindOf(fixture.api.hosts.update('seeded', draft()))).toBe(kind)
+    expect(await kindOf(fixture.api.hosts.remove('seeded'))).toBe(kind)
+    expect(await kindOf(fixture.api.hosts.markUsed('seeded'))).toBe(kind)
+    expect(await kindOf(fixture.api.host('seeded').status())).toBe(kind)
+
+    expect(fixture.documents.values).toEqual(documents)
+    expect(fixture.store.values).toEqual(secrets)
+  })
+
+  it.each(protectedStates)('resets a %s install, and hosts work again afterwards', async kind => {
+    const fixture = createTestAppApi({ install: kind })
+    expect(await kindOf(fixture.api.hosts.add(draft()))).toBe(kind)
+
+    await fixture.api.reset()
+
+    expect(await fixture.api.hosts.list()).toEqual([])
+    const id = await fixture.api.hosts.add(draft())
+    expect(await fixture.api.hosts.list()).toMatchObject([{ id }])
+    expect(fixture.documents.values.has('install')).toBe(true)
+  })
+
+  it('runs the reinstall cleanup before the first host operation returns when absent', async () => {
+    const store = new MemorySecretStore()
+    store.values.set(SECRET_HOST_INDEX, JSON.stringify(['old-host']))
+    store.values.set(authSecretKey('old-host'), TOKEN)
+    store.values.set(headerSecretKey('old-host', 0), HEADER_VALUE)
+    const fixture = createTestAppApi({ install: 'absent', store })
+    const events: string[] = []
+    const deleteSecret = store.delete.bind(store)
+    vi.spyOn(store, 'delete').mockImplementation(async key => { events.push(`delete ${key}`); await deleteSecret(key) })
+    const setDocument = fixture.documents.set.bind(fixture.documents)
+    vi.spyOn(fixture.documents, 'set').mockImplementation(async (key, value) => {
+      events.push(`set ${key} with ${store.values.size} secrets left`)
+      await setDocument(key, value)
+    })
+
+    expect(await fixture.api.hosts.list()).toEqual([])
+
+    const indexDelete = events.indexOf(`delete ${SECRET_HOST_INDEX}`)
+    expect(indexDelete).toBeGreaterThan(-1)
+    // Every key of every indexed host goes first, then the index, then the install document.
+    expect(events.indexOf(`delete ${authSecretKey('old-host')}`)).toBeLessThan(indexDelete)
+    expect(events.indexOf(`delete ${headerSecretKey('old-host', 0)}`)).toBeLessThan(indexDelete)
+    expect(events.at(-1)).toBe('set install with 0 secrets left')
+    expect(fixture.store.values.size).toBe(0)
+    expect(fixture.documents.values.has('install')).toBe(true)
+  })
+
+  it('offers the same reset when an absent install’s index cannot be read', async () => {
+    const store = new MemorySecretStore()
+    store.values.set(SECRET_HOST_INDEX, 'not json')
+    store.values.set(authSecretKey('old-host'), TOKEN)
+    const fixture = createTestAppApi({ install: 'absent', store })
+
+    // A retry can never make the index readable; Reset Xolo deletes it (§4.3).
+    expect(await kindOf(fixture.api.hosts.list())).toBe('unreadable')
+
+    await fixture.api.reset()
+
+    expect(fixture.store.values.has(SECRET_HOST_INDEX)).toBe(false)
+    const id = await fixture.api.hosts.add(draft())
+    expect(await fixture.api.hosts.list()).toMatchObject([{ id }])
+  })
+
+  it('leaves an ok install document alone', async () => {
+    const fixture = createTestAppApi({ install: 'ok' })
+    const bytes = fixture.documents.values.get('install')
+
+    const id = await fixture.api.hosts.add(draft())
+
+    expect(await fixture.api.hosts.list()).toMatchObject([{ id }])
+    expect(fixture.documents.values.get('install')).toBe(bytes)
+  })
+})
+
 describe('reset', () => {
   /** Every secret key of a host, as the cleanup enumerates them. */
   const keysOf = (id: string) => [authSecretKey(id), ...Array.from({ length: MAX_HEADERS }, (_, n) => headerSecretKey(id, n))]

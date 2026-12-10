@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
-import { DataError } from '@xolo/data'
+import { DataError, type AppApi } from '@xolo/data'
+import { createTestAppApi } from '@xolo/data/testing'
 import { HermesError, type Identity } from '@xolo/hermes-client/host'
 import type { ReactNode } from 'react'
 import { expect, it, vi } from 'vitest'
@@ -12,7 +13,7 @@ import { SignInScreen } from './sign-in'
 
 const { platform } = fakePlatform()
 
-function mount(ui: ReactNode, { api }: ReturnType<typeof fakeAppApi>) {
+function mount(ui: ReactNode, { api }: { api: AppApi }) {
   return render(<StoresProvider api={api} platform={platform}>{ui}</StoresProvider>)
 }
 
@@ -62,6 +63,37 @@ it.each([
   await fireEvent.press(button('Delete all Xolo data'))
   expect(fake.api.reset).toHaveBeenCalledOnce()
   expect(await screen.findByText('No hosts saved.')).toBeOnTheScreen()
+})
+
+it.each([
+  ['unreadable', 'Xolo could not read your saved data.'],
+  ['newer', 'Your data comes from a newer version of Xolo.']
+] as const)('checks the install document before Hosts offers a reset for %s', async (install, message) => {
+  const fixture = createTestAppApi({ install })
+  const onAdd = vi.fn()
+  await mount(<HostsScreen onAdd={onAdd} onOpen={vi.fn()} />, { api: fixture.api })
+
+  expect(await screen.findByText(message)).toBeOnTheScreen()
+  expect(screen.queryByRole('button', { name: 'Add host' })).toBeNull()
+
+  await fireEvent.press(button('Reset Xolo'))
+  await fireEvent.press(button('Delete all Xolo data'))
+
+  // The reset refreshed the list: the next start is a fresh install, and hosts work again.
+  expect(await screen.findByText('No hosts saved.')).toBeOnTheScreen()
+  expect(fixture.documents.values.has('install')).toBe(true)
+  await fireEvent.press(button('Add host'))
+  expect(onAdd).toHaveBeenCalledOnce()
+})
+
+it.each(['absent', 'ok'] as const)('starts with an %s install and an empty host list', async install => {
+  const fixture = createTestAppApi({ install })
+  const bytes = fixture.documents.values.get('install')
+  await mount(<HostsScreen onAdd={vi.fn()} onOpen={vi.fn()} />, { api: fixture.api })
+
+  expect(await screen.findByText('No hosts saved.')).toBeOnTheScreen()
+  expect(fixture.documents.values.has('install')).toBe(true)
+  if (install === 'ok') expect(fixture.documents.values.get('install')).toBe(bytes)
 })
 
 it('requires an opt-in for local HTTP and clears header values while saving', async () => {
