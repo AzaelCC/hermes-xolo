@@ -82,6 +82,10 @@ Three more ratings say how hard it is to get right, and where:
 | Ambiguity | How much is left to decide? | low, medium, high | The design and the brief settle every interface the task touches | An interface or behaviour the design leaves open, which the task must add to the design, or a gap likely to need a Proposed ADR or a `decision` |
 | Verification | How well do tests prove it? | strong, partial, weak | Strong: deterministic tests (fakes, fake timers) prove every criterion | Weak: some criterion is checked by hand (in Electron, on a device, against a live host), or the main risk (a leak, a race) is one tests catch only if someone thought to write them |
 
+Ambiguity is rated against what the task is for. A spike exists because something is unknown, so
+its ambiguity asks whether the question, the time box and the expected output are settled, not
+what the answer will be. A design task's is rated against its PRD ([below](#drafting-a-design)).
+
 The Assessment section's first line holds the ratings, in this form, which `plan.mjs` reads:
 
 ```

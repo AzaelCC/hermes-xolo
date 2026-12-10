@@ -150,8 +150,8 @@ Claude creates the feature issue and its task sub-issues. A task:
   (`.claude/skills/plan/SKILL.md`).
 
 The assessment is made while slicing, because what it finds changes the slicing and the brief: an
-L that splits along design sections becomes two tasks; high ambiguity is settled in the brief or
-the design; weak verification gets an acceptance criterion that makes a test cover the risk, or a
+L that splits along design sections becomes two tasks; ambiguity above low is settled in the brief
+or the design; weak verification gets an acceptance criterion that makes a test cover the risk, or a
 review focus that says where to look. When a design section a brief cites changes, the planner
 re-checks its assessment along with the brief.
 
