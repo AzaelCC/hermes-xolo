@@ -63,3 +63,14 @@ body:
       render: shell
     validations:
       required: true
+  - type: textarea
+    id: assessment
+    attributes:
+      label: Assessment
+      description: The first line rates the task on the scales in .claude/skills/plan/SKILL.md. Below it, what drives each rating, the risk, and what review should look at. Optional when filing; the planner fills it in before `agent-ready`.
+      value: |
+        Size S/M/L · complexity low/medium/high · ambiguity low/medium/high · verification strong/partial/weak
+
+        - Drivers: 
+        - Risk: 
+        - Review focus: 

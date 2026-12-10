@@ -143,7 +143,17 @@ Claude creates the feature issue and its task sub-issues. A task:
 - states what is in scope, what is out, the acceptance criteria and the command that proves it;
 - is ordered with blocked-by links;
 - lists the **shared files** it will edit, from the hotspot list below, so tasks that run at the
-  same time never both restructure the same file.
+  same time never both restructure the same file;
+- records its **assessment**: its size and how hard it is to get right (complexity), how much is
+  left to decide (ambiguity) and how well tests prove it (verification), with what drives each,
+  the risk, and what review should look at. The scales are in the plan skill
+  (`.claude/skills/plan/SKILL.md`).
+
+The assessment is made while slicing, because what it finds changes the slicing and the brief: an
+L that splits along design sections becomes two tasks; high ambiguity is settled in the brief or
+the design; weak verification gets an acceptance criterion that makes a test cover the risk, or a
+review focus that says where to look. When a design section a brief cites changes, the planner
+re-checks its assessment along with the brief.
 
 Hotspot files are the ones most tasks touch: the `package.json` files, `pnpm-workspace.yaml`,
 `NOTICE` and `docs/ARCHITECTURE.md`. Adding sorted lines to them in parallel is fine (whoever
@@ -155,7 +165,8 @@ Every feature ends with a **wrap-up task**: mark the design Implemented, reconci
 `ARCHITECTURE.md` with what was built, mark the PRD Shipped.
 
 **Definition of ready** (the `agent-ready` label): the brief is self-contained, every link
-resolves on `main`, and the verify command is stated. The label is about the brief, not timing:
+resolves on `main`, the verify command is stated, and the assessment is recorded with low
+ambiguity. The label is about the brief, not timing:
 blocked-by links decide when a ready task can start, so nobody relabels issues as blockers close.
 The maintainer skims new slices and can veto any of them.
 
@@ -240,7 +251,7 @@ When the exit criteria in `ROADMAP.md` are met, the maintainer confirms, the mil
 
 | Situation | What happens |
 |---|---|
-| Bug | Bug form. Triage adds area, milestone and, once reproducible, `agent-ready`. Then it is a task |
+| Bug | Bug form. Triage adds area, milestone and, once reproducible, its assessment and `agent-ready`. Then it is a task |
 | Unknown or risky area | A spike: time-boxed, ends in a design section or an ADR |
 | Small change (typo, version bump, one-file fix) | An issue and a PR; no design |
 | A task needs a screen or pattern its design did not mock | It stops and asks, as for any gap: a mockup round with the maintainer, recorded on the issue, the mockup committed with the task |
@@ -294,6 +305,6 @@ where each feature issue shows its sub-issue progress).
 
 In Claude Code, `/progress` prints the same picture: the current phase and its progress, work in
 flight, what is waiting on the maintainer, and what can start next. `/plan` starts a planning
-session (the "Claude, planning" role): it adds the dependency waves and critical path, sizes
-tasks, finds what needs fixing on the tracker, and slices accepted designs into tasks. It changes
+session (the "Claude, planning" role): it adds the dependency waves and critical path, finds
+what needs fixing on the tracker, and slices accepted designs into assessed tasks. It changes
 GitHub only in one batch the maintainer confirms.

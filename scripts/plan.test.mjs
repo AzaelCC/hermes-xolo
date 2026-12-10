@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   OWNER,
   REPO,
+  assessment,
   changedSections,
   citations,
   criticalPath,
@@ -23,7 +24,8 @@ const brief = ({
   scope = '- `packages/hermes-client`: sign-in.',
   shared = 'none',
   criteria = '- [ ] One.\n- [ ] Two.',
-  verify = '```shell\npnpm check\n```'
+  verify = '```shell\npnpm check\n```',
+  assess = 'Size S · complexity low · ambiguity low · verification strong\n\n- Drivers: one module.'
 } = {}) =>
   [
     '### Goal', '', 'Do it.', '',
@@ -33,7 +35,8 @@ const brief = ({
     '### Shared files', '', shared, '',
     '### Out of scope', '', '_No response_', '',
     '### Acceptance criteria', '', criteria, '',
-    '### How to verify', '', verify
+    '### How to verify', '', verify, '',
+    '### Assessment', '', assess
   ].join('\n')
 
 const issue = (number, overrides = {}) => ({
@@ -93,6 +96,28 @@ describe('citations', () => {
   it('cites the whole design when no section follows it, and ignores sections before any design', () => {
     expect(citations('§3 of docs/design/0001-x.md')).toEqual({ 'docs/design/0001-x.md': [] })
     expect(citations('none')).toEqual({})
+  })
+})
+
+describe('assessment', () => {
+  it('reads the ratings on the first line of the Assessment section', () => {
+    expect(assessment(brief({ assess: 'size m · Complexity HIGH · ambiguity low · verification partial\n\n- Risk: a race.' }))).toEqual({
+      line: 'size m · Complexity HIGH · ambiguity low · verification partial',
+      size: 'M',
+      complexity: 'high',
+      ambiguity: 'low',
+      verification: 'partial'
+    })
+  })
+
+  it('reads none from a missing section, the form placeholder, an incomplete line or an unknown value', () => {
+    const placeholder = 'Size S/M/L · complexity low/medium/high · ambiguity low/medium/high · verification strong/partial/weak'
+    expect(assessment(brief().replace(/\n\n### Assessment[\s\S]*$/, ''))).toBeNull()
+    expect(assessment(brief({ assess: '_No response_' }))).toBeNull()
+    expect(assessment(brief({ assess: placeholder }))).toBeNull()
+    expect(assessment(brief({ assess: 'Size M · complexity high · ambiguity low' }))).toBeNull()
+    expect(assessment(brief({ assess: 'Size XL · complexity high · ambiguity low · verification partial' }))).toBeNull()
+    expect(assessment(brief({ assess: 'Size M · complexity huge · ambiguity low · verification partial' }))).toBeNull()
   })
 })
 
@@ -261,6 +286,23 @@ describe('triage', () => {
     const empty = brief({ criteria: '', verify: '' })
     expect(problems([feature, issue(1, { body: empty }), issue(2, { body: empty, labels: ['task', 'area:app'] })])).toEqual([
       '#1 `agent-ready` but the brief has no Acceptance criteria, How to verify'
+    ])
+  })
+
+  it('finds an agent-ready brief with no assessment, or one with ambiguity left, but not one still being written or already started', () => {
+    const unassessed = brief({ assess: '_No response_' })
+    const open = brief({ assess: 'Size M · complexity low · ambiguity medium · verification strong' })
+    const started = [{ number: 60, title: 'Started', draft: true, updatedAt: '2026-12-19T00:00:00Z', closes: [4] }]
+    const issues = [
+      feature,
+      issue(1, { body: unassessed }),
+      issue(2, { body: open }),
+      issue(3, { body: unassessed, labels: ['task', 'area:app'] }),
+      issue(4, { body: unassessed })
+    ]
+    expect(problems(issues, started)).toEqual([
+      '#1 `agent-ready` but the brief has no assessment line',
+      '#2 `agent-ready` with medium ambiguity'
     ])
   })
 

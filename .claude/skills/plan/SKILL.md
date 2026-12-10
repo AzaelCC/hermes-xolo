@@ -37,9 +37,9 @@ node scripts/plan.mjs
 
 `plan.mjs` prints what can start now, the dependency waves, the critical path, triage findings and
 per-task signals (cited design sections, criteria and scope counts, hotspot files, and flags for
-device, native code or a live host). Read the current phase in `docs/ROADMAP.md`.
+device, native code or a live host), and each startable task's assessment line from its brief. Read the current phase in `docs/ROADMAP.md`.
 
-Report the progress output, then a short plan: what to hand off now (with each task's size and assessment), the triage
+Report the progress output, then a short plan: what to hand off now (with each task's assessment from its brief), the triage
 findings worth acting on, and what waits on the maintainer. Then do what was asked.
 
 ## Hand-off: what agents should do next
@@ -58,9 +58,13 @@ findings worth acting on, and what waits on the maintainer. Then do what was ask
 
 ## Sizing and assessing an issue
 
-Estimate when asked, and for every task you recommend handing off; nothing is stored. The signals
-from `plan.mjs` are hints. The evidence is the brief and the text of the design sections it cites,
-so read both.
+Assess a task when you slice it ([below](#slicing-a-design-into-tasks)) and write the result into
+its brief's Assessment section, because what you find changes the slicing and the brief. Assess
+also when triage finds a ready brief without one, when a design section it cites has changed, and
+when asked ("how big is #N"). At hand-off, read the assessment from the brief; do not redo it.
+
+The signals from `plan.mjs` are hints. The evidence is the brief and the text of the design
+sections it cites, so read both.
 
 Size is how much work a task is:
 
@@ -78,19 +82,30 @@ Three more ratings say how hard it is to get right, and where:
 | Ambiguity | How much is left to decide? | low, medium, high | The design and the brief settle every interface the task touches | An interface or behaviour the design leaves open, which the task must add to the design, or a gap likely to need a Proposed ADR or a `decision` |
 | Verification | How well do tests prove it? | strong, partial, weak | Strong: deterministic tests (fakes, fake timers) prove every criterion | Weak: some criterion is checked by hand (in Electron, on a device, against a live host), or the main risk (a leak, a race) is one tests catch only if someone thought to write them |
 
-For each task give:
+The Assessment section's first line holds the ratings, in this form, which `plan.mjs` reads:
 
-- the size and the three ratings, with the two or three concrete things that drive each (name
-  them: "aggregating per-session barriers", not "concurrency");
-- the risk: where an agent is likely to stall or ask (high ambiguity), or ship something subtly
+```
+Size M · complexity high · ambiguity low · verification partial
+```
+
+Below it, three bullets:
+
+- **Drivers:** the two or three concrete things behind each rating (name them: "aggregating
+  per-session barriers", not "concurrency");
+- **Risk:** where an agent is likely to stall or ask (high ambiguity), or ship something subtly
   wrong (high complexity with weak verification);
-- what review should look at. Where verification is weak, review carries the weight: say which
-  boundary or ordering to read closely.
+- **Review focus:** what review should look at. Where verification is weak, review carries the
+  weight: say which boundary or ordering to read closely.
 
 Two tasks of the same size can differ: one hard to write but proven by its tests, another simple
-code whose mistakes only review would catch. Say which. An L that splits cleanly along design
-sections is a slicing change: propose the split in the batch. High ambiguity in a brief marked
-`agent-ready` is a triage finding: propose settling it in the brief or the design first.
+code whose mistakes only review would catch. Say which. Act on what the assessment finds before
+the brief is written, or in the batch for one that exists:
+
+- an L that splits cleanly along design sections becomes two tasks;
+- ambiguity above low is settled in the brief or the design first: until then the brief is not
+  ready;
+- weak verification gets an acceptance criterion that makes a test cover the risk where one can,
+  and a review focus that names it where none can.
 
 ## Triage
 
@@ -101,7 +116,9 @@ Act on each `plan.mjs` finding, plus anything you notice reading the issues:
 | No type, `area:*` or milestone | The labels and milestone the content and its feature point to |
 | Implements a design but is not a sub-issue | Add it to its feature |
 | `agent-ready` but a brief section is empty, or a link is not on `main` | Fix the brief (edit the body), or remove `agent-ready` until it is fixed |
-| A cited design section changed after the brief | Read the change (`git log -p origin/main --since=<brief date> -- <design>`). Either the brief still holds (say so; no change) or propose the edit to the brief |
+| `agent-ready` but no assessment line | Assess it and propose writing the Assessment section into the brief |
+| `agent-ready` with ambiguity above low | Propose settling it in the brief or the design, or remove `agent-ready` until it is settled |
+| A cited design section changed after the brief | Read the change (`git log -p origin/main --since=<brief date> -- <design>`). Either the brief and its assessment still hold (say so; no change) or propose the edit to the brief |
 | `decision`, waiting | List it for the maintainer with the question in one line and your recommendation |
 | `decision`, answered | Propose the next step: edit the brief, re-slice, or remove `decision` |
 | Draft PR idle | Mention it; ask whether the agent is stuck. Do not touch its branch |
@@ -111,7 +128,7 @@ Act on each `plan.mjs` finding, plus anything you notice reading the issues:
 
 Also look for complete briefs that lack `agent-ready`: propose the label when the brief meets the
 definition of ready (WORKFLOW.md §4: self-contained, every link resolves on `main`, the verify
-command stated). New bugs follow WORKFLOW.md's Special cases.
+command stated, the assessment recorded with low ambiguity). New bugs follow WORKFLOW.md's Special cases.
 
 ## Drafting a design
 
@@ -141,6 +158,9 @@ schedules it, so you start it.
   - Acceptance criteria: every PRD requirement in the Goal is cited by a section; the status line
     says Accepted (below); every link resolves on `main`.
   - How to verify: `pnpm check`.
+  - Assessment: rated like any task, except that ambiguity asks whether the PRD and the
+    maintainer's decisions settle what the design must cover; the design itself is what the task
+    decides.
 
   - **For a feature with screens**, the brief also names the screens and patterns to mock and how
     many rounds it expects ([WORKFLOW.md §3](../../../docs/WORKFLOW.md#3-design-it)). Its mockup
@@ -180,8 +200,9 @@ Draft, stop and say so.
 
 1. Read the design, the ADRs it links, the PRD if there is one, `docs/ARCHITECTURE.md`, and the
    open issues, so nothing is sliced twice.
-2. Propose the slices as one table: title, design sections, blocked by, shared files, size, and
-   whether each is ready. Include the feature issue if none exists, and the **wrap-up task** last.
+2. Assess each slice ([Sizing and assessing](#sizing-and-assessing-an-issue)) and act on what you
+   find: split, settle, or add a criterion. Propose the slices as one table: title, design
+   sections, blocked by, shared files, the assessment line, and whether each is ready. Include the feature issue if none exists, and the **wrap-up task** last.
    Follow WORKFLOW.md §4: one PR each and about 30 minutes of review; each names its design
    section; restructuring a hotspot file is a task of its own.
 3. Show the waves and the critical path the slicing makes. Prefer the slicing that keeps the
@@ -189,7 +210,7 @@ Draft, stop and say so.
    file.
 4. Once the maintainer approves the table, write each brief in the sections of
    `.github/ISSUE_TEMPLATE/task.yml` (Goal, Design, Context, In scope, Shared files, Out of scope,
-   Acceptance criteria, How to verify), with issue #35 of `AzaelCC/xolo-archive` as the model. Add
+   Acceptance criteria, How to verify, Assessment), with issue #35 of `AzaelCC/xolo-archive` as the model. Add
    only what the design leaves open. A task that builds a screen cites the mockup it must match,
    and its acceptance criteria include the screenshots next to it. Every link points at `main`.
 5. Create everything, then run `node scripts/plan.mjs` and check the new waves match the table.
