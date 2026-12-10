@@ -170,7 +170,8 @@ The agent's loop:
    with `Closes #<issue>`** straight away. The board moves the card to In Progress.
 4. Build with tests; run the verify command. A task that changes a screen also **checks it by
    eye**, as [DESIGN.md](DESIGN.md#checking-your-screen) says: screenshots in light and dark on
-   Electron and a phone build, next to the mockup, every difference fixed or explained.
+   Electron and a phone build, and at the largest text size on the phone, next to the mockup if
+   there is one, every difference fixed or explained.
 5. When the specs do not cover something:
    - a question only the maintainer can answer: ask in the session if someone is there and
      answers, otherwise on the issue with `decision`; stop if the work cannot continue without it,
@@ -194,7 +195,8 @@ with its findings.
 
 - every acceptance criterion is met and the verify command passes;
 - tests come with the change;
-- a change to a screen shows screenshots next to its mockup, light and dark;
+- a change to a screen shows screenshots, light and dark and at the largest text size, next to its
+  mockup if it has one;
 - every finding of the Claude PR review is fixed or answered on the PR;
 - `ARCHITECTURE.md` is updated if the change alters how the system works;
 - a Proposed ADR in the PR is accepted or removed;

@@ -151,7 +151,8 @@ schedules it, so you start it.
   there is none. A design for several features sits under the first, and the others link it.
   Blocked-by links name what the design must read first: the Hermes Agent pin it is written
   against, a spike it builds on, a design whose interfaces it uses. It gets `agent-ready` when its
-  brief meets the definition of ready, like any task.
+  brief meets the definition of ready, like any task, unless it is for a feature with screens
+  (above).
 - **Writing it**, whoever drafts it (you in a session, or an agent on the task):
   1. Read the PRD, `docs/ARCHITECTURE.md`, the designs and ADRs it builds on, and Hermes Agent's
      source at the commit pinned in `spec/hermes/contract.properties`. Cite the files the design

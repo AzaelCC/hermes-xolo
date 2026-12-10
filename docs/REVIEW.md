@@ -48,9 +48,9 @@ catches (type errors, lint): do not report those.
 
 For a PR that changes a screen ([DESIGN.md](DESIGN.md)):
 
-- The description shows screenshots in light and dark, on Electron and on a phone build, next to
-  the mockup the task cites. Missing screenshots are `blocking`: they are part of the definition of
-  done.
+- The description shows screenshots in light and dark, on Electron and on a phone build, and at
+  the largest text size on the phone, next to the mockup the task cites if it cites one. Missing
+  screenshots are `blocking`: they are part of the definition of done.
 - Every visible difference from the mockup is fixed or explained in the PR. Where the mockup's exact
   value differs from a token, the token is right.
 - DESIGN.md's rules hold: values from tokens, one primary action per screen, the accent and the fret
