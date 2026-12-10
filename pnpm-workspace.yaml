@@ -6,6 +6,8 @@ packages:
 allowBuilds:
   esbuild: true
   electron: true
+  # electron-builder also resolves Squirrel support. Xolo packages Windows with NSIS.
+  electron-winstaller: false
 
 minimumReleaseAgeExclude:
   - '@typescript-eslint/eslint-plugin@8.75.0'
