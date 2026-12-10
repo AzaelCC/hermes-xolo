@@ -44,6 +44,10 @@ it.each(['light', 'dark'] as const)('renders the %s sidebar with focus, selectio
   const selected = screen.getByRole('button', { name: 'Flaky upload test in CI, 3 min', selected: true })
   expect(selected).toHaveStyle({ backgroundColor: colors.surfaceSelected })
   const earlier = screen.getByRole('button', { name: 'Rust lifetimes question, 1 d', selected: false })
+  await fireEvent(selected, 'hoverIn')
+  expect(selected).toHaveStyle({ backgroundColor: colors.surfaceSelected })
+  await fireEvent(earlier, 'hoverIn')
+  expect(earlier).toHaveStyle({ backgroundColor: colors.surfacePressed })
 
   const search = screen.getByLabelText('Search sessions')
   expect(search).toHaveProp('readOnly', true)

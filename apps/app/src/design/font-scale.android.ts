@@ -10,6 +10,6 @@ export function useFontScale(): number {
   return useSyncExternalStore(subscribe, () => fontScaleModule.getFontScale())
 }
 
-export function getScaledLineHeight(lineHeight: number): number {
+export const getScaledLineHeight: typeof import('./font-scale').getScaledLineHeight = lineHeight => {
   return fontScaleModule.getScaledLineHeight(lineHeight)
 }

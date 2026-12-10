@@ -134,7 +134,9 @@ function SessionRow({ session, selected, onSelect, styles }: {
       onPress={() => onSelect(id)}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      style={({ pressed }) => [styles.row, selected && styles.selected, (pressed || hovered) && styles.pressed]}
+      style={({ pressed }) => [
+        styles.row, selected && styles.selected, !selected && (pressed || hovered) && styles.pressed
+      ]}
     >
       <Text numberOfLines={1} style={[styles.rowTitle, selected && styles.rowTitleSelected]}>{title}</Text>
       <Text style={styles.secondaryText}>{age}</Text>

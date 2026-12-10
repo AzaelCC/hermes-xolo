@@ -26,6 +26,6 @@ it('reads Android text-size changes while subscribed and removes its listener on
 
 it('uses Android’s effective scaled line height for layout', () => {
   vi.mocked(fontScaleModule.getScaledLineHeight).mockReturnValue(38)
-  expect(getScaledLineHeight(24)).toBe(38)
+  expect(getScaledLineHeight(24, 2)).toBe(38)
   expect(fontScaleModule.getScaledLineHeight).toHaveBeenCalledExactlyOnceWith(24)
 })
