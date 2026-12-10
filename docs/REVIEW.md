@@ -44,6 +44,21 @@ In order of importance.
 Every item under "Rules" in [AGENTS.md](../AGENTS.md). Leave to `pnpm check` what it already
 catches (type errors, lint): do not report those.
 
+### The look
+
+For a PR that changes a screen ([DESIGN.md](DESIGN.md)):
+
+- The description shows screenshots in light and dark, on Electron and on a phone build, and at
+  the largest text size on the phone, next to the mockup the task cites if it cites one. Missing
+  screenshots are `blocking`: they are part of the definition of done.
+- Every visible difference from the mockup is fixed or explained in the PR. Where the mockup's exact
+  value differs from a token, the token is right.
+- DESIGN.md's rules hold: values from tokens, one primary action per screen, the accent and the fret
+  only where the rules allow, no fixed height on anything that holds text, every state of the
+  screen shown.
+- A text colour on a surface that design 0003 §4.3 does not list is `blocking` until the pair is
+  added there and to the contrast test.
+
 ### Architecture
 
 Question the approach, not only the code:

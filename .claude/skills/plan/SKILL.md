@@ -142,11 +142,17 @@ schedules it, so you start it.
     says Accepted (below); every link resolves on `main`.
   - How to verify: `pnpm check`.
 
+  - **For a feature with screens**, the brief also names the screens and patterns to mock and how
+    many rounds it expects ([WORKFLOW.md §3](../../../docs/WORKFLOW.md#3-design-it)). Its mockup
+    rounds need the maintainer, so it does not get `agent-ready`: you run it in a session with them,
+    and the design PR commits the chosen mockups.
+
   It is the first sub-issue of its feature issue. Create the feature issue in the same batch if
   there is none. A design for several features sits under the first, and the others link it.
   Blocked-by links name what the design must read first: the Hermes Agent pin it is written
   against, a spike it builds on, a design whose interfaces it uses. It gets `agent-ready` when its
-  brief meets the definition of ready, like any task.
+  brief meets the definition of ready, like any task, unless it is for a feature with screens
+  (above).
 - **Writing it**, whoever drafts it (you in a session, or an agent on the task):
   1. Read the PRD, `docs/ARCHITECTURE.md`, the designs and ADRs it builds on, and Hermes Agent's
      source at the commit pinned in `spec/hermes/contract.properties`. Cite the files the design
@@ -184,7 +190,8 @@ Draft, stop and say so.
 4. Once the maintainer approves the table, write each brief in the sections of
    `.github/ISSUE_TEMPLATE/task.yml` (Goal, Design, Context, In scope, Shared files, Out of scope,
    Acceptance criteria, How to verify), with issue #35 of `AzaelCC/xolo-archive` as the model. Add
-   only what the design leaves open. Every link points at `main`.
+   only what the design leaves open. A task that builds a screen cites the mockup it must match,
+   and its acceptance criteria include the screenshots next to it. Every link points at `main`.
 5. Create everything, then run `node scripts/plan.mjs` and check the new waves match the table.
    The maintainer skims new slices and can veto any of them.
 
