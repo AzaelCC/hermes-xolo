@@ -44,6 +44,9 @@ export async function keyboardWalk(
       await wait(SETTLE_MS)
       win.focus()
       contents.focus()
+      // Start from the top even when a screen autofocuses a control, and snapshot its resting style
+      // while it is unfocused.
+      await contents.executeJavaScript('document.activeElement && document.activeElement.blur()')
       await contents.executeJavaScript(CAPTURE_REST)
 
       const stops: WalkStop[] = []

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
-  formatWalkReport, isWalkStopPassing, parseWalkRoutes, walkExitCode, type WalkRoute
+  formatWalkReport, isWalkStopPassing, parseWalkRoutes, walkExitCode, withTimeout, type WalkRoute
 } from './keyboard-walk'
 
 describe('parseWalkRoutes', () => {
@@ -92,5 +92,40 @@ describe('walkExitCode', () => {
   it('is 0 when nothing failed and 1 otherwise', () => {
     expect(walkExitCode({ text: '', stops: 2, failures: 0 })).toBe(0)
     expect(walkExitCode({ text: '', stops: 2, failures: 1 })).toBe(1)
+  })
+})
+
+describe('withTimeout', () => {
+  it('passes the work through and clears its timer', async () => {
+    vi.useFakeTimers()
+    try {
+      await expect(withTimeout(Promise.resolve('done'), 1000)).resolves.toBe('done')
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects when the work outlives the limit', async () => {
+    vi.useFakeTimers()
+    try {
+      const work = new Promise<string>(() => {})
+      const timed = withTimeout(work, 1000)
+      const assertion = expect(timed).rejects.toThrow('did not finish within 1000 ms')
+      await vi.advanceTimersByTimeAsync(1000)
+      await assertion
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('passes the work’s rejection through', async () => {
+    vi.useFakeTimers()
+    try {
+      await expect(withTimeout(Promise.reject(new Error('stuck')), 1000)).rejects.toThrow('stuck')
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -75,6 +75,28 @@ export function walkExitCode(report: WalkReport): number {
 }
 
 /**
+ * Rejects when `work` has not settled within `ms`, so a page that never finishes loading or
+ * answering fails the command instead of hanging it. The work's own rejection passes through.
+ */
+export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`The keyboard walk did not finish within ${ms} ms.`)), ms
+    )
+    work.then(
+      value => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      error => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
+}
+
+/**
  * Records each tabbable element's unfocused style before the walk starts. The indicator predicate
  * compares against these, so a field's resting border or an always-present outline never counts as
  * focus (the false pass issue #44 calls out).
@@ -96,14 +118,27 @@ export const CAPTURE_REST = `
   const rest = new WeakMap()
   const index = new WeakMap()
   let next = 0
-  for (const element of document.querySelectorAll(selector)) {
-    index.set(element, next++)
-    rest.set(element, snapshot(element))
+  const capture = element => {
+    if (!index.has(element)) index.set(element, next++)
+    if (!rest.has(element)) rest.set(element, snapshot(element))
     // desktop.css draws the switch's ring around the visible div, not around its transparent input.
-    if (element.matches('input[role="switch"]') && element.parentElement) {
+    if (element.matches('input[role="switch"]') && element.parentElement && !rest.has(element.parentElement)) {
       rest.set(element.parentElement, snapshot(element.parentElement))
     }
   }
+  for (const element of document.querySelectorAll(selector)) capture(element)
+  // A node mounted after the capture starts has no resting snapshot yet. Record it as it arrives,
+  // while it is still unfocused, so its always-present outline cannot pass as a focus ring.
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE) continue
+        if (node.matches(selector)) capture(node)
+        for (const child of node.querySelectorAll(selector)) capture(child)
+      }
+    }
+  })
+  observer.observe(document.documentElement, { childList: true, subtree: true })
   window.__xoloKeyboardWalk = { rest, index }
 })()
 `
@@ -150,6 +185,8 @@ export const READ_STOP = `
     if (alt && alt.trim()) return alt.trim()
     const title = element.getAttribute('title')
     if (title && title.trim()) return title.trim()
+    // A text box never takes its name from its content (a pre-filled value is not a label).
+    if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.tagName === 'SELECT') return ''
     return textOf(element)
   }
 
@@ -174,7 +211,8 @@ export const READ_STOP = `
     const style = getComputedStyle(owner)
     if (!drawnOutline(style)) return false
     const rest = state ? state.rest.get(owner) : undefined
-    if (!rest) return true
+    // Fail closed without a resting snapshot: an outline that was always there must not pass.
+    if (!rest) return false
     return style.outlineStyle !== rest.outlineStyle ||
       parseFloat(style.outlineWidth) !== parseFloat(rest.outlineWidth) ||
       style.outlineColor !== rest.outlineColor

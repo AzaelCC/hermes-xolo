@@ -13,11 +13,14 @@ import { serveAppApi, type AppApiHandler } from '@xolo/data/ipc'
 import { createDesktopAdapters } from './adapters'
 import { APP_ORIGIN, CONTENT_SECURITY_POLICY, isAppUrl, resolveAppFile } from './app-protocol'
 import { AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, RESUME_CHANNEL } from './channels'
-import { parseWalkRoutes, walkExitCode } from './keyboard-walk'
+import { parseWalkRoutes, walkExitCode, withTimeout } from './keyboard-walk'
 import { keyboardWalk } from './keyboard-walk-driver'
 import { SocketHeaderRegistry, upgradeHeaders } from './socket-headers'
 
 const webRoot = path.join(__dirname, 'web')
+
+/** The walk takes seconds; past this, a stuck page fails the command rather than hanging it. */
+const WALK_TIMEOUT_MS = 120_000
 
 /** `keyboard-walk` sets this: the routes to walk before quitting. Unset starts the app as before. */
 const walkRoutes = parseWalkRoutes(process.env.XOLO_KEYBOARD_WALK)
@@ -126,7 +129,7 @@ void app.whenReady().then(async () => {
   const win = await openWindow()
   if (walkRoutes.length > 0) {
     try {
-      const report = await keyboardWalk(win, walkRoutes)
+      const report = await withTimeout(keyboardWalk(win, walkRoutes), WALK_TIMEOUT_MS)
       process.stdout.write(`${report.text}\n`)
       app.exit(walkExitCode(report))
     } catch (error) {
