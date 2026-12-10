@@ -104,7 +104,7 @@ export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
             : 'Xolo could not read your saved data.'}</Notice>
           {confirmReset ? (
             <Banner tone="danger" message="Delete all hosts, saved data, and sign-ins from this device?">
-              <Button title="Delete all Xolo data" variant="danger" onPress={reset} disabled={resetting} />
+              <Button title="Delete all Xolo data" onPress={reset} disabled={resetting} />
               <Button title="Cancel" onPress={() => setConfirmReset(false)} disabled={resetting} />
             </Banner>
           ) : <Button title="Reset Xolo" onPress={() => setConfirmReset(true)} />}
@@ -144,7 +144,7 @@ export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
               </View>
               {confirmRemove === host.id && (
                 <Banner tone="danger" message={`Remove ${host.displayName} and its saved sign-in from this device?`}>
-                  <Button title="Confirm removal" variant="danger" onPress={() => remove(host)} disabled={removing} />
+                  <Button title="Confirm removal" onPress={() => remove(host)} disabled={removing} />
                   <Button title="Cancel" onPress={() => setConfirmRemove(undefined)} disabled={removing} />
                 </Banner>
               )}
