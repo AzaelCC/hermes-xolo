@@ -58,8 +58,10 @@ canvas, one round at a time:
 | 2. Session layout | Conversation (work inline as chips); Document (work folded per turn); Workbench (work in a panel or drawer) | **Conversation**, the more standard layout |
 | 3. Tuning | Accent, canvas tone, radius, spacing, text size | **The defaults**, unchanged |
 
-These mockups are the reference. A screen built from this design is compared with them side by side
-(§10.5).
+These mockups are the reference for layout, hierarchy and look, and a screen built from this design is
+compared with them side by side (§10.5). **Where a mockup's exact value differs from §4 and §6** (a
+padding, a size, a radius, a fill), **the tokens and §6 win**: the mockups were drawn before the
+tokens were final, and a screen never uses a value that is not a token.
 
 | | Light | Dark |
 |---|---|---|
@@ -168,8 +170,8 @@ Three layers, all in `apps/app/src/design/tokens.ts`:
 | `surfaceTool` | Tool-call chips | `#E1EEEC` | `#1C2E2D` |
 | `textPrimary` | Body text, titles, icons | `#1B1D1E` | `#E8ECEC` |
 | `textSecondary` | Chip text, secondary icons | `#3F4547` | `#C3C9CA` |
-| `textTertiary` | Meta, placeholders, section labels | `#62676A` | `#99A2A3` |
-| `textAccent` | Links | `#2B7470` | `#7DC4BC` |
+| `textTertiary` | Meta, placeholders, section labels | `#5E6366` | `#99A2A3` |
+| `textAccent` | Links, quiet buttons; a step darker than `accentFill` in light, so it passes on pressed surfaces | `#286E6A` | `#7DC4BC` |
 | `textOnAccent` | Text and icons on `accentFill` | `#FFFFFF` | `#0B1A19` |
 | `borderSubtle` | Hairlines between areas and around cards | `#E2E3DF` | `#262B2C` |
 | `borderQuiet` | The outline of a quiet button (Deny, New session) | `#D5D7D2` | `#343A3B` |
@@ -191,15 +193,15 @@ A unit test (§10.1) computes every pair below with WCAG 2.2's formula, in both 
 | `textPrimary`, `textSecondary` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected` | 4.5 |
 | `textPrimary` | `surfaceBubble`, `surfaceCode`, `surfaceTool` | 4.5 |
 | `textSecondary` | `surfaceTool`, `surfaceCode` | 4.5 |
-| `textTertiary` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfaceBubble`, `surfaceCode` | 4.5 |
-| `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 4.5 |
+| `textTertiary` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool` | 4.5 |
+| `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected` | 4.5 |
 | `textAccent` (chip glyphs) | `surfaceTool` | 3 |
 | `textOnAccent` | `accentFill`, `accentFillPressed` | 4.5 |
 | `dangerText`, `warningText` | `canvas`, their own surface, `surfaceRaised` | 4.5 |
 | `borderControl`, `accentFill` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 3 |
-| `focusRing` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfaceSelected` | 3 |
+| `focusRing` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool` | 3 |
 
-Accent text never sits on `surfaceSelected` (4.3:1 in light): the selected row's title is ink.
+The table lists every surface a foreground sits on in §6, pressed and hovered states included: a pair that is not listed is not allowed until it is added here and to the test. The lowest ratios are 4.72 for `textTertiary` (light, on `surfacePressed`) and 4.62 for `textAccent` (light, on `surfacePressed`).
 
 ### 4.4 Type
 
@@ -273,8 +275,11 @@ export interface Theme {
   colors: ColorRoles                       // §4.2, for this scheme
   type: Record<TypeStyle, TextStyle>       // §4.4, at the default text size (§7.2)
   fontScale: number                        // the system text size; 1 is the default
-  space; radius; elevation; layout         // §4.5–§4.9, as in tokens.ts
-  motion: { fast; base; slow; easing }     // durations are 0 under reduce motion
+  space: typeof space                      // §4.5–§4.9, as in tokens.ts
+  radius: typeof radius
+  elevation: typeof elevation
+  layout: typeof layout
+  motion: { fast: number; base: number; slow: number; easing: string }  // durations are 0 under reduce motion
   desktop: boolean                         // Platform.OS === 'web': the Electron renderer
   hitTarget: number                        // §4.9, for this platform
   reduceMotion: boolean
@@ -648,7 +653,7 @@ Accepted:
 
 | Task | Sections |
 |---|---|
-| 1. The design module: tokens, theme, transcript variables, desktop document styles, `expo-system-ui`, the contrast and theme tests, the lint rule against colour literals | §4, §5, §7, §10.1–§10.2 |
+| 1. The design module: tokens, theme, transcript variables, desktop document styles, `expo-system-ui`, the contrast and theme tests, the lint rule against colour literals; and the demo host behind `EXPO_PUBLIC_XOLO_DEMO`, ported from the prototype, so screens can be checked without a Hermes Agent ([DESIGN.md](../DESIGN.md#checking-your-screen)) | §4, §5, §7, §10.1–§10.2 |
 | 2. Icons and the components of §6.1–§6.7 and §6.10, with their tests | §6, §10.3 |
 | 3. Restyle the Phase 0 screens on them: hosts, sign-in, add host, sessions and sidebar, session | §6, §8 |
 | 4. The transcript's styling: user bubbles, the streamdown overrides, chips, the approval card, the status line | §6.9 |
