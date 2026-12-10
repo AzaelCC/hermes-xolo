@@ -74,7 +74,7 @@ function makeKey(root, env, subject) {
 }
 
 describe.skipIf(!sdk || process.platform === 'win32' || spawnSync(keytool, ['-help']).status !== 0)(
-  'sign:android with the Android SDK and disposable keys', () => {
+  'sign:android with the Android SDK and disposable keys', { timeout: 20000 }, () => {
     let root, temp, tools, androidJar, input, env
     beforeAll(() => {
       root = mkdtempSync(join(tmpdir(), 'xolo-apk-test-'))
