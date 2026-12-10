@@ -18,7 +18,10 @@ function RootContent() {
   const [api] = useState(createRuntimeApi)
   const { colors: { canvas }, scheme } = useTheme()
   useEffect(() => {
-    if (Platform.OS !== 'web') void setBackgroundColorAsync(canvas)
+    if (Platform.OS === 'web') return
+    void setBackgroundColorAsync(canvas).catch(() => {
+      // The safe area view still paints the themed canvas if the native window is unavailable.
+    })
   }, [canvas])
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: canvas }}>

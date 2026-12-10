@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type PropsWithChildren } from 'react'
 import {
   AccessibilityInfo, Platform, useColorScheme, type TextStyle
 } from 'react-native'
@@ -74,7 +74,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   const fontScale = useFontScale()
   const reduceMotion = useReduceMotion()
   const theme = useMemo(() => buildTheme(scheme, fontScale, reduceMotion), [scheme, fontScale, reduceMotion])
-  useEffect(() => applyDocumentTheme(theme), [theme])
+  useLayoutEffect(() => applyDocumentTheme(theme), [theme])
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>
 }
 

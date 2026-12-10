@@ -287,10 +287,12 @@ export interface Theme {
 ```
 
 `ThemeProvider` sits once at the root (`app/_layout.tsx`) and memoises the theme on
-`useColorScheme()`, `useWindowDimensions().fontScale` and the reduce-motion setting, so the app
-follows all three without a restart (R2). On desktop it also writes the CSS variables (§5.4) and
-`color-scheme` to the document's root. The root sets the native window's background to `canvas` with
-`expo-system-ui`, so nothing white shows through in dark mode, and so `userInterfaceStyle:
+`useColorScheme()`, the system font scale and the reduce-motion setting, so the app follows all
+three without a restart (R2). iOS reads `useWindowDimensions().fontScale`. Android uses a local
+Expo module to update the scale in an open activity. Components read `theme.fontScale` for layout
+values derived from text. On desktop the provider writes the CSS variables (§5.4) and
+`color-scheme` to the document's root before paint. The root sets the native window's background to
+`canvas` with `expo-system-ui`, so nothing white shows through in dark mode, and so `userInterfaceStyle:
 "automatic"` takes effect on Android.
 
 ### 5.2 How components read the theme
