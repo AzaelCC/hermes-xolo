@@ -217,6 +217,44 @@ it('saves a changed URL for the same host rather than adding another', async () 
   expect(fake.api.hosts.add).not.toHaveBeenCalled()
 })
 
+it('starts a derived name empty and derives it again from a changed URL', async () => {
+  const fixture = createTestAppApi()
+  const id = await fixture.api.hosts.add({ baseUrl: 'https://hermes.example', allowCleartext: false, headers: [] })
+  const host = (await fixture.api.hosts.list())[0]
+  if (!host) throw new Error('The host was not stored.')
+  expect(host.displayName).toBe('hermes.example')
+  const onBack = vi.fn()
+  await mount(<HostFormScreen host={host} onBack={onBack} />, { api: fixture.api })
+
+  expect(screen.getByLabelText('Display name (optional)').props.value).toBe('')
+  await fireEvent.changeText(screen.getByLabelText('Host URL'), 'https://other.example')
+  await fireEvent.press(button('Save host'))
+
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  const saved = await fixture.api.hosts.list()
+  expect(saved.map(item => item.id)).toEqual([id])
+  expect(saved[0]?.baseUrl).toBe('https://other.example')
+  expect(saved[0]?.displayName).toBe('other.example')
+})
+
+it('prefills a typed name and keeps it when the URL changes', async () => {
+  const fixture = createTestAppApi()
+  await fixture.api.hosts.add({
+    baseUrl: 'https://hermes.example', allowCleartext: false, displayName: 'Work', headers: []
+  })
+  const host = (await fixture.api.hosts.list())[0]
+  if (!host) throw new Error('The host was not stored.')
+  const onBack = vi.fn()
+  await mount(<HostFormScreen host={host} onBack={onBack} />, { api: fixture.api })
+
+  expect(screen.getByLabelText('Display name (optional)').props.value).toBe('Work')
+  await fireEvent.changeText(screen.getByLabelText('Host URL'), 'https://other.example')
+  await fireEvent.press(button('Save host'))
+
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+  expect((await fixture.api.hosts.list())[0]?.displayName).toBe('Work')
+})
+
 it('signs the host out when an edit changes its URL, and keeps its id', async () => {
   const fixture = createTestAppApi({
     transport: new FakeTransport(jsonResponse(200, { user_id: 'u1', provider: 'token' }))

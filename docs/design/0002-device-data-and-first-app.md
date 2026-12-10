@@ -219,7 +219,9 @@ update replaces all of them. A URL is stored as `scheme://host[:port][/prefix]` 
 slash, `http` or `https` only, with no user name, query or fragment, and must pass design 0001
 §3.2's gate through the same `hostUrl` check every request uses. Header names must be valid HTTP
 tokens, unique regardless of case and not one Hermes Agent manages (`MANAGED_HEADERS`); values are
-non-empty and on one line. An empty display name becomes the URL's host.
+non-empty and on one line. An empty display name becomes the URL's host. A saved name equal to that
+host counts as derived: the edit form (`editableDisplayName`) leaves the name field empty, so a
+changed URL gives the host its new name, while a typed name is prefilled and kept.
 
 - **A changed URL signs the host out.** `update` deletes the stored `AuthSession` when the URL
   changes, after aborting any sign-in under way, so a token is never sent to a host that did not
