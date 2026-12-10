@@ -11,3 +11,4 @@ that supersedes the old one. Start from [TEMPLATE.md](TEMPLATE.md). Add a line h
 | [0004](0004-native-sign-in-with-loopback-redirect.md) | Sign in through the browser with a loopback redirect | Accepted |
 | [0005](0005-one-typescript-app-expo-and-electron.md) | One TypeScript app: Expo React Native on mobile, Electron on desktop | Accepted |
 | [0006](0006-vendor-hermes-typescript.md) | Vendor Hermes' TypeScript client code unchanged, pinned to a commit | Accepted |
+| [0007](0007-styling-approach.md) | Style screens with `StyleSheet` and a typed theme, and the transcript with Tailwind on the same tokens | Accepted |

@@ -18,6 +18,7 @@ server "Hermes Agent" or "the host", and the engine "the Hermes engine".
 | How to build it | The design section your task names, in [docs/design/](docs/design/) |
 | Why it is that way | The ADRs that section links, in [docs/adr/](docs/adr/) |
 | The system as it is today | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| How a screen should look, and how to check it | [docs/DESIGN.md](docs/DESIGN.md) |
 | Where the project is going | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | How a PR is reviewed | [docs/REVIEW.md](docs/REVIEW.md) |
 
