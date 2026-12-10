@@ -1,10 +1,10 @@
 import type { HostSummary } from '@xolo/data'
 import type { HostId } from '@xolo/hermes-client/host'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Button, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
+import { Banner, Button, ListRow, Notice, Screen, Text, useStyles, type Theme } from '../design'
 import { isMissingSecret } from '../state/hosts'
 import { useStores } from '../state/provider'
-import { Notice, Screen } from './components'
 
 interface HostsScreenProps {
   onAdd(): void
@@ -36,18 +36,25 @@ function HostSignInStatus({ host }: { host: HostSummary }) {
   }, [auth, host, hostId])
 
   switch (state?.kind) {
-    case 'signedIn': return <Text>Signed in</Text>
-    case 'signedOut': return <Text>Signed out</Text>
-    case 'expired': return <Text>Sign-in expired</Text>
+    case 'signedIn': return <Text variant="caption" tone="secondary">Signed in</Text>
+    case 'signedOut': return <Text variant="caption" tone="secondary">Signed out</Text>
+    case 'expired': return <Text variant="caption" tone="warning">Sign-in expired</Text>
     default:
-      if (missingHeader) return <Text>A header value is missing. Use Edit to enter it again.</Text>
-      return <Text>{loadFailed ? 'Sign-in status unavailable' : 'Checking sign-in status…'}</Text>
+      if (missingHeader) {
+        return <Text variant="caption" tone="danger">A header value is missing. Use Edit to enter it again.</Text>
+      }
+      return (
+        <Text variant="caption" tone={loadFailed ? 'danger' : 'tertiary'}>
+          {loadFailed ? 'Sign-in status unavailable' : 'Checking sign-in status…'}
+        </Text>
+      )
   }
 }
 
 export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
   const { hosts } = useStores()
   const { list, secretsPersist } = useSyncExternalStore(hosts.subscribe, hosts.getState)
+  const styles = useStyles(makeStyles)
   const [confirmReset, setConfirmReset] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState<HostId>()
@@ -74,10 +81,16 @@ export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
     ).finally(() => setRemoving(false))
   }
 
+  function open(host: HostSummary): void {
+    setConfirmRemove(undefined)
+    void hosts.markUsed(host.id).catch(() => {})
+    onOpen(host)
+  }
+
   return (
-    <Screen title="Hosts">
+    <Screen title="Hosts" largeTitle>
       {error && <Notice>{error}</Notice>}
-      {list.kind === 'loading' && <Text>Loading hosts…</Text>}
+      {list.kind === 'loading' && <Text tone="tertiary">Loading hosts…</Text>}
       {list.kind === 'unavailable' && (
         <>
           <Notice>Xolo could not load the hosts.</Notice>
@@ -90,53 +103,54 @@ export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
             ? 'Your data comes from a newer version of Xolo.'
             : 'Xolo could not read your saved data.'}</Notice>
           {confirmReset ? (
-            <>
-              <Text>Delete all hosts, saved data, and sign-ins from this device?</Text>
-              <Button title="Delete all Xolo data" onPress={reset} disabled={resetting} />
+            <Banner tone="danger" message="Delete all hosts, saved data, and sign-ins from this device?">
+              <Button title="Delete all Xolo data" variant="danger" onPress={reset} disabled={resetting} />
               <Button title="Cancel" onPress={() => setConfirmReset(false)} disabled={resetting} />
-            </>
+            </Banner>
           ) : <Button title="Reset Xolo" onPress={() => setConfirmReset(true)} />}
         </>
       )}
       {list.kind === 'ready' && (
         <>
           {secretsPersist === false && (
-            <Notice>Sign-in and custom header values are kept until Xolo quits. Set up a system keyring to keep them after a restart.</Notice>
+            <Banner
+              tone="warning"
+              message="Sign-in and custom header values are kept until Xolo quits. Set up a system keyring to keep them after a restart."
+            />
           )}
-          {list.hosts.length === 0 && <Text>No hosts saved.</Text>}
+          {list.hosts.length === 0 && <Text tone="secondary">No hosts saved.</Text>}
           {list.hosts.map(host => (
             <View key={host.id} style={styles.host}>
-              <Button title={host.displayName} onPress={() => {
-                setConfirmRemove(undefined)
-                void hosts.markUsed(host.id).catch(() => {})
-                onOpen(host)
-              }} disabled={removing} />
-              <Text>{host.baseUrl}</Text>
+              <ListRow title={host.displayName} disabled={removing} onPress={() => open(host)} />
+              <Text variant="small" tone="tertiary">{host.baseUrl}</Text>
               <HostSignInStatus host={host} />
-              <Button
-                title={`Edit ${host.displayName}`}
-                onPress={() => {
-                  setConfirmRemove(undefined)
-                  onEdit(host)
-                }}
-                disabled={removing}
-              />
-              {confirmRemove === host.id ? (
-                <>
-                  <Text>{`Remove ${host.displayName} and its saved sign-in from this device?`}</Text>
-                  <Button title="Confirm removal" onPress={() => remove(host)} disabled={removing} />
-                  <Button title="Cancel" onPress={() => setConfirmRemove(undefined)} disabled={removing} />
-                </>
-              ) : (
+              <View style={styles.actions}>
                 <Button
-                  title={`Remove ${host.displayName}`}
-                  onPress={() => setConfirmRemove(host.id)}
+                  title={`Edit ${host.displayName}`}
+                  onPress={() => {
+                    setConfirmRemove(undefined)
+                    onEdit(host)
+                  }}
                   disabled={removing}
                 />
+                {confirmRemove !== host.id && (
+                  <Button
+                    title={`Remove ${host.displayName}`}
+                    variant="danger"
+                    onPress={() => setConfirmRemove(host.id)}
+                    disabled={removing}
+                  />
+                )}
+              </View>
+              {confirmRemove === host.id && (
+                <Banner tone="danger" message={`Remove ${host.displayName} and its saved sign-in from this device?`}>
+                  <Button title="Confirm removal" variant="danger" onPress={() => remove(host)} disabled={removing} />
+                  <Button title="Cancel" onPress={() => setConfirmRemove(undefined)} disabled={removing} />
+                </Banner>
               )}
             </View>
           ))}
-          <Button title="Add host" disabled={removing} onPress={() => {
+          <Button title="Add host" icon="plus" variant="primary" block disabled={removing} onPress={() => {
             setConfirmRemove(undefined)
             onAdd()
           }} />
@@ -146,6 +160,7 @@ export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
   )
 }
 
-const styles = StyleSheet.create({
-  host: { borderBottomColor: '#ccc', borderBottomWidth: 1, gap: 8, paddingBottom: 16 }
+const makeStyles = (t: Theme) => StyleSheet.create({
+  host: { gap: t.space.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm }
 })
