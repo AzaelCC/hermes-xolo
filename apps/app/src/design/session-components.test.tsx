@@ -81,6 +81,8 @@ it.each([
   const { rerender } = await render(page(''))
   const input = screen.getByLabelText('Message')
   expect(input).toHaveStyle({ lineHeight: 24, fontSize: 16, minHeight, maxHeight, paddingVertical: 6 })
+  // Native TextInput supplies its own semantics. Android rejects the explicit textbox role.
+  expect(input).not.toHaveProp('accessibilityRole')
   expect(input).toHaveProp('multiline', true)
   expect(input).toHaveProp('scrollEnabled', true)
   if (platform === 'web') {

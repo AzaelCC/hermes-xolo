@@ -27,7 +27,6 @@ export function Composer({ value, onChangeText, onSend, canSend, hostName }: Com
         <TextInput
           {...desktopInput}
           accessibilityLabel="Message"
-          accessibilityRole={theme.desktop ? undefined : 'textbox'}
           placeholder={theme.desktop && hostName ? `Message ${hostName}` : 'Message'}
           placeholderTextColor={theme.colors.textTertiary}
           selectionColor={theme.colors.accentFill}
