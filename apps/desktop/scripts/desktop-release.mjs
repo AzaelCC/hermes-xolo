@@ -2,13 +2,13 @@ import { releaseMetadata } from '../../../scripts/release-metadata.mjs'
 
 export const targets = {
   'macos-arm64': {
-    platform: 'darwin', arch: 'arm64', args: ['--mac', 'dmg', '--arm64'], unpacked: 'mac-arm64'
+    platform: 'darwin', arch: 'arm64', args: ['--mac', 'dmg', '--arm64'], unpacked: 'mac-arm64', icons: '.icon-icns'
   },
   'windows-x64': {
-    platform: 'win32', arch: 'x64', args: ['--win', 'nsis', '--x64'], unpacked: 'win-unpacked'
+    platform: 'win32', arch: 'x64', args: ['--win', 'nsis', '--x64'], unpacked: 'win-unpacked', icons: '.icon-ico'
   },
   'linux-x64': {
-    platform: 'linux', arch: 'x64', args: ['--linux', 'deb', '--x64'], unpacked: 'linux-unpacked'
+    platform: 'linux', arch: 'x64', args: ['--linux', 'deb', '--x64'], unpacked: 'linux-unpacked', icons: '.icon-set'
   }
 }
 
@@ -28,6 +28,7 @@ export function stagedManifest(metadata) {
   return {
     name: 'xolo',
     productName: 'Xolo',
+    desktopName: 'dev.xolo.app.desktop',
     version: metadata.version,
     main: 'build/main.cjs',
     description: 'A desktop client for Hermes Agent',

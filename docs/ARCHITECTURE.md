@@ -325,7 +325,8 @@ Not built yet; the shape below is the plan.
 - On the target OS, electron-builder creates an ad hoc-signed arm64 DMG, a per-user x64 NSIS
   installer or an amd64 DEB with an AppArmor profile for the installed executable. The packager
   checks the native versions, architecture and app contents from the finished installer and
-  verifies the macOS signature. It writes one verified file under `apps/desktop/dist/release/`.
+  verifies the macOS signature. Windows verification uses the full 7-Zip CLI to open the NSIS
+  payload. The command writes one verified file under `apps/desktop/dist/release/`.
   [Design 0009 §4](design/0009-first-pre-release.md#4-desktop-packages).
 
 ## Testing

@@ -9,6 +9,7 @@ describe('desktop release staging', () => {
     expect(stagedManifest(metadata)).toEqual({
       name: 'xolo',
       productName: 'Xolo',
+      desktopName: 'dev.xolo.app.desktop',
       version: '0.1.0-rc.7',
       main: 'build/main.cjs',
       description: 'A desktop client for Hermes Agent',
