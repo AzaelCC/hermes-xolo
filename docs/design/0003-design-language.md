@@ -562,6 +562,10 @@ edge.
   is `16px × fontScale`. On Android the WebView applies the scale itself (`textZoom`) and the root
   stays 16px; scaling both doubled the text in the first run.
 - **Desktop zooms** with Mod+= and Mod+-; the font scale stays 1.
+- **A live text-size change on iOS** did not re-lay out the screen that was open in the prototype; it
+  scaled once the screen was opened again. Task 1 checks that the theme's `fontScale` follows the
+  change while a screen is open (listening to the content-size change if `useWindowDimensions` does
+  not), and that the open screen re-renders.
 
 ### 7.3 Screen readers
 

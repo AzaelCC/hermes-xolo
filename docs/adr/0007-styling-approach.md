@@ -69,13 +69,18 @@ shared, and the chrome around it is simple.
 2. **Light and dark switch without a restart, on all three: pass.** Electron
    (`nativeTheme.themeSource`), iOS (`simctl ui appearance`) and Android (`cmd uimode night`), with the
    app running; the WebView followed.
-3. **Text scales without clipping: pass on Android, iOS pending the re-run below.**
+3. **Text scales without clipping: pass**, with one iOS limitation.
    - Android at a 2.0 font scale: the screens and the transcript hold (B's fixed-height pill aside).
-   - iOS at the largest size: the native chrome holds (bar titles stop at 2× with an ellipsis). The
-     transcript did not: its Tailwind spacing was in `rem`, and on iOS the root font size carries the
-     text size, so the 20 px gutters grew to about 62 px and the approval card's buttons no longer
-     fit. **Fix:** `--spacing: 4px` in the transcript's theme, so spacing stays in px and only type
-     scales, as on the native side; and pills take a `min-height`, never a `height`.
+   - iOS at the largest size: the native chrome holds (bar titles stop at 2× with an ellipsis; A's
+     "New" pill grows). The transcript first did not: its Tailwind spacing was in `rem`, and on iOS
+     the root font size carries the text size, so the 20 px gutters grew to about 62 px and the
+     approval card's buttons no longer fit. **Fix:** `--spacing: 4px` in the transcript's theme, so
+     spacing stays in px and only type scales, as on the native side; and pills take a
+     `min-height`, never a `height`. After the fix the card holds, its buttons wrapping onto their
+     own lines.
+   - **Limitation, both variants:** on iOS, changing the text size while a screen is open did not
+     re-lay that screen out; it scaled once the screen was opened again. The theme reads the scale
+     from `useWindowDimensions().fontScale`. Design 0003 §7.2 records it and task 1 tests it.
 4. **`pnpm check` and `pnpm bundle` pass: pass**, for both variants. The Hermes bytecode is 3.5 MB on
    iOS and Android with either (the prototype bundles both component sets, so the two cannot be
    told apart by size).
