@@ -6,6 +6,8 @@ import {
   changedSections,
   citations,
   criticalPath,
+  designStatus,
+  featureDesign,
   hotspotClashes,
   linkedDocs,
   normalise,
@@ -57,8 +59,15 @@ const issue = (number, overrides = {}) => ({
 })
 
 const feature = issue(9, { labels: ['feature', 'area:hermes-client'], parent: null, body: 'Feature.', subIssues: { total: 2, completed: 1 } })
+const featureBody = (design = '`docs/design/0009-first-pre-release.md`') =>
+  [
+    '### Links', '',
+    '- **PRD:** [0001](../blob/main/docs/prd/0001-chat.md) R63–R64',
+    `- **Design:** ${design}, to come (its first sub-issue).`,
+    '- **Roadmap:** [ROADMAP.md › Phase 1](../docs/ROADMAP.md#phase-1-chat)'
+  ].join('\n')
 const NOW = Date.parse('2026-12-20T00:00:00Z')
-const quiet = { now: NOW, exists: () => true, changedSince: () => new Set() }
+const quiet = { now: NOW, exists: () => true, changedSince: () => new Set(), status: () => null }
 const problems = (issues, prs = [], options = quiet) => triage(issues, prs, options).map(f => `#${f.number} ${f.problem}`)
 
 describe('repository', () => {
@@ -151,6 +160,21 @@ describe('linkedDocs', () => {
       design: 'docs/design/0002-device-data-and-first-app.md §3'
     })
     expect(linkedDocs(body)).toEqual(['docs/design/0002-device-data-and-first-app.md'])
+  })
+})
+
+describe('featureDesign and designStatus', () => {
+  it('reads the Design line of a feature\u2019s Links section', () => {
+    expect(featureDesign(featureBody())).toBe('docs/design/0009-first-pre-release.md')
+    expect(featureDesign(featureBody('to come'))).toBeNull()
+    expect(featureDesign('Feature with no links.')).toBeNull()
+  })
+
+  it('reads a design\u2019s status line, and none from a file without one', () => {
+    expect(designStatus('# Design\n\n- **Status:** Accepted\n')).toBe('Accepted')
+    expect(designStatus('# Design\n\n- **Status:** Implemented\n')).toBe('Implemented')
+    expect(designStatus('# Design\n')).toBeNull()
+    expect(designStatus(null)).toBeNull()
   })
 })
 
@@ -368,6 +392,23 @@ describe('triage', () => {
 
   it('finds a feature whose tasks are all closed', () => {
     expect(problems([{ ...feature, subIssues: { total: 2, completed: 2 } }])).toEqual(['#9 every sub-issue is closed: close the feature'])
+  })
+
+  it('tells the planner to slice a feature whose design is accepted', () => {
+    const closed = { ...feature, body: featureBody(), subIssues: { total: 2, completed: 2 } }
+    expect(problems([closed], [], { ...quiet, status: () => 'Accepted' })).toEqual(['#9 design 0009 is accepted: slice it'])
+  })
+
+  it('closes a feature whose design is implemented, missing, not yet on main or still draft', () => {
+    const closed = { ...feature, body: featureBody(), subIssues: { total: 2, completed: 2 } }
+    expect(problems([closed], [], { ...quiet, status: () => 'Implemented' })).toEqual(['#9 every sub-issue is closed: close the feature'])
+    expect(problems([closed], [], { ...quiet, status: () => 'Draft' })).toEqual(['#9 every sub-issue is closed: close the feature'])
+    expect(problems([closed], [], { ...quiet, status: () => null })).toEqual(['#9 every sub-issue is closed: close the feature'])
+  })
+
+  it('closes a feature with no linked design', () => {
+    const closed = { ...feature, subIssues: { total: 2, completed: 2 } }
+    expect(problems([closed], [], { ...quiet, status: () => 'Accepted' })).toEqual(['#9 every sub-issue is closed: close the feature'])
   })
 
   it('finds idle drafts and PRs that close nothing', () => {

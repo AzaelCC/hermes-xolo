@@ -112,6 +112,21 @@ export function linkedDocs(body) {
 }
 
 /**
+ * The design a feature's Links section names, as `docs/design/0009-first-pre-release.md`, or null
+ * when it names none. Only the Design line counts: a path elsewhere in the brief is a dependency,
+ * not the feature's own design.
+ */
+export function featureDesign(body) {
+  const line = (parseBrief(body).Links ?? '').split('\n').find(l => /^[-*]\s*\*\*Design:\*\*/.test(l)) ?? ''
+  return /docs\/design\/[\w./-]+?\.md\b/.exec(line)?.[0] ?? null
+}
+
+/** The value on a design's `- **Status:**` line, such as `Accepted`, or null when it has none. */
+export function designStatus(markdown) {
+  return /^-\s*\*\*Status:\*\*\s+(\w+)/m.exec(markdown ?? '')?.[1] ?? null
+}
+
+/**
  * The ratings on the first line of a brief's Assessment section, such as
  * `Size M · complexity high · ambiguity low · verification partial`, or null when that line is
  * missing, incomplete or still the form's placeholder.
@@ -269,8 +284,9 @@ const day = iso => iso.slice(0, 10)
  * @param prs open pull requests
  * @param exists whether a docs path is on main
  * @param changedSince `(path, iso)`: the sections of a design changed on main since then, as a Set
+ * @param status `(path)`: a design's status on main, or null without one
  */
-export function triage(issues, prs, { now, exists, changedSince }) {
+export function triage(issues, prs, { now, exists, changedSince, status }) {
   const findings = []
   const add = (number, problem) => findings.push({ number, problem })
   const index = new Map(issues.map(i => [i.number, i]))
@@ -290,7 +306,13 @@ export function triage(issues, prs, { now, exists, changedSince }) {
     }
 
     if (type === 'feature' && issue.subIssues.total > 0 && issue.subIssues.completed === issue.subIssues.total) {
-      add(number, 'every sub-issue is closed: close the feature')
+      const design = featureDesign(issue.body)
+      // A feature is sliced and built after its design merges; the wrap-up task marks it Implemented.
+      if (design && status(design) === 'Accepted') {
+        add(number, `design ${/\/(\d{4})-/.exec(design)[1]} is accepted: slice it`)
+      } else {
+        add(number, 'every sub-issue is closed: close the feature')
+      }
     }
 
     if (labels.includes('decision')) {
@@ -419,7 +441,18 @@ function gitDocs() {
     }
     return changes.get(key)
   }
-  return { ref, exists, changedSince }
+  const statuses = new Map()
+  const status = path => {
+    if (!statuses.has(path)) {
+      try {
+        statuses.set(path, designStatus(run('git', ['show', `${ref}:${path}`])))
+      } catch {
+        statuses.set(path, null)
+      }
+    }
+    return statuses.get(path)
+  }
+  return { ref, exists, changedSince, status }
 }
 
 const numeric = (a, b) => a.localeCompare(b, undefined, { numeric: true })
@@ -448,7 +481,7 @@ function main() {
     process.exit(1)
   }
   const { issues, prs, truncated } = normalise(answer.data.repository)
-  const { ref, exists, changedSince } = gitDocs()
+  const { ref, exists, changedSince, status } = gitDocs()
   const work = issues.filter(i => !i.labels.includes('feature'))
   const index = new Map(issues.map(i => [i.number, i]))
   const label = n => `#${n} ${index.get(n)?.title ?? ''}`.trim()
@@ -476,7 +509,7 @@ function main() {
   console.log(path.map(n => `#${n}`).join(' → ') || '- nothing open')
 
   console.log('\n## Triage')
-  const findings = triage(issues, prs, { now: Date.now(), exists, changedSince })
+  const findings = triage(issues, prs, { now: Date.now(), exists, changedSince, status })
   console.log(findings.map(f => `- #${f.number}: ${f.problem}`).join('\n') || '- nothing to fix')
 
   console.log('\n## Open work')
