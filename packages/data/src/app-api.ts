@@ -12,7 +12,7 @@ import type { DocumentStore } from './documents'
 import { DataError } from './errors'
 import { DocumentHostRepository, validateDraft, type HostRepository } from './hosts'
 import type { SessionListDocument } from './model'
-import type { IndexedSecretStore } from './secrets'
+import type { IndexedSecretStore, InstallRead } from './secrets'
 import { SessionCache } from './session-cache'
 
 export interface AppApi {
@@ -54,6 +54,25 @@ interface Live {
 /** Builds the trusted runtime's AppApi: one HostSession per host, from `HostRepository.config()`. */
 export function createAppApi(options: AppApiOptions): AppApi {
   const { documents, secrets, adapters } = options
+
+  // Design 0002 §4.3: on launch, before anything else reads a secret. Starting it here means an
+  // absent install's cleanup happens even when the first screen only lists hosts. `initialize()`
+  // caches an OK install, so the check below costs one promise after the first call.
+  void secrets.initialize().catch(() => { /* A host operation reports the failure and its kind. */ })
+
+  /** While protected, ordinary host operations fail as a protected hosts document does (§3). */
+  async function requireInstall(): Promise<void> {
+    let read: InstallRead
+    try {
+      read = await secrets.initialize()
+    } catch (error) {
+      // An absent install whose index cannot be read is unrecoverable by retrying. Reset Xolo
+      // deletes such an index (§4.3), so Hosts must offer it as it does for an unreadable install.
+      if (error instanceof DataError && error.kind === 'unreadableIndex') throw new DataError('unreadable')
+      throw error
+    }
+    if (read.kind === 'unreadable' || read.kind === 'newer') throw new DataError(read.kind)
+  }
   const repository = new DocumentHostRepository({
     documents, secrets, random: adapters.random, ...(options.now ? { now: options.now } : {})
   })
@@ -106,6 +125,7 @@ export function createAppApi(options: AppApiOptions): AppApi {
    * the old one would reach neither the new one nor onAuthState.
    */
   async function call<T>(hostId: HostId, work: (current: HostSession) => Promise<T>): Promise<T> {
+    await requireInstall()
     const entry = entryFor(hostId)
     entry.busy += 1
     try {
@@ -150,13 +170,20 @@ export function createAppApi(options: AppApiOptions): AppApi {
 
   return {
     hosts: {
-      list: () => repository.list(),
+      async list() {
+        await requireInstall()
+        return repository.list()
+      },
       onChange(handler) {
         changeHandlers.add(handler)
         return () => { changeHandlers.delete(handler) }
       },
-      add: draft => repository.add(draft),
+      async add(draft) {
+        await requireInstall()
+        return repository.add(draft)
+      },
       async update(id, draft) {
+        await requireInstall()
         const valid = validateDraft(draft)
         const current = (await repository.list()).find(host => host.id === id)
         if (!current) throw new DataError('unknownHost')
@@ -174,12 +201,16 @@ export function createAppApi(options: AppApiOptions): AppApi {
         }
       },
       async remove(id) {
+        await requireInstall()
         await signOutAndDrop(id)
         await repository.remove(id)
         // As for update: no sign-in that began meanwhile may store a token for a removed host.
         await signOutAndDrop(id)
       },
-      markUsed: id => repository.markUsed(id)
+      async markUsed(id) {
+        await requireInstall()
+        return repository.markUsed(id)
+      }
     },
     sessions: {
       cached: hostId => cache.cached(hostId),
