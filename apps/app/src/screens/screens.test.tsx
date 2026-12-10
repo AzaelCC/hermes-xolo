@@ -138,6 +138,15 @@ it('requires an opt-in for local HTTP and clears header values while saving', as
   expect(onBack).toHaveBeenCalledOnce()
 })
 
+it('keeps a very long host name on one row and still announces all of it', async () => {
+  const longName = 'Studio Mac in the kitchen with a very long name'
+  const fake = fakeAppApi([{ ...testHost, displayName: longName }])
+  await mount(<HostsScreen onAdd={vi.fn()} onEdit={vi.fn()} onOpen={vi.fn()} />, fake)
+
+  expect(await screen.findByRole('button', { name: longName })).toBeOnTheScreen()
+  expect(screen.getByText(longName)).toHaveProp('numberOfLines', 1)
+})
+
 it('offers Edit for each saved host', async () => {
   const fake = fakeAppApi()
   const onEdit = vi.fn()
