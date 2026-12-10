@@ -70,3 +70,26 @@ it('opens the mockups’ conversation and streams a scripted reply', async () =>
     payload: { status: 'complete', text: expect.stringContaining('This is the demo host') }
   })
 })
+
+it('gives each turn its own id, so a prompt sent mid-reply starts a new reply', async () => {
+  const { gateway } = openDemo()
+  vi.useFakeTimers()
+  const events: GatewayEvent[] = []
+  gateway.onEvent(event => events.push(event))
+
+  await gateway.request('prompt.submit', { session_id: 'run-s1', text: 'One.' })
+  vi.advanceTimersByTime(120)
+  await gateway.request('prompt.submit', { session_id: 'run-s1', text: 'Two.' })
+  vi.advanceTimersByTime(10_000)
+
+  const turnIds = events
+    .filter(event => event.type === 'message.start')
+    .map(event => (event.payload as { turn_id?: string } | undefined)?.turn_id)
+  expect(turnIds).toHaveLength(2)
+  expect(turnIds[0]).not.toBe(turnIds[1])
+  expect(turnIds[1]).toMatch(/^demo-turn-/)
+  expect(events.at(-1)).toMatchObject({
+    type: 'message.complete',
+    payload: { status: 'complete', text: expect.stringContaining('This is the demo host') }
+  })
+})

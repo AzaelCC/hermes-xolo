@@ -33,44 +33,46 @@ interface DemoSession {
 }
 
 /** The mockups' session list (docs/design/0003-design-language/). */
-const sessions: DemoSession[] = [
-  {
-    id: 's1',
-    title: 'Flaky upload test in CI',
-    preview: 'The retry wrapper hides the real failure: the upload resolves before the server writes the file.',
-    last_active_at: minutesAgo(3)
-  },
-  {
-    id: 's2',
-    title: 'Plan the kitchen renovation budget',
-    preview: 'Cabinets are the biggest line. Here is a table with three options and their totals.',
-    last_active_at: minutesAgo(52)
-  },
-  {
-    id: 's3',
-    title: 'Summarise the Q3 reading list',
-    preview: 'Seven books, grouped by theme, with a one-line takeaway for each.',
-    last_active_at: minutesAgo(60 * 5)
-  },
-  {
-    id: 's4',
-    title: 'Rust lifetimes question',
-    preview: 'The borrow ends at the last use, not at the end of the block (non-lexical lifetimes).',
-    last_active_at: minutesAgo(60 * 26)
-  },
-  {
-    id: 's5',
-    title: 'Draft a reply to the landlord',
-    preview: 'A short, firm message that cites the lease clause about repairs.',
-    last_active_at: minutesAgo(60 * 24 * 3)
-  },
-  {
-    id: 's6',
-    title: 'Compare two standing desks',
-    preview: 'The cheaper frame wobbles above 110 cm; the other does not.',
-    last_active_at: minutesAgo(60 * 24 * 6)
-  }
-]
+function initialSessions(): DemoSession[] {
+  return [
+    {
+      id: 's1',
+      title: 'Flaky upload test in CI',
+      preview: 'The retry wrapper hides the real failure: the upload resolves before the server writes the file.',
+      last_active_at: minutesAgo(3)
+    },
+    {
+      id: 's2',
+      title: 'Plan the kitchen renovation budget',
+      preview: 'Cabinets are the biggest line. Here is a table with three options and their totals.',
+      last_active_at: minutesAgo(52)
+    },
+    {
+      id: 's3',
+      title: 'Summarise the Q3 reading list',
+      preview: 'Seven books, grouped by theme, with a one-line takeaway for each.',
+      last_active_at: minutesAgo(60 * 5)
+    },
+    {
+      id: 's4',
+      title: 'Rust lifetimes question',
+      preview: 'The borrow ends at the last use, not at the end of the block (non-lexical lifetimes).',
+      last_active_at: minutesAgo(60 * 26)
+    },
+    {
+      id: 's5',
+      title: 'Draft a reply to the landlord',
+      preview: 'A short, firm message that cites the lease clause about repairs.',
+      last_active_at: minutesAgo(60 * 24 * 3)
+    },
+    {
+      id: 's6',
+      title: 'Compare two standing desks',
+      preview: 'The cheaper frame wobbles above 110 cm; the other does not.',
+      last_active_at: minutesAgo(60 * 24 * 6)
+    }
+  ]
+}
 
 const REPLY = `The retry hides the real failure. \`uploadFile()\` resolves when the request is sent, not when the file is written, so in CI the next step can read it too early. Wait for the server's acknowledgement instead, and drop the \`retry(3)\` wrapper.
 
@@ -111,7 +113,9 @@ function demoHostApi(): HostApi {
 }
 
 function demoGateway(): Gateway {
+  const sessions = initialSessions()
   let state: ConnectionState = { kind: 'idle' }
+  let turns = 0
   const stateHandlers = new Set<(next: ConnectionState) => void>()
   const eventHandlers = new Set<(event: GatewayEvent) => void>()
   const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -136,7 +140,7 @@ function demoGateway(): Gateway {
   /** Replays a reply in chunks, the way the host streams one (design 0002 §7.3). */
   function streamReply(sessionId: string, text: string): void {
     clearTimers()
-    const turnId = 'demo-turn'
+    const turnId = `demo-turn-${++turns}`
     emit({ type: 'message.start', session_id: sessionId, payload: { turn_id: turnId } })
     const chunks = text.match(/\S+\s*/g) ?? [text]
     let offset = 0
@@ -204,13 +208,15 @@ function demoGateway(): Gateway {
     },
     setShownSessions: () => {},
     start() {
-      if (state.kind === 'open') return
+      // As the real connection: only an idle gateway starts, and `stop()` is final (design 0001 §6.5).
+      if (state.kind !== 'idle') return
       state = { kind: 'open' }
       for (const handler of [...stateHandlers]) handler(state)
     },
     stop() {
       clearTimers()
       state = { kind: 'stopped' }
+      for (const handler of [...stateHandlers]) handler(state)
     },
     wake: () => {}
   }
@@ -240,10 +246,11 @@ export function demoApi(): AppApi {
   }
 }
 
-let ids = 0
-
-export const demoPlatform: StoresPlatform = {
-  buildGateway: () => demoGateway(),
-  randomId: () => `demo-${++ids}`,
-  watchLifecycle: () => () => {}
-}
+export const demoPlatform: StoresPlatform = (() => {
+  let ids = 0
+  return {
+    buildGateway: () => demoGateway(),
+    randomId: () => `demo-${++ids}`,
+    watchLifecycle: () => () => {}
+  }
+})()
