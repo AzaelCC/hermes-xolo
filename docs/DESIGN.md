@@ -81,6 +81,9 @@ Agents write UI blind unless they look. Before you mark a PR that changes a scre
      renderer's web bundle first, and the variable reaches that build.
    - iOS: `EXPO_PUBLIC_XOLO_DEMO=1 pnpm --filter @xolo/app exec expo run:ios --device`
    - Android: `EXPO_PUBLIC_XOLO_DEMO=1 pnpm --filter @xolo/app exec expo run:android --device`
+
+   Expo inlines the variable when it bundles, so an app built without it never turns the demo on.
+   If the bundler serves a cache from an earlier build, clear it (`--clear`) and run again.
 2. **Screenshot it** in light and dark: on Electron, and on an iPhone or Android build. On iOS or
    Android, also at the largest text size.
 3. **Put it next to the mockup** it implements, if there is one, and list every difference you see:
