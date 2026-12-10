@@ -4,7 +4,7 @@ import { readAndroidReleaseMetadata } from './scripts/android-release-metadata.m
 // The theme's canvas, by scheme (design 0003 §4): the launch screen paints what the first frame
 // paints, and Expo's config loader cannot import the TypeScript tokens. `app.config.test.ts` keeps
 // these equal to `colorRoles`.
-/* eslint-disable no-restricted-syntax -- the theme's canvas, which the Expo config loader cannot import from TypeScript */
+/* eslint-disable no-restricted-syntax -- the canvas colours above */
 const canvas = { light: '#F5F5F2', dark: '#111415' }
 /* eslint-enable no-restricted-syntax */
 
