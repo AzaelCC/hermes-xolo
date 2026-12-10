@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import {
+  formatWalkReport, isWalkStopPassing, parseWalkRoutes, walkExitCode, type WalkRoute
+} from './keyboard-walk'
+
+describe('parseWalkRoutes', () => {
+  it('has no routes when the variable is unset or empty', () => {
+    expect(parseWalkRoutes(undefined)).toEqual([])
+    expect(parseWalkRoutes('')).toEqual([])
+    expect(parseWalkRoutes(' , , ')).toEqual([])
+  })
+
+  it('splits the comma-separated routes and gives each a leading slash', () => {
+    expect(parseWalkRoutes('/,/sessions/demo/s1')).toEqual(['/', '/sessions/demo/s1'])
+    expect(parseWalkRoutes('add-host, sessions/demo ')).toEqual(['/add-host', '/sessions/demo'])
+  })
+})
+
+describe('isWalkStopPassing', () => {
+  it('needs both a name and an indicator', () => {
+    expect(isWalkStopPassing({ element: 'button', name: 'Send', indicator: 'ring' })).toBe(true)
+    expect(isWalkStopPassing({ element: 'textarea', name: 'Message', indicator: 'edge' })).toBe(true)
+    expect(isWalkStopPassing({ element: 'button', name: '', indicator: 'ring' })).toBe(false)
+    expect(isWalkStopPassing({ element: 'button', name: '   ', indicator: 'ring' })).toBe(false)
+    expect(isWalkStopPassing({ element: 'button', name: 'Send', indicator: null })).toBe(false)
+    expect(isWalkStopPassing({ element: 'button', name: '', indicator: null })).toBe(false)
+  })
+})
+
+describe('formatWalkReport', () => {
+  const routes: WalkRoute[] = [
+    {
+      route: '/',
+      stops: [
+        { element: 'div[role="button"]', name: 'Studio Mac', indicator: 'ring' },
+        { element: 'button', name: '', indicator: 'ring' },
+        { element: 'input', name: 'Search hosts', indicator: null }
+      ]
+    },
+    { route: '/sessions/demo/s1', stops: [] }
+  ]
+
+  it('reports every stop with its name and indicator, and counts the failures', () => {
+    const report = formatWalkReport(routes)
+    expect(report.text).toBe([
+      '/',
+      '  PASS  div[role="button"]  "Studio Mac"  ring',
+      '  FAIL  button  ""  ring',
+      '  FAIL  input  "Search hosts"  no indicator',
+      '',
+      '/sessions/demo/s1',
+      '  FAIL  no focusable stops',
+      '',
+      '3 stops, 3 failed'
+    ].join('\n'))
+    expect(report.stops).toBe(3)
+    expect(report.failures).toBe(3)
+  })
+
+  it('passes a walk where every stop is named and draws an indicator', () => {
+    const report = formatWalkReport([{
+      route: '/add-host',
+      stops: [
+        { element: 'input', name: 'Name', indicator: 'edge' },
+        { element: 'button', name: 'Save', indicator: 'ring' }
+      ]
+    }])
+    expect(report.failures).toBe(0)
+    expect(report.stops).toBe(2)
+    expect(report.text).toContain('PASS  input  "Name"  edge')
+    expect(report.text.endsWith('2 stops, 0 failed')).toBe(true)
+  })
+
+  it('fails a route that produced no stop rather than passing it silently', () => {
+    const report = formatWalkReport([{ route: '/', stops: [] }])
+    expect(report.stops).toBe(0)
+    expect(report.failures).toBe(1)
+    expect(report.text).toContain('FAIL  no focusable stops')
+    expect(report.text.endsWith('0 stops, 1 failed')).toBe(true)
+  })
+
+  it('uses the singular for a single stop', () => {
+    const report = formatWalkReport([{
+      route: '/',
+      stops: [{ element: 'button', name: 'Send', indicator: 'ring' }]
+    }])
+    expect(report.text.endsWith('1 stop, 0 failed')).toBe(true)
+  })
+})
+
+describe('walkExitCode', () => {
+  it('is 0 when nothing failed and 1 otherwise', () => {
+    expect(walkExitCode({ text: '', stops: 2, failures: 0 })).toBe(0)
+    expect(walkExitCode({ text: '', stops: 2, failures: 1 })).toBe(1)
+  })
+})
