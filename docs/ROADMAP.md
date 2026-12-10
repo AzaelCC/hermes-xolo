@@ -72,7 +72,7 @@ to what the gateway reports, and pleasant to read.
 | Composer: stop, steer, queue, model | [0001](prd/0001-chat.md) R46–R52 | To come | Once sliced |
 | Attachments | [0001](prd/0001-chat.md) R53–R57 | To come | Once sliced |
 | Desktop layout and keyboard | [0001](prd/0001-chat.md) R58–R60 | To come | Once sliced |
-| First pre-release | [0001](prd/0001-chat.md) R63–R64 | To come | Once sliced |
+| First pre-release | [0001](prd/0001-chat.md) R63–R64 | [0009](design/0009-first-pre-release.md) | [#22](https://github.com/AzaelCC/hermes-xolo/issues/22) |
 
 The first row's issues are in the private archive `AzaelCC/xolo-archive`, the repository as it was
 before the move. They close there and do not move to this repository.
