@@ -47,8 +47,8 @@ waiting".
 9. **The fret means one thing:** the agent is busy or waiting. It appears in the transcript's status
    line and nowhere else. Do not use it as decoration, a divider or a loader for anything else.
 10. **The mark** appears in the sidebar's host switcher, the app icon and empty states, in
-    `textPrimary`: tinted, once it is a vector or an alpha mask (design 0003 §12.1); until then, the
-    ink mark on light and the white mark on dark. Do not recolour it with the accent or add effects.
+    `textPrimary`: the vector `apps/app/assets/mark.svg`, drawn tinted (design 0003 §3.3). Do not
+    recolour it with the accent or add effects.
 11. **No new culture motifs.** No Aztec-style fonts, calendar stones, borders or sacred imagery.
 
 ### Text and layout

@@ -25,7 +25,8 @@ interface IconProps {
   size?: number
 }
 
-const decorative = {
+/** A drawing carries no text: the control that holds it carries the accessible name. */
+export const decorative = {
   accessible: false,
   'aria-hidden': true,
   accessibilityElementsHidden: true,

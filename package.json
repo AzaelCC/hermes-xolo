@@ -14,12 +14,14 @@
     "test:live": "vitest run --config packages/hermes-client/live.config.ts",
     "bundle": "pnpm --filter @xolo/app exec expo export --platform web --platform android --platform ios --clear --output-dir dist/bundle",
     "hermes:repin": "node scripts/hermes-pin.mjs repin",
-    "hermes:verify": "node scripts/hermes-pin.mjs verify"
+    "hermes:verify": "node scripts/hermes-pin.mjs verify",
+    "icons:render": "node scripts/render-icons.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.16.0",
     "globals": "17.15.0",
+    "sharp": "0.35.6",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
     "vitest": "4.1.12"
