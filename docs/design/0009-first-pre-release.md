@@ -219,10 +219,12 @@ There is no running dev server or prior app data. On each installation:
    result, and sign-in and chat results in the workflow's linked smoke report. Use test
    credentials and a non-sensitive prompt. The maintainer approves the exact tested artifacts.
 
-Unit tests cover tag parsing, range and ordering rules, and metadata generation. Release
-workflow tests cover missing artifacts, wrong commits or digests, failed signing and interrupted
-publication against a simulated release response. Native package checks inspect metadata and
-signatures on their build runners. The fresh install walk is the acceptance test for R64.
+Unit tests cover tag parsing, range and ordering rules, and metadata generation. Tests for
+`release-publish.mjs` cover missing artifacts, wrong commits or digests, and interrupted
+publication using fake GitHub operations. Native package checks inspect metadata and signatures
+on their build runners. The Android signing check exercises rejection of a signature from a
+disposable test key whose fingerprint differs from the expected one. The fresh install walk
+is the acceptance test for R64.
 The release respects the existing host and local-data paths in
 [design 0002](0002-device-data-and-first-app.md#7-the-first-app) and
 [the architecture](../ARCHITECTURE.md#the-app-on-each-platform).
