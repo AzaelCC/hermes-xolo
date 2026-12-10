@@ -73,7 +73,11 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
   expect(row).toHaveStyle({ backgroundColor: colors.surfaceSelected })
   expect(screen.getByText('Review the checklist.')).toHaveProp('numberOfLines', 2)
 
-  const address = screen.getByRole('textbox', { name: 'Host address', disabled: false })
+  const address = screen.getByLabelText('Host address')
+  expect(address).toHaveProp('accessibilityLabel', 'Host address')
+  // Native TextInput supplies its own semantics. Android rejects the explicit textbox role.
+  expect(address).not.toHaveProp('accessibilityRole')
+  expect(address).toHaveProp('accessibilityState', { disabled: false })
   expect(address).toHaveStyle({ borderColor: colors.borderControl, backgroundColor: colors.canvas })
   expect(address).not.toHaveStyle({ lineHeight: 24 })
   await fireEvent(address, 'focus')
@@ -81,7 +85,7 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
   await fireEvent.changeText(address, 'example.test')
   expect(onChangeText).toHaveBeenCalledWith('example.test')
   expect(screen.getByText('Enter an address.')).toHaveStyle({ color: colors.dangerText })
-  expect(screen.getByRole('textbox', { name: 'Host name', disabled: true })).toHaveProp('editable', false)
+  expect(screen.getByLabelText('Host name')).toHaveProp('editable', false)
 
   const enabledSwitch = screen.getByRole('switch', { name: 'Keep awake', checked: true, disabled: false })
   const disabledSwitch = screen.getByRole('switch', { name: 'Auto-connect', checked: false, disabled: true })
@@ -105,6 +109,31 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
   expect(onPress).not.toHaveBeenCalled()
   await user.press(primary)
   expect(onPress).toHaveBeenCalledOnce()
+})
+
+it('keeps the Android text field labelled, editable and focusable without an explicit role', async () => {
+  Object.assign(Platform, { OS: 'android' })
+  const onChangeText = vi.fn()
+  const onFocus = vi.fn()
+  const onBlur = vi.fn()
+  await render(
+    <ThemeProvider>
+      <TextField label="Host address" hint="For example, 192.168.1.2." onChangeText={onChangeText}
+        onFocus={onFocus} onBlur={onBlur} />
+    </ThemeProvider>
+  )
+
+  const input = screen.getByLabelText('Host address')
+  // Android rejects the explicit textbox role on a native text input, so the input supplies its own.
+  expect(input).not.toHaveProp('accessibilityRole')
+  expect(input).toHaveProp('accessibilityHint', 'For example, 192.168.1.2.')
+  await fireEvent(input, 'focus')
+  expect(onFocus).toHaveBeenCalledOnce()
+  expect(input).toHaveStyle({ borderColor: colorRoles.light.focusRing })
+  await fireEvent.changeText(input, '192.168.1.20')
+  expect(onChangeText).toHaveBeenCalledWith('192.168.1.20')
+  await fireEvent(input, 'blur')
+  expect(onBlur).toHaveBeenCalledOnce()
 })
 
 it('puts an iOS list title below the bar and caps its scale even when content owns its scrolling', async () => {

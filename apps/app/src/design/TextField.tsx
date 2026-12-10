@@ -33,7 +33,6 @@ export function TextField({
         {...input}
         {...webAccessibility}
         accessibilityLabel={label}
-        accessibilityRole={theme.desktop ? undefined : 'textbox'}
         accessibilityHint={theme.desktop ? undefined : description}
         accessibilityState={{ ...accessibilityState, disabled }}
         editable={!disabled}
