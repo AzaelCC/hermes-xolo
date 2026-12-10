@@ -22,4 +22,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return resolve(context, moduleName, platform)
 }
 
-module.exports = config
+// Variant B (spike #3 prototype): Uniwind must be the outermost wrapper.
+const { withUniwindConfig } = require('uniwind/metro')
+
+module.exports = withUniwindConfig(config, { cssEntryFile: './global.css', dtsFile: './src/design-uw/uniwind-types.d.ts' })

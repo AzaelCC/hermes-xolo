@@ -66,7 +66,7 @@ function ApprovalCard({ item }: { item: TranscriptDomItem }) {
     <section aria-label={item.text} className="flex max-w-[520px] flex-col gap-2 rounded-card border border-hairline bg-raised p-3.5">
       <h3 className="text-small font-semibold">{item.text}</h3>
       <pre className="overflow-x-auto rounded-md bg-canvas px-2.5 py-2 font-mono text-[0.8125rem] leading-[1.4] text-secondary">{item.command}</pre>
-      <div className="flex justify-end gap-2 pt-1">
+      <div className="flex flex-wrap justify-end gap-2 pt-1">
         <button type="button" className="xolo-pill xolo-pill-quiet">Deny</button>
         <button type="button" className="xolo-pill xolo-pill-primary">Allow once</button>
       </div>

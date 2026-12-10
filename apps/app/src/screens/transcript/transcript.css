@@ -12,6 +12,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
+  /* Spacing in px: on iOS the root font size carries the text size, and spacing must not grow
+     with it (native padding does not). Only type is in rem. */
+  --spacing: 4px;
   /* Xolo's roles, as Tailwind colours: bg-canvas, text-secondary, border-subtle, ... */
   --color-canvas: var(--xolo-color-canvas);
   --color-subtle: var(--xolo-color-surface-subtle);
@@ -101,13 +104,13 @@ html:has(.xolo-transcript-native), body:has(.xolo-transcript-native), #root:has(
    box inside a box. Unlayered, so these beat streamdown's own (layered) utilities. */
 .xolo-transcript [data-streamdown="code-block"] {
   border: 0; border-radius: var(--xolo-radius-chip); background: var(--xolo-color-surface-code);
-  padding: 0.25rem 0.25rem 0.5rem; gap: 0;
+  padding: 4px 4px 8px; gap: 0;
 }
 .xolo-transcript [data-streamdown="code-block-header"] {
-  color: var(--xolo-color-text-tertiary); font-size: var(--xolo-text-caption); padding: 0.25rem 0.5rem 0 0.625rem;
+  color: var(--xolo-color-text-tertiary); font-size: var(--xolo-text-caption); padding: 4px 8px 0 10px;
 }
 .xolo-transcript [data-streamdown="code-block-body"] {
-  border: 0; background: transparent; border-radius: 0; padding: 0.25rem 0.625rem;
+  border: 0; background: transparent; border-radius: 0; padding: 4px 10px;
   font-size: 0.8125rem; line-height: 1.54;
 }
 .xolo-transcript [data-streamdown="code-block-body"] pre,
@@ -116,8 +119,10 @@ html:has(.xolo-transcript-native), body:has(.xolo-transcript-native), #root:has(
   border: 1px solid var(--xolo-color-border-subtle); border-radius: var(--xolo-radius-chip); background: transparent;
 }
 /* Pills in the transcript (the approval card's buttons). */
+/* min-height, never height: at the largest text sizes the label wraps and the pill must grow. */
 .xolo-pill {
-  height: 2.5rem; padding: 0 1.125rem; border-radius: 999px; font-size: 0.9375rem; font-weight: 500;
+  min-height: 2.5rem; padding: 6px 18px; border-radius: 999px; font-size: 0.9375rem; font-weight: 500;
+  line-height: 1.3;
 }
 .xolo-transcript .xolo-pill-quiet { border: 1px solid var(--xolo-color-border-quiet); color: var(--xolo-color-text-primary); }
 .xolo-transcript .xolo-pill-primary { background: var(--xolo-color-accent-fill); color: var(--xolo-color-text-on-accent); font-weight: 600; }

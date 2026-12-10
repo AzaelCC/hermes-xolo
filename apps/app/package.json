@@ -11,10 +11,13 @@
   "dependencies": {
     "@expo/dom-webview": "~58.0.2",
     "@expo/metro-runtime": "~58.0.18",
+    "@rn-primitives/slot": "^1.5.2",
     "@streamdown/code": "^2.0.1",
     "@streamdown/math": "^1.0.4",
     "@xolo/data": "workspace:*",
     "@xolo/hermes-client": "workspace:*",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
     "expo": "~58.1.1",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
@@ -35,7 +38,9 @@
     "react-native-svg": "15.16.0",
     "react-native-web": "^0.21.4",
     "react-native-webview": "14.0.1",
-    "streamdown": "2.8.2"
+    "streamdown": "2.8.2",
+    "tailwind-merge": "3.3.1",
+    "uniwind": "1.14.0"
   },
   "devDependencies": {
     "@react-native/babel-preset": "0.88.1",

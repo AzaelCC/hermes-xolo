@@ -1,0 +1,4 @@
+/* Variant B (Uniwind): the native screens' Tailwind entry. */
+@import 'tailwindcss';
+@import 'uniwind';
+@import './src/design-uw/theme.css';

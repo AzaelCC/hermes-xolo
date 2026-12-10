@@ -8,12 +8,13 @@ export type IconName =
 
 interface IconProps {
   name: IconName
-  color: string
+  /** Optional only so Uniwind can supply it from a class (variant B); variant A always passes it. */
+  color?: string
   size?: number
   strokeWidth?: number
 }
 
-export function Icon({ name, color, size = 20, strokeWidth = 1.8 }: IconProps) {
+export function Icon({ name, color = '#000000', size = 20, strokeWidth = 1.8 }: IconProps) {
   const stroke = { stroke: color, strokeWidth, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' } as const
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false} importantForAccessibility="no">

@@ -1,0 +1,40 @@
+INPUT | "Search sessions" | focus-visible | no-ring | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Flaky upload test in CI" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Plan the kitchen renovation budget" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Summarise the Q3 reading list" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Rust lifetimes question" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Draft a reply to the landlord" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Compare two standing desks" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Settings" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Studio Mac, connected. Switch host" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "New session" | focus-visible | RING rgb(43, 116, 112) | border rgb(213, 215, 210) 1px | shadow none
+INPUT | "Search sessions" | focus-visible | no-ring | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Flaky upload test in CI" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Plan the kitchen renovation budget" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Summarise the Q3 reading list" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Rust lifetimes question" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Draft a reply to the landlord" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Compare two standing desks" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Settings" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Studio Mac, connected. Switch host" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "New session" | focus-visible | RING rgb(43, 116, 112) | border rgb(213, 215, 210) 1px | shadow none
+INPUT | "Search sessions" | focus-visible | no-ring | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Flaky upload test in CI" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Plan the kitchen renovation budget" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Summarise the Q3 reading list" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Rust lifetimes question" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Draft a reply to the landlord" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Compare two standing desks" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Settings" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Studio Mac, connected. Switch host" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "New session" | focus-visible | RING rgb(43, 116, 112) | border rgb(213, 215, 210) 1px | shadow none
+INPUT | "Search sessions" | focus-visible | no-ring | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Flaky upload test in CI" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Plan the kitchen renovation budget" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Summarise the Q3 reading list" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Rust lifetimes question" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Draft a reply to the landlord" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Compare two standing desks" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Settings" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Studio Mac, connected. Switch host" | focus-visible | RING rgb(43, 116, 112) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "New session" | focus-visible | RING rgb(43, 116, 112) | border rgb(213, 215, 210) 1px | shadow none
