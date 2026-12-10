@@ -307,6 +307,17 @@ Not built yet; the shape below is the plan.
 - Acting from a notification (approve, deny) wakes the app, which answers the host directly over
   the gateway (`approval.respond`). The relay never carries answers.
 
+## Android release packaging
+
+- `package:android` reads the release metadata file and generates a fresh Android project with
+  Expo. The release config applies the version name and code and removes the template's debug
+  signing from the release variant. Gradle builds one unsigned `arm64-v8a` APK with the build
+  cache disabled. Development prebuilds use the default Expo settings.
+- `sign:android` aligns and signs the APK with Android SDK build tools, removes its temporary
+  keystore and checks the signed APK's certificate, alignment, application ID, versions and ABI.
+  It places the verified APK in the requested output directory and reports its minimum SDK.
+  [Design 0009 §5](design/0009-first-pre-release.md#5-android-package).
+
 ## Testing
 
 - Vitest unit tests for everything platform-free: the client, the data layer, stores and

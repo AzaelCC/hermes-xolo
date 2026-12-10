@@ -116,7 +116,7 @@ Run `expo prebuild --platform android --clean --no-install` and Gradle `:app:ass
 with the Gradle build cache disabled and `arm64-v8a` as the target ABI. The generated release
 variant outputs one unsigned APK. The prebuild config removes the template's debug signing
 setting from that variant. The release bundle includes the local Expo modules and production JS.
-[Existing Expo config](../../apps/app/app.json),
+[Expo config](../../apps/app/app.config.ts),
 [ADR 0005 spike results](../adr/0005-one-typescript-app-expo-and-electron.md#spike-results).
 
 The signing step aligns the unsigned APK with `zipalign` and signs it with `apksigner` using
