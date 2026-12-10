@@ -251,7 +251,7 @@ When the exit criteria in `ROADMAP.md` are met, the maintainer confirms, the mil
 
 | Situation | What happens |
 |---|---|
-| Bug | Bug form. Triage adds area, milestone and, once reproducible, its assessment and `agent-ready`. Then it is a task |
+| Bug | Bug form. Triage adds area and milestone; once reproducible, it rewrites the body in the task form's sections, keeping the report under Context, then records the assessment and adds `agent-ready`; from then on it is a task |
 | Unknown or risky area | A spike: time-boxed, ends in a design section or an ADR |
 | Small change (typo, version bump, one-file fix) | An issue and a PR; no design |
 | A task needs a screen or pattern its design did not mock | It stops and asks, as for any gap: a mockup round with the maintainer, recorded on the issue, the mockup committed with the task |

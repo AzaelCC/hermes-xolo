@@ -324,11 +324,16 @@ export function triage(issues, prs, { now, exists, changedSince, status }) {
       }
     }
 
-    if (type !== 'task') continue
+    // A ready bug's body has been rewritten as a task brief (WORKFLOW.md, Special cases), so it
+    // gets the same checks; one still in the bug form is being reproduced and is not checked.
+    if (type !== 'task' && type !== 'bug') continue
     const brief = parseBrief(issue.body)
     const { cited } = signals(issue.body)
     const designs = Object.keys(cited)
-    if (designs.length > 0 && !issue.parent) add(number, `implements ${designs.join(', ')} but is not a sub-issue of a feature`)
+    // A bug cites the design its report contradicts; only a task implements a design as a feature's child.
+    if (type === 'task' && designs.length > 0 && !issue.parent) {
+      add(number, `implements ${designs.join(', ')} but is not a sub-issue of a feature`)
+    }
     if (!labels.includes('agent-ready')) continue
 
     const missing = REQUIRED_SECTIONS.filter(name => !brief[name])

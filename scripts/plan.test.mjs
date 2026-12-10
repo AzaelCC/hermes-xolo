@@ -340,6 +340,24 @@ describe('triage', () => {
     ])
   })
 
+  it('finds an agent-ready bug with no assessment line, as for a task', () => {
+    const bug = { labels: ['bug', 'agent-ready', 'area:app'], parent: null }
+    expect(problems([issue(1, { ...bug, body: brief({ assess: '_No response_' }) })])).toEqual([
+      '#1 `agent-ready` but the brief has no assessment line'
+    ])
+  })
+
+  it('finds an agent-ready bug missing a task section, but not a bug still in the bug form', () => {
+    const bug = { labels: ['bug', 'agent-ready', 'area:app'], parent: null }
+    const filed = ['### What happened', '', 'It crashes.', '', '### Steps to reproduce', '', 'Open it.'].join('\n')
+    const issues = [
+      issue(1, { ...bug, body: brief({ criteria: '', verify: '' }) }),
+      issue(2, { ...bug, labels: ['bug', 'area:app'], body: filed })
+    ]
+    // Issue 1 otherwise passes, its cited design notwithstanding; issue 2 is still in the bug form.
+    expect(problems(issues)).toEqual(['#1 `agent-ready` but the brief has no Acceptance criteria, How to verify'])
+  })
+
   it('finds a link that is not on main', () => {
     const options = { ...quiet, exists: path => path !== 'docs/design/0001-hermes-client.md' }
     expect(problems([feature, issue(1)], [], options)).toEqual(['#1 links docs/design/0001-hermes-client.md, which is not on main'])
