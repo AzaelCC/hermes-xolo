@@ -87,18 +87,26 @@ it('lists the sessions, creates one and offers sign-in when the connection needs
 
 it('says a header value is missing on the sessions screen and offers Edit host', async () => {
   const fake = fakeAppApi()
-  fake.host.authState.mockRejectedValue(new DataError('missingSecret'))
+  fake.host.authState.mockRejectedValueOnce(new DataError('missingSecret'))
   const onEditHost = vi.fn()
   const platform = fakePlatform()
-  await render(
+  const ui = (host: typeof testHost) => (
     <StoresProvider api={fake.api} platform={platform.platform}>
-      <SessionsScreen host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={onEditHost} onBack={vi.fn()} />
+      <SessionsScreen host={host} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={onEditHost} onBack={vi.fn()} />
     </StoresProvider>
   )
+  const view = await render(ui(testHost))
+  const connection = platform.latest()
 
   expect(await screen.findByText(/A custom header value for this host is missing/)).toBeOnTheScreen()
   await fireEvent.press(button('Edit host'))
   expect(onEditHost).toHaveBeenCalledOnce()
+
+  // The edit replaced the summary with a host that has its value again: the notice goes, and the
+  // connection dials at once instead of waiting out its retry delay.
+  await view.rerender(ui({ ...testHost, headerNames: ['CF-Access-Client-Secret'] }))
+  await vi.waitFor(() => expect(connection.gateway.wake).toHaveBeenCalledOnce())
+  expect(screen.queryByText(/A custom header value for this host is missing/)).toBeNull()
 })
 
 it('streams the reply, sends a message and shows a declined approval', async () => {

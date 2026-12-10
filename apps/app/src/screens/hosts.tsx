@@ -21,7 +21,9 @@ function HostSignInStatus({ host }: { host: HostSummary }) {
 
   useEffect(() => {
     let active = true
-    // An edit replaces the host object, so the status is read again once the value is entered.
+    // An edit replaces the host object, so the status is read again once the value is entered. Any
+    // list refresh replaces every row's summary (markUsed on open, another host's edit), so this
+    // re-reads too; that costs one auth-state read per host and keeps the notice accurate.
     setLoadFailed(false)
     setMissingHeader(false)
     void auth.load(hostId).catch((failure: unknown) => {

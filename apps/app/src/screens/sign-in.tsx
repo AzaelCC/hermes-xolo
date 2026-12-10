@@ -49,7 +49,8 @@ export function SignInScreen({ host, onOpenSessions, onEditHost, onBack }: SignI
   useEffect(() => {
     let active = true
     // The host object is replaced when its saved settings change, including by an edit that fixes
-    // the missing value, so the load and the notice are retried after it.
+    // the missing value. Marking the host used also refreshes the list once on open, so this read
+    // can run twice; a later answer replaces the earlier one.
     setHeaderMissing(false)
     setError(undefined)
     void auth.load(host.id).catch((failure: unknown) => {
