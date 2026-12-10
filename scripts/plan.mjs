@@ -82,13 +82,25 @@ export function citations(designField) {
   return cited
 }
 
-/** Docs paths a brief relies on: those it names outside the sections listing files it writes. */
+/** Docs paths the Goal says the brief writes: the design file, as "Write `docs/design/0004-x.md`". */
+function writtenDocs(goalField) {
+  return new Set([...(goalField ?? '').matchAll(/\bWrite\s+`?(docs\/[\w./-]+?\.md)\b`?/g)].map(([, path]) => path))
+}
+
+/**
+ * Docs paths a brief relies on: those it names outside the sections listing files it writes and
+ * outside the file its Goal says it writes. A design task names its own design file in the Goal
+ * (.claude/skills/plan/SKILL.md, Drafting a design), and an output is not a dependency.
+ */
 export function linkedDocs(body) {
   const brief = parseBrief(body)
   const writes = ['In scope', 'Out of scope', 'Shared files']
   const sections = Object.keys(brief)
   if (sections.length === 0) return docPaths(body)
-  return docPaths(sections.filter(name => !writes.includes(name)).map(name => brief[name]).join('\n'))
+  const output = writtenDocs(brief.Goal)
+  return docPaths(sections.filter(name => !writes.includes(name)).map(name => brief[name]).join('\n')).filter(
+    path => !output.has(path)
+  )
 }
 
 /** What a size estimate starts from. The planner reads the brief and the design; these are hints. */

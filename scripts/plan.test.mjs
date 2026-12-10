@@ -19,16 +19,18 @@ import {
 } from './plan.mjs'
 
 const brief = ({
+  goal = 'Do it.',
   design = '[design 0001](../blob/main/docs/design/0001-hermes-client.md) §4',
+  context = 'See ADR 0004.',
   scope = '- `packages/hermes-client`: sign-in.',
   shared = 'none',
   criteria = '- [ ] One.\n- [ ] Two.',
   verify = '```shell\npnpm check\n```'
 } = {}) =>
   [
-    '### Goal', '', 'Do it.', '',
+    '### Goal', '', goal, '',
     '### Design', '', design, '',
-    '### Context', '', 'See ADR 0004.', '',
+    '### Context', '', context, '',
     '### In scope', '', scope, '',
     '### Shared files', '', shared, '',
     '### Out of scope', '', '_No response_', '',
@@ -116,6 +118,14 @@ describe('linkedDocs', () => {
   it('skips docs the task writes', () => {
     const body = brief({ scope: '- `docs/LIVE_TESTS.md`: how to run it.', design: 'docs/design/0001-x.md §9' })
     expect(linkedDocs(body)).toEqual(['docs/design/0001-x.md'])
+  })
+
+  it('skips the design file the Goal says it writes, but keeps the files it builds on', () => {
+    const body = brief({
+      goal: 'Write `docs/design/0004-sessions-and-history.md`: how sessions work.',
+      design: 'docs/design/0002-device-data-and-first-app.md §3'
+    })
+    expect(linkedDocs(body)).toEqual(['docs/design/0002-device-data-and-first-app.md'])
   })
 })
 
@@ -267,6 +277,29 @@ describe('triage', () => {
   it('finds a link that is not on main', () => {
     const options = { ...quiet, exists: path => path !== 'docs/design/0001-hermes-client.md' }
     expect(problems([feature, issue(1)], [], options)).toEqual(['#1 links docs/design/0001-hermes-client.md, which is not on main'])
+  })
+
+  it('does not flag the design file a Goal writes, but flags an unmerged link in Design or Context', () => {
+    const goal = 'Write `docs/design/0004-sessions-and-history.md`: how sessions work.'
+    const options = {
+      ...quiet,
+      exists: path => path === 'docs/design/0004-sessions-and-history.md' || path === 'docs/design/0001-hermes-client.md'
+    }
+    expect(
+      problems(
+        [
+          feature,
+          issue(1, { body: brief({ goal, design: 'docs/design/0005-transcript.md §4' }) }),
+          issue(2, { body: brief({ goal, context: 'Builds on docs/design/0006-approvals-and-questions.md.' }) }),
+          issue(3, { body: brief({ goal }) })
+        ],
+        [],
+        options
+      )
+    ).toEqual([
+      '#1 links docs/design/0005-transcript.md, which is not on main',
+      '#2 links docs/design/0006-approvals-and-questions.md, which is not on main'
+    ])
   })
 
   it('finds a design change since the brief, only in the sections it cites', () => {
