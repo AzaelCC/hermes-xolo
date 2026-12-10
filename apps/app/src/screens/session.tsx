@@ -3,10 +3,11 @@
 import type { HostSummary } from '@xolo/data'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { KeyboardAvoidingView, Platform, Text, View } from 'react-native'
-import { Button, Composer, Notice, Screen } from '../design/components'
+import { Button, Composer, IconButton, Notice, Screen } from '../design/components'
 import { useTheme } from '../design/theme'
 import { useStores } from '../state/provider'
 import { ConnectionBanner } from './connection-banner'
+import { useWideSessions } from './sessions-layout'
 import { Transcript } from './transcript'
 
 interface SessionScreenProps {
@@ -22,6 +23,7 @@ export function SessionScreen({
   host, sessionId, onSignIn, showConnection = true, backLabel = 'Back to sessions', onBack
 }: SessionScreenProps) {
   const theme = useTheme()
+  const wide = useWideSessions()
   const { connections, session } = useStores()
   const { status, items, title } = useSyncExternalStore(session.subscribe, session.getState)
   const open = useSyncExternalStore(
@@ -42,7 +44,13 @@ export function SessionScreen({
 
   const inset = { paddingHorizontal: theme.space.lg, paddingTop: theme.space.md, gap: theme.space.sm }
   return (
-    <Screen title={title ?? 'Session'} back={{ label: backLabel, onPress: onBack }} width="full" scroll={false}>
+    <Screen
+      title={title ?? 'Session'}
+      {...(wide ? {} : { subtitle: host.displayName, back: { label: backLabel, onPress: onBack } })}
+      actions={<IconButton icon="more" label="Session options" onPress={() => {}} />}
+      width="full"
+      scroll={false}
+    >
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {(showConnection || status !== 'ready') && (
           <View style={inset}>
@@ -59,7 +67,7 @@ export function SessionScreen({
         <View style={{ flex: 1, minHeight: 0 }}>
           <Transcript items={items} />
         </View>
-        <Composer value={text} onChangeText={setText} onSend={send} canSend={canSend} editable={status === 'ready'} />
+        <Composer value={text} onChangeText={setText} onSend={send} canSend={canSend} editable={status === 'ready'} hostName={host.displayName} />
       </KeyboardAvoidingView>
     </Screen>
   )

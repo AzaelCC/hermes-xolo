@@ -17,6 +17,9 @@
   --color-subtle: var(--xolo-color-surface-subtle);
   --color-raised: var(--xolo-color-surface-raised);
   --color-pressed: var(--xolo-color-surface-pressed);
+  --color-bubble: var(--xolo-color-surface-bubble);
+  --color-code: var(--xolo-color-surface-code);
+  --color-tool: var(--xolo-color-surface-tool);
   --color-primary-text: var(--xolo-color-text-primary);
   --color-secondary: var(--xolo-color-text-secondary);
   --color-tertiary: var(--xolo-color-text-tertiary);
@@ -30,7 +33,7 @@
   /* The shadcn names streamdown's own classes use, mapped onto the same roles. */
   --color-background: var(--xolo-color-canvas);
   --color-foreground: var(--xolo-color-text-primary);
-  --color-muted: var(--xolo-color-surface-subtle);
+  --color-muted: var(--xolo-color-surface-code);
   --color-muted-foreground: var(--xolo-color-text-secondary);
   --color-border: var(--xolo-color-border-subtle);
   --color-primary: var(--xolo-color-accent-fill);
@@ -52,7 +55,9 @@
   --radius-sm: var(--xolo-radius-sm);
   --radius-md: var(--xolo-radius-md);
   --radius-lg: var(--xolo-radius-lg);
-  --radius-xl: var(--xolo-radius-xl);
+  --radius-chip: var(--xolo-radius-chip);
+  --radius-card: var(--xolo-radius-card);
+  --radius-bubble: var(--xolo-radius-bubble);
 }
 
 @layer base {
@@ -75,7 +80,7 @@
     font-size: 0.875em;
     padding: 0.1em 0.35em;
     border-radius: var(--xolo-radius-sm);
-    background: var(--xolo-color-surface-subtle);
+    background: var(--xolo-color-surface-code);
   }
   @media (prefers-reduced-motion: reduce) {
     .xolo-transcript *, .xolo-transcript *::before, .xolo-transcript *::after {
@@ -91,3 +96,29 @@ html:has(.xolo-transcript-native), body:has(.xolo-transcript-native), #root:has(
   margin: 0;
   background: var(--xolo-color-canvas);
 }
+
+/* Second run: streamdown's code blocks and tables as the mockup draws them: one quiet surface, no
+   box inside a box. Unlayered, so these beat streamdown's own (layered) utilities. */
+.xolo-transcript [data-streamdown="code-block"] {
+  border: 0; border-radius: var(--xolo-radius-chip); background: var(--xolo-color-surface-code);
+  padding: 0.25rem 0.25rem 0.5rem; gap: 0;
+}
+.xolo-transcript [data-streamdown="code-block-header"] {
+  color: var(--xolo-color-text-tertiary); font-size: var(--xolo-text-caption); padding: 0.25rem 0.5rem 0 0.625rem;
+}
+.xolo-transcript [data-streamdown="code-block-body"] {
+  border: 0; background: transparent; border-radius: 0; padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem; line-height: 1.54;
+}
+.xolo-transcript [data-streamdown="code-block-body"] pre,
+.xolo-transcript [data-streamdown="code-block-body"] code { background: transparent !important; }
+.xolo-transcript [data-streamdown="table-wrapper"] {
+  border: 1px solid var(--xolo-color-border-subtle); border-radius: var(--xolo-radius-chip); background: transparent;
+}
+/* Pills in the transcript (the approval card's buttons). */
+.xolo-pill {
+  height: 2.5rem; padding: 0 1.125rem; border-radius: 999px; font-size: 0.9375rem; font-weight: 500;
+}
+.xolo-transcript .xolo-pill-quiet { border: 1px solid var(--xolo-color-border-quiet); color: var(--xolo-color-text-primary); }
+.xolo-transcript .xolo-pill-primary { background: var(--xolo-color-accent-fill); color: var(--xolo-color-text-on-accent); font-weight: 600; }
+.xolo-transcript [data-streamdown="code-block-actions"] { background: transparent; box-shadow: none; }

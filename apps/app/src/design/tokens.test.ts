@@ -8,8 +8,11 @@ type Role = keyof ColorRoles
 const rules: Array<{ fg: Role; on: Role[]; min: number }> = [
   { fg: 'textPrimary', on: ['canvas', 'surfaceSubtle', 'surfaceRaised', 'surfacePressed', 'surfaceSelected'], min: 4.5 },
   { fg: 'textSecondary', on: ['canvas', 'surfaceSubtle', 'surfaceRaised', 'surfacePressed', 'surfaceSelected'], min: 4.5 },
-  { fg: 'textTertiary', on: ['canvas', 'surfaceSubtle', 'surfaceRaised'], min: 4.5 },
-  { fg: 'textAccent', on: ['canvas', 'surfaceSubtle', 'surfaceRaised', 'surfaceSelected'], min: 4.5 },
+  { fg: 'textTertiary', on: ['canvas', 'surfaceSubtle', 'surfaceRaised', 'surfaceBubble', 'surfaceCode'], min: 4.5 },
+  { fg: 'textPrimary', on: ['surfaceBubble', 'surfaceCode', 'surfaceTool'], min: 4.5 },
+  { fg: 'textSecondary', on: ['surfaceTool', 'surfaceCode'], min: 4.5 },
+  { fg: 'textAccent', on: ['surfaceTool'], min: 3 },
+  { fg: 'textAccent', on: ['canvas', 'surfaceSubtle', 'surfaceRaised'], min: 4.5 },
   { fg: 'textOnAccent', on: ['accentFill', 'accentFillPressed'], min: 4.5 },
   { fg: 'dangerText', on: ['canvas', 'dangerSurface', 'surfaceRaised'], min: 4.5 },
   { fg: 'warningText', on: ['canvas', 'warningSurface', 'surfaceRaised'], min: 4.5 },

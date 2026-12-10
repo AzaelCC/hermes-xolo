@@ -26,6 +26,7 @@ vi.mock('expo-router', () => ({
   ),
   useRouter: () => navigation.router,
   useLocalSearchParams: () => ({ hostId: testHost.id, sessionId: navigation.sessionId }),
+  useGlobalSearchParams: () => ({ hostId: testHost.id, sessionId: navigation.sessionId }),
   useNavigation: () => ({
     isFocused: () => true,
     getState: () => ({

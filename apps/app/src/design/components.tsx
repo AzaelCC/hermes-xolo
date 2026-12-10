@@ -1,10 +1,12 @@
-// Spike #3 prototype: the component set the three restyled screens need. Every value comes from the
+// Spike #3 prototype (second run): the component set, matched to the approved mockups in
+// docs/design/0003-design-language/. Every value comes from the
 // theme; a call site picks a variant or a tone, never a colour or a size.
 import { useState, type PropsWithChildren, type ReactNode } from 'react'
 import {
-  Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View,
+  Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View,
   type TextInputProps
 } from 'react-native'
+import { Icon, type IconName } from './icons'
 import { useStyles, useTheme, type Theme } from './theme'
 
 // ---------------------------------------------------------------------------------------------
@@ -12,6 +14,8 @@ import { useStyles, useTheme, type Theme } from './theme'
 
 interface ScreenProps {
   title: string
+  /** A quiet second line: the host under a session's title. */
+  subtitle?: string
   /** iOS shows a list screen's title large, under the bar; other platforms keep it in the bar. */
   largeTitle?: boolean
   back?: { label: string; onPress(): void }
@@ -21,33 +25,44 @@ interface ScreenProps {
   /** False when the screen manages its own scrolling (the session: transcript and composer). */
   scroll?: boolean
   refresh?: { refreshing: boolean; onRefresh(): void }
-  /** The sidebar sits on the subtle surface; every other screen on the canvas. */
+  /** The desktop sidebar sits on the subtle surface; every other screen on the canvas. */
   surface?: 'canvas' | 'subtle'
+  /** False for the desktop sidebar, which draws its own header (SidebarHeader). */
+  bar?: boolean
 }
 
 export function Screen({
-  title, largeTitle = false, back, actions, width = 'reading', scroll = true, refresh, surface = 'canvas', children
+  title, subtitle, largeTitle = false, back, actions, width = 'reading', scroll = true, refresh, surface = 'canvas', bar = true, children
 }: PropsWithChildren<ScreenProps>) {
   const theme = useTheme()
   const styles = useStyles(screenStyles)
   const large = largeTitle && Platform.OS === 'ios'
+  // Phones centre the title between the bar's controls, as the mockup does; desktop reads left to right.
+  const centred = !theme.desktop && !large
   const maxWidth = width === 'full' ? undefined : width === 'form' ? theme.layout.formWidth : theme.layout.readingWidth
   const column = [styles.column, maxWidth !== undefined && { maxWidth }]
+  const heading = !large && (
+    <View style={[styles.heading, centred ? styles.headingCentred : styles.headingLeft]}>
+      <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={BAR_MAX_SCALE} style={styles.barTitle}>{title}</Text>
+      {subtitle !== undefined && <Text numberOfLines={1} maxFontSizeMultiplier={BAR_MAX_SCALE} style={styles.barSubtitle}>{subtitle}</Text>}
+    </View>
+  )
   return (
     <View style={[styles.screen, surface === 'subtle' && styles.subtle]}>
-      <View style={styles.bar}>
-        {back && <BackButton {...back} />}
-        {!large && <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={BAR_MAX_SCALE} style={styles.barTitle}>{title}</Text>}
-        <View style={styles.spacer} />
-        {actions && <View style={styles.actions}>{actions}</View>}
-      </View>
+      {bar && (
+        <View style={[styles.bar, theme.desktop && styles.barDesktop]}>
+          <View style={styles.side}>{back && <BackButton {...back} />}</View>
+          {heading}
+          <View style={[styles.side, styles.sideEnd]}>{actions}</View>
+        </View>
+      )}
       {scroll ? (
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={column}
           keyboardShouldPersistTaps="handled"
           refreshControl={refresh && (
-            <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} tintColor={theme.colors.textSecondary} />
+            <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} tintColor={theme.colors.textTertiary} />
           )}
         >
           {large && <Text accessibilityRole="header" maxFontSizeMultiplier={BAR_MAX_SCALE} style={styles.largeTitle}>{title}</Text>}
@@ -68,12 +83,17 @@ const screenStyles = (t: Theme) => StyleSheet.create({
   subtle: { backgroundColor: t.colors.surfaceSubtle },
   bar: {
     flexDirection: 'row', alignItems: 'center', gap: t.space.xs,
-    minHeight: t.desktop ? 48 : 52, paddingHorizontal: t.space.sm,
+    minHeight: 56, paddingHorizontal: t.space.xs, paddingVertical: t.space.xs,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.colors.borderSubtle
   },
-  barTitle: { ...t.type.title, color: t.colors.textPrimary, flexShrink: 1, paddingHorizontal: t.space.sm },
-  spacer: { flex: 1 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: t.space.xs },
+  barDesktop: { paddingLeft: t.space.xl, paddingRight: t.space.md },
+  side: { flexDirection: 'row', alignItems: 'center', gap: t.space.xs },
+  sideEnd: { justifyContent: 'flex-end' },
+  heading: { flex: 1, minWidth: 0 },
+  headingCentred: { alignItems: 'center' },
+  headingLeft: { flexDirection: 'row', alignItems: 'baseline', gap: t.space.sm },
+  barTitle: { ...t.type.bodyStrong, color: t.colors.textPrimary, flexShrink: 1 },
+  barSubtitle: { ...t.type.caption, color: t.colors.textTertiary },
   scroll: { flex: 1 },
   fixed: { minHeight: 0 },
   column: { width: '100%', alignSelf: 'center', padding: t.space.lg, gap: t.space.lg },
@@ -81,27 +101,33 @@ const screenStyles = (t: Theme) => StyleSheet.create({
 })
 
 function BackButton({ label, onPress }: { label: string; onPress(): void }) {
+  // The mockup's chevron, in ink on every platform; the label is for screen readers.
+  return <IconButton icon="back" label={label} onPress={onPress} />
+}
+
+// ---------------------------------------------------------------------------------------------
+// Icon button
+
+export function IconButton({ icon, label, onPress, disabled = false }: { icon: IconName; label: string; onPress(): void; disabled?: boolean }) {
   const theme = useTheme()
-  // iOS: a chevron and the label in the accent; elsewhere an arrow, the label for screen readers.
-  // At accessibility text sizes iOS drops the label too, leaving room for the title.
-  const ios = Platform.OS === 'ios'
-  const showLabel = ios && theme.fontScale < 1.5
+  const [hovered, setHovered] = useState(false)
+  const size = theme.desktop ? 32 : theme.hitTarget
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      disabled={disabled}
       onPress={onPress}
-      hitSlop={8}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       style={({ pressed }) => ({
-        flexDirection: 'row', alignItems: 'center', minHeight: theme.hitTarget, minWidth: theme.hitTarget,
-        justifyContent: 'center', paddingHorizontal: theme.space.sm, borderRadius: theme.radius.md,
-        backgroundColor: pressed ? theme.colors.surfacePressed : 'transparent'
+        width: size, height: size, alignItems: 'center', justifyContent: 'center',
+        borderRadius: theme.desktop ? theme.radius.md : theme.radius.full,
+        backgroundColor: pressed || hovered ? theme.colors.surfacePressed : 'transparent',
+        opacity: disabled ? 0.45 : 1
       })}
     >
-      <Text maxFontSizeMultiplier={BAR_MAX_SCALE} style={[theme.type.title, { color: ios ? theme.colors.textAccent : theme.colors.textPrimary }]}>
-        {ios ? '‹' : '←'}
-      </Text>
-      {showLabel && <Text maxFontSizeMultiplier={BAR_MAX_SCALE} style={[theme.type.label, { color: theme.colors.textAccent, marginLeft: theme.space.xs }]}>{label}</Text>}
+      <Icon name={icon} color={theme.colors.textPrimary} size={theme.desktop ? 18 : 22} />
     </Pressable>
   )
 }
@@ -115,11 +141,14 @@ interface ButtonProps {
   title: string
   onPress(): void
   variant?: ButtonVariant
+  icon?: IconName
   disabled?: boolean
+  /** Stretch to the container's width: the sidebar's New session. */
+  block?: boolean
   accessibilityLabel?: string
 }
 
-export function Button({ title, onPress, variant = 'secondary', disabled = false, accessibilityLabel }: ButtonProps) {
+export function Button({ title, onPress, variant = 'secondary', icon, disabled = false, block = false, accessibilityLabel }: ButtonProps) {
   const theme = useTheme()
   const [hovered, setHovered] = useState(false)
   const { colors } = theme
@@ -127,12 +156,13 @@ export function Button({ title, onPress, variant = 'secondary', disabled = false
     const active = pressed || hovered
     switch (variant) {
       case 'primary': return active ? colors.accentFillPressed : colors.accentFill
-      case 'secondary': return active ? colors.borderSubtle : colors.surfacePressed
+      case 'secondary': return active ? colors.surfacePressed : 'transparent'
       case 'quiet': return active ? colors.surfacePressed : 'transparent'
       case 'danger': return active ? colors.surfacePressed : colors.dangerSurface
     }
   }
   const ink = variant === 'primary' ? colors.textOnAccent : variant === 'danger' ? colors.dangerText : variant === 'quiet' ? colors.textAccent : colors.textPrimary
+  const height = theme.desktop ? 36 : Math.max(40, theme.hitTarget - 4)
   return (
     <Pressable
       accessibilityRole="button"
@@ -141,20 +171,25 @@ export function Button({ title, onPress, variant = 'secondary', disabled = false
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
+      hitSlop={Math.max(0, (theme.hitTarget - height) / 2)}
       style={({ pressed }) => ({
-        minHeight: theme.hitTarget,
-        paddingHorizontal: theme.space.lg,
-        paddingVertical: theme.space.sm,
-        borderRadius: theme.radius.md,
+        minHeight: height,
+        paddingHorizontal: variant === 'quiet' ? theme.space.md : theme.space.lg + 2,
+        borderRadius: theme.radius.full,
+        borderWidth: variant === 'secondary' ? 1 : 0,
+        borderColor: colors.borderQuiet,
+        flexDirection: 'row',
+        gap: theme.space.sm,
         alignItems: 'center',
         justifyContent: 'center',
-        alignSelf: 'flex-start',
+        alignSelf: block ? 'stretch' : 'flex-start',
         backgroundColor: fill(pressed),
         // Disabled controls are exempt from WCAG contrast; they fade as a whole.
         opacity: disabled ? 0.45 : 1
       })}
     >
-      <Text style={[theme.type.label, { color: ink, textAlign: 'center' }]}>{title}</Text>
+      {icon && <Icon name={icon} color={ink} size={16} />}
+      <Text style={[theme.type.label, { color: ink, textAlign: 'center', fontWeight: variant === 'primary' ? '600' : '500' }]}>{title}</Text>
     </Pressable>
   )
 }
@@ -299,7 +334,7 @@ export function Banner({ tone = 'info', message, children }: PropsWithChildren<{
       accessibilityLiveRegion="polite"
       style={{
         flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space.sm,
-        backgroundColor: surface, borderRadius: theme.radius.lg,
+        backgroundColor: surface, borderRadius: theme.radius.chip,
         paddingHorizontal: theme.space.lg, paddingVertical: theme.space.md
       }}
     >
@@ -323,11 +358,13 @@ interface ComposerProps {
   onSend(): void
   canSend: boolean
   editable: boolean
+  /** Names the host in the placeholder on desktop, where the sidebar can switch hosts. */
+  hostName?: string
 }
 
 const COMPOSER_MAX_LINES = 8
 
-export function Composer({ value, onChangeText, onSend, canSend, editable }: ComposerProps) {
+export function Composer({ value, onChangeText, onSend, canSend, editable, hostName }: ComposerProps) {
   const theme = useTheme()
   const styles = useStyles(composerStyles)
   const [focused, setFocused] = useState(false)
@@ -338,10 +375,12 @@ export function Composer({ value, onChangeText, onSend, canSend, editable }: Com
       <View style={[styles.card, focused && styles.focused]}>
         <TextInput
           accessibilityLabel="Message"
-          placeholder="Message"
+          placeholder={theme.desktop && hostName ? `Message ${hostName}` : 'Message'}
           placeholderTextColor={theme.colors.textTertiary}
           selectionColor={theme.colors.accentFill}
           multiline
+          // react-native-web gives a multiline field two rows; the mockup has one, growing as you type.
+          {...(theme.desktop ? { numberOfLines: 1 } : {})}
           value={value}
           onChangeText={onChangeText}
           editable={editable}
@@ -361,23 +400,101 @@ export function Composer({ value, onChangeText, onSend, canSend, editable }: Com
             { backgroundColor: canSend ? (pressed ? theme.colors.accentFillPressed : theme.colors.accentFill) : theme.colors.surfacePressed }
           ]}
         >
-          {/* An icon, not text: it keeps its size inside the fixed circle. */}
-          <Text allowFontScaling={false} importantForAccessibility="no" style={[theme.type.bodyStrong, { color: canSend ? theme.colors.textOnAccent : theme.colors.textTertiary }]}>↑</Text>
+          <Icon name="send" color={canSend ? theme.colors.textOnAccent : theme.colors.textTertiary} size={18} strokeWidth={2.2} />
         </Pressable>
       </View>
+      {theme.desktop && <Text style={styles.hint}>Enter to send · Shift+Enter for a new line</Text>}
     </View>
   )
 }
 
 const composerStyles = (t: Theme) => StyleSheet.create({
-  dock: { width: '100%', maxWidth: t.layout.readingWidth, alignSelf: 'center', paddingHorizontal: t.space.md, paddingBottom: t.space.md, paddingTop: t.space.xs },
+  dock: {
+    width: '100%', maxWidth: t.layout.readingWidth + 2 * t.space.lg, alignSelf: 'center',
+    paddingHorizontal: t.space.lg, paddingBottom: t.desktop ? t.space.lg : t.space.md, paddingTop: t.space.sm, gap: t.space.xs
+  },
   card: {
     flexDirection: 'row', alignItems: 'flex-end', gap: t.space.sm,
-    backgroundColor: t.colors.surfaceRaised, borderRadius: t.radius.xl,
-    borderWidth: 1, borderColor: t.colors.borderSubtle, boxShadow: t.elevation.raised,
-    paddingLeft: t.space.lg, paddingRight: t.space.sm, paddingVertical: t.space.sm
+    backgroundColor: t.colors.surfaceRaised, borderRadius: t.radius.composer,
+    borderWidth: 1, borderColor: t.colors.borderSubtle,
+    paddingLeft: t.space.lg, paddingRight: 6, paddingVertical: 6
   },
-  focused: { borderColor: t.colors.focusRing, boxShadow: `${t.elevation.raised}, 0 0 0 1px ${t.colors.focusRing}` },
-  input: { ...t.type.body, color: t.colors.textPrimary, flex: 1, paddingVertical: t.space.xs, minHeight: t.hitTarget - t.space.sm },
-  send: { width: 36, height: 36, borderRadius: t.radius.full, alignItems: 'center', justifyContent: 'center' }
+  focused: { borderColor: t.colors.focusRing, boxShadow: `0 0 0 1px ${t.colors.focusRing}` },
+  input: { ...t.type.body, color: t.colors.textPrimary, flex: 1, paddingVertical: 7, minHeight: 36 },
+  send: { width: 36, height: 36, borderRadius: t.radius.full, alignItems: 'center', justifyContent: 'center' },
+  hint: { ...t.type.caption, color: t.colors.textTertiary, textAlign: 'center' }
+})
+
+// ---------------------------------------------------------------------------------------------
+// Sidebar (desktop)
+
+/** The sidebar's head: the mark, the host and its connection, then New session and search. */
+export function SidebarHeader({ hostName, connected, onNew, newDisabled, onHosts }: {
+  hostName: string; connected: boolean; onNew(): void; newDisabled: boolean; onHosts(): void
+}) {
+  const theme = useTheme()
+  const styles = useStyles(sidebarStyles)
+  return (
+    <View style={styles.head}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${hostName}, ${connected ? 'connected' : 'not connected'}. Switch host`} onPress={onHosts} style={({ pressed }) => [styles.host, pressed && styles.pressed]}>
+        <Image source={MARK} style={[styles.mark, { tintColor: theme.colors.textPrimary }]} accessibilityIgnoresInvertColors />
+        <View style={styles.hostText}>
+          <Text numberOfLines={1} style={styles.hostName}>{hostName}</Text>
+          <View style={styles.status}>
+            <View style={[styles.dot, { backgroundColor: connected ? theme.colors.accentFill : theme.colors.textTertiary }]} />
+            <Text style={styles.statusText}>{connected ? 'Connected' : 'Offline'}</Text>
+          </View>
+        </View>
+        <Icon name="chevronDown" color={theme.colors.textTertiary} size={16} />
+      </Pressable>
+      <Button title="New session" icon="plus" variant="secondary" block onPress={onNew} disabled={newDisabled} />
+    </View>
+  )
+}
+
+/** A compact row for the desktop sidebar: one line, the age at the end. */
+export function SidebarRow({ title, meta, selected = false, onPress }: { title: string; meta?: string; selected?: boolean; onPress(): void }) {
+  const theme = useTheme()
+  const styles = useStyles(sidebarStyles)
+  const [hovered, setHovered] = useState(false)
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      style={({ pressed }) => [styles.row, (pressed || hovered) && styles.pressed, selected && styles.selected]}
+    >
+      <Text numberOfLines={1} style={[styles.rowTitle, selected && styles.rowTitleSelected]}>{title}</Text>
+      {meta !== undefined && <Text style={[theme.type.caption, { color: theme.colors.textTertiary }]}>{meta}</Text>}
+    </Pressable>
+  )
+}
+
+export function SectionLabel({ children }: { children: string }) {
+  const styles = useStyles(sidebarStyles)
+  return <Text accessibilityRole="header" style={styles.section}>{children}</Text>
+}
+
+// The maintainer's mark (design 0003 §3): one alpha mask, tinted with the text colour per scheme.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves image assets through require
+const MARK = require('../../assets/mark.png') as number
+
+const sidebarStyles = (t: Theme) => StyleSheet.create({
+  head: { gap: t.space.md, paddingHorizontal: t.space.md, paddingTop: t.space.lg, paddingBottom: t.space.sm },
+  host: { flexDirection: 'row', alignItems: 'center', gap: t.space.sm + 2, minHeight: 40, paddingHorizontal: t.space.sm, borderRadius: t.radius.md },
+  mark: { width: 24, height: 24 },
+  hostText: { flex: 1, minWidth: 0 },
+  hostName: { ...t.type.small, fontWeight: '600', color: t.colors.textPrimary },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  statusText: { ...t.type.caption, color: t.colors.textTertiary },
+  row: { flexDirection: 'row', alignItems: 'center', gap: t.space.sm, paddingHorizontal: t.space.sm, paddingVertical: t.space.sm, borderRadius: t.radius.md, minHeight: 36 },
+  pressed: { backgroundColor: t.colors.surfacePressed },
+  selected: { backgroundColor: t.colors.surfaceSelected },
+  rowTitle: { ...t.type.small, color: t.colors.textPrimary, flex: 1 },
+  rowTitleSelected: { fontWeight: '600' },
+  section: { ...t.type.caption, fontWeight: '600', color: t.colors.textTertiary, paddingHorizontal: t.space.sm, paddingTop: t.space.md, paddingBottom: t.space.xs }
 })

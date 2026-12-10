@@ -1,4 +1,4 @@
-// Spike #3 prototype: Xolo's design tokens. Throwaway code; the design is docs/design/0003.
+// Spike #3 prototype (second run): Xolo's design tokens. Throwaway code; the design is docs/design/0003.
 //
 // Three layers. The palette holds raw values and is never read by a screen. Roles name what a colour
 // is for and pick a palette value per scheme; screens and the DOM transcript read only roles.
@@ -6,36 +6,47 @@
 
 export const palette = {
   white: '#FFFFFF',
-  black: '#000000',
-  neutral50: '#F7F7F8',
-  neutral100: '#EFEFF1',
-  neutral200: '#E3E3E7',
-  neutral300: '#CDCDD3',
-  neutral400: '#8A8A94',
-  neutral500: '#6B6B75',
-  neutral600: '#55555E',
-  neutral700: '#3E3E45',
-  neutral800: '#2A2A30',
-  neutral850: '#202024',
-  neutral900: '#18181B',
-  neutral950: '#111113',
-  jade50: '#E9F5F1',
-  jade100: '#CFEBE2',
-  jade300: '#73C5AD',
-  jade400: '#4BB094',
-  jade500: '#239076',
-  jade600: '#18735E',
-  jade700: '#125C4B',
-  jade900: '#0A2620',
-  jade950: '#06201A',
-  red50: '#FEF3F2',
-  red300: '#FDA29B',
-  red600: '#C2281C',
-  red950: '#2B1210',
-  amber50: '#FFF7E6',
-  amber300: '#F5C451',
-  amber700: '#8A5800',
-  amber950: '#2A200C'
+  // Stone: the cool neutrals of tile B (design 0003 §3).
+  stone50: '#F5F5F2',
+  stone100: '#EDEEEA',
+  stone150: '#E9ECEA',
+  stone175: '#ECEEEC',
+  stone200: '#E2E3DF',
+  stone250: '#E1E4DF',
+  stone300: '#D5D7D2',
+  stone450: '#7C8285',
+  stone600: '#62676A',
+  stone700: '#3F4547',
+  stone900: '#1B1D1E',
+  // Obsidian: the dark neutrals.
+  obsidian950: '#111415',
+  obsidian925: '#161A1B',
+  obsidian900: '#1A1E1F',
+  obsidian875: '#191D1E',
+  obsidian850: '#1F2526',
+  obsidian825: '#232A2B',
+  obsidian800: '#262B2C',
+  obsidian750: '#343A3B',
+  obsidian500: '#6B7476',
+  obsidian300: '#99A2A3',
+  obsidian200: '#C3C9CA',
+  obsidian100: '#E8ECEC',
+  // Xiuhitl: turquoise, the one accent.
+  turquoise50: '#E1EEEC',
+  turquoise700: '#2B7470',
+  turquoise800: '#215B58',
+  turquoise300: '#7DC4BC',
+  turquoise200: '#9AD3CC',
+  turquoise900: '#1C2E2D',
+  turquoise950: '#0B1A19',
+  red50: '#F8EAE7',
+  red700: '#A3392B',
+  red300: '#F0A496',
+  red950: '#2A1916',
+  amber50: '#FBF1DC',
+  amber700: '#7F5600',
+  amber300: '#E8B75A',
+  amber950: '#2A2110'
 } as const
 
 export type ColorScheme = 'light' | 'dark'
@@ -44,27 +55,36 @@ export type ColorScheme = 'light' | 'dark'
 export interface ColorRoles {
   /** The screen behind everything. */
   canvas: string
-  /** A quieter area on the canvas: the sidebar, the user's messages, code blocks. */
+  /** A quieter area on the canvas: the desktop sidebar. */
   surfaceSubtle: string
-  /** What floats: sheets, dialogs, menus, the composer. */
+  /** What floats or holds a control: the composer, cards, sheets, dialogs, menus. */
   surfaceRaised: string
   /** A pressed or hovered row or quiet button. */
   surfacePressed: string
-  /** The selected row: the open session in the sidebar. */
+  /** The selected row: the open session in the sidebar. Neutral: the accent stays rare. */
   surfaceSelected: string
+  /** The user's messages. */
+  surfaceBubble: string
+  /** Code blocks and inline code. */
+  surfaceCode: string
+  /** Tool-call chips: the accent at 12% on the canvas. */
+  surfaceTool: string
   textPrimary: string
+  /** Body text one step quieter: tool chips, secondary buttons' icons. */
   textSecondary: string
-  /** Placeholders and the least important meta text; still AA on every surface. */
+  /** Meta text, placeholders and section labels; still AA on every surface it sits on. */
   textTertiary: string
   /** Links and accent-coloured text. */
   textAccent: string
-  /** Text on `accentFill`. */
+  /** Text and icons on `accentFill`. */
   textOnAccent: string
-  /** Hairlines between rows and around cards: decorative, no contrast requirement. */
+  /** Hairlines between areas and around cards: decorative, no contrast requirement. */
   borderSubtle: string
-  /** The edge of a control the user must find (text field, switch track): 3:1 on its surface. */
+  /** The outline of a quiet button (Deny, New session): decorative, its label identifies it. */
+  borderQuiet: string
+  /** The edge of a control only its edge identifies (a text field): 3:1 on its surface. */
   borderControl: string
-  /** The one accent: the primary button, the send button, the selected indicator. */
+  /** The one accent: the primary action, the send button, the fret, the connected dot. */
   accentFill: string
   accentFillPressed: string
   /** The keyboard focus ring: 3:1 against every surface it sits on. */
@@ -77,42 +97,50 @@ export interface ColorRoles {
 
 export const colorRoles: Record<ColorScheme, ColorRoles> = {
   light: {
-    canvas: palette.white,
-    surfaceSubtle: palette.neutral50,
+    canvas: palette.stone50,
+    surfaceSubtle: palette.stone100,
     surfaceRaised: palette.white,
-    surfacePressed: palette.neutral100,
-    surfaceSelected: palette.jade50,
-    textPrimary: palette.neutral900,
-    textSecondary: palette.neutral600,
-    textTertiary: palette.neutral500,
-    textAccent: palette.jade600,
+    surfacePressed: palette.stone200,
+    surfaceSelected: palette.stone250,
+    surfaceBubble: palette.stone150,
+    surfaceCode: palette.stone175,
+    surfaceTool: palette.turquoise50,
+    textPrimary: palette.stone900,
+    textSecondary: palette.stone700,
+    textTertiary: palette.stone600,
+    textAccent: palette.turquoise700,
     textOnAccent: palette.white,
-    borderSubtle: palette.neutral200,
-    borderControl: palette.neutral400,
-    accentFill: palette.jade600,
-    accentFillPressed: palette.jade700,
-    focusRing: palette.jade500,
-    dangerText: palette.red600,
+    borderSubtle: palette.stone200,
+    borderQuiet: palette.stone300,
+    borderControl: palette.stone450,
+    accentFill: palette.turquoise700,
+    accentFillPressed: palette.turquoise800,
+    focusRing: palette.turquoise700,
+    dangerText: palette.red700,
     dangerSurface: palette.red50,
     warningText: palette.amber700,
     warningSurface: palette.amber50
   },
   dark: {
-    canvas: palette.neutral950,
-    surfaceSubtle: palette.neutral900,
-    surfaceRaised: palette.neutral850,
-    surfacePressed: palette.neutral800,
-    surfaceSelected: palette.jade950,
-    textPrimary: '#EDEDEF',
-    textSecondary: '#ABABB4',
-    textTertiary: '#8E8E98',
-    textAccent: palette.jade300,
-    textOnAccent: palette.jade900,
-    borderSubtle: palette.neutral800,
-    borderControl: palette.neutral500,
-    accentFill: palette.jade400,
-    accentFillPressed: palette.jade300,
-    focusRing: palette.jade300,
+    canvas: palette.obsidian950,
+    surfaceSubtle: palette.obsidian925,
+    surfaceRaised: palette.obsidian900,
+    surfacePressed: palette.obsidian800,
+    surfaceSelected: palette.obsidian825,
+    surfaceBubble: palette.obsidian850,
+    surfaceCode: palette.obsidian875,
+    surfaceTool: palette.turquoise900,
+    textPrimary: palette.obsidian100,
+    textSecondary: palette.obsidian200,
+    textTertiary: palette.obsidian300,
+    textAccent: palette.turquoise300,
+    textOnAccent: palette.turquoise950,
+    borderSubtle: palette.obsidian800,
+    borderQuiet: palette.obsidian750,
+    borderControl: palette.obsidian500,
+    accentFill: palette.turquoise300,
+    accentFillPressed: palette.turquoise200,
+    focusRing: palette.turquoise300,
     dangerText: palette.red300,
     dangerSurface: palette.red950,
     warningText: palette.amber300,
@@ -151,7 +179,8 @@ export const fontFamilies = {
 /** A 4 dp grid. */
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const
 
-export const radius = { sm: 6, md: 10, lg: 14, xl: 20, full: 999 } as const
+/** Round, as tile B: chips 14, cards 18, bubbles 20, the composer 24, buttons are pills. */
+export const radius = { sm: 6, md: 10, chip: 14, card: 18, bubble: 20, composer: 24, full: 999 } as const
 
 /** Flat by default: only what floats over content casts a shadow. */
 export const elevation = {
@@ -168,7 +197,7 @@ export const layout = {
   readingWidth: 720,
   /** Forms such as add-host. */
   formWidth: 560,
-  sidebarWidth: 300,
+  sidebarWidth: 264,
   /** At and above this window width the session list stays beside the session (PRD R58). */
   wideBreakpoint: 768,
   /** Minimum hit target per platform. */

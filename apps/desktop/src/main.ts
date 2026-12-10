@@ -79,8 +79,8 @@ async function serveTrustedHalf(): Promise<void> {
 
 async function openWindow(): Promise<void> {
   const win = new BrowserWindow({
-    width: 1000,
-    height: 760,
+    width: 1280,
+    height: 800,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,

@@ -3,6 +3,7 @@
 import type { AppApi, HostSummary } from '@xolo/data'
 import type { ConnectionState, GatewayEvent, ServerRequest } from '@xolo/hermes-client/gateway'
 import type { AuthState, HostApi, HostId } from '@xolo/hermes-client/host'
+import type { TranscriptDomItem } from '../screens/transcript/transcript-dom'
 import type { Gateway } from '../state/gateway'
 import type { StoresPlatform } from '../state/provider'
 
@@ -23,33 +24,48 @@ const SESSIONS = [
   { id: 's1', title: 'Flaky upload test in CI', preview: 'The retry wrapper hides the real failure: the upload resolves before the server writes the file.', last_active_at: minutesAgo(3) },
   { id: 's2', title: 'Plan the kitchen renovation budget', preview: 'Cabinets are the biggest line. Here is a table with three options and their totals.', last_active_at: minutesAgo(52) },
   { id: 's3', title: 'Summarise the Q3 reading list', preview: 'Seven books, grouped by theme, with a one-line takeaway for each.', last_active_at: minutesAgo(60 * 5) },
-  { id: 's4', title: 'Rust lifetimes question', preview: 'The borrow ends at the last use, not at the end of the block (non-lexical lifetimes).', last_active_at: minutesAgo(60 * 26) },
+  { id: 's4', title: 'Rust lifetimes question', preview: 'The borrow ends at the last use, not at the end of the block (non-lexical lifetimes).', last_active_at: minutesAgo(60 * 24) - 60 },
   { id: 's5', title: 'Draft a reply to the landlord', preview: 'A short, firm message that cites the lease clause about repairs.', last_active_at: minutesAgo(60 * 24 * 3) },
-  { id: 's6', title: 'Untitled', preview: 'Hello! What can I help you with today?', last_active_at: minutesAgo(60 * 24 * 9) }
+  { id: 's6', title: 'Compare two standing desks', preview: 'The cheaper frame wobbles above 110 cm; the other does not.', last_active_at: minutesAgo(60 * 24 * 6) }
 ]
 
-const REPLY = `The retry hides the real failure. \`uploadFile()\` resolves when the request is **sent**, not when the server has written the file, so the next step sometimes reads a file that is not there yet.
-
-Wait for the server's acknowledgement instead:
+const REPLY = `The retry hides the real failure. \`uploadFile()\` resolves when the request is sent, not when the file is written, so in CI the next step can read it too early. Wait for the server's acknowledgement instead, and drop the \`retry(3)\` wrapper.
 
 \`\`\`ts
 const receipt = await uploadFile(path)
-await receipt.committed // resolves once the file is on disk
-expect(await storage.exists(receipt.key)).toBe(true)
-\`\`\`
+await receipt.committed
+\`\`\``
 
-| Run | Before | After |
-| --- | --- | --- |
-| Local, 200 runs | 6 failures | 0 |
-| CI, 50 runs | 9 failures | 0 |
-
-Then drop the \`retry(3)\` wrapper: it only made the failure rarer. See [the upload docs](https://example.com/docs/upload) for \`committed\`.`
-
+// The conversation of the approved mockups (docs/design/0003-design-language/).
 const MESSAGES = [
-  { role: 'user', text: 'The upload test fails about one run in ten on CI, never locally. It is wrapped in retry(3). What is going on?' },
+  { role: 'user', text: 'Why does the upload test only fail in CI?' },
   { role: 'assistant', text: REPLY },
-  { role: 'user', text: 'Makes sense. Can you also check the download test for the same race?' }
+  { role: 'user', text: 'Fix it and run the test 50 times.' }
 ]
+
+/** The mockup's tool rows, approval and status, which the Phase 0 transcript does not model yet. */
+export function demoExtras(items: TranscriptDomItem[]): TranscriptDomItem[] {
+  if (!demoMode) return items
+  const users = items.filter(item => item.kind === 'message' && item.role === 'user')
+  if (users.length < 2 || users[0]?.text !== MESSAGES[0]?.text) return items
+  const out: TranscriptDomItem[] = []
+  for (const item of items) {
+    out.push(item)
+    if (item === users[0]) {
+      out.push(
+        { id: 'tool-1', kind: 'tool', icon: 'file', text: 'Read upload.ts and upload.test.ts' },
+        { id: 'tool-2', kind: 'tool', icon: 'terminal', text: 'Ran the upload test · passed' },
+        { id: 'tool-3', kind: 'tool', icon: 'search', text: 'Searched src/ for \u201ccommitted\u201d · 2 results' }
+      )
+    }
+  }
+  out.push(
+    { id: 'tool-4', kind: 'tool', icon: 'pencil', text: 'Edited upload.test.ts · +3 \u22122' },
+    { id: 'approval-1', kind: 'approval', text: 'Run a command?', command: 'pnpm vitest run upload --repeat 50' },
+    { id: 'status-1', kind: 'status', text: 'Waiting for your approval' }
+  )
+  return out
+}
 
 export function demoApi(): AppApi {
   const unused = async (): Promise<never> => { throw new Error('Not in the demo.') }

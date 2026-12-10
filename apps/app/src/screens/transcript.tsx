@@ -5,6 +5,7 @@ import { Platform } from 'react-native'
 import { cssVariables } from '../design/css-variables'
 import { useTheme } from '../design/theme'
 import type { TranscriptItem } from '../state/transcript'
+import { demoExtras } from '../prototype/demo'
 import TranscriptDom, { type TranscriptDomItem } from './transcript/transcript-dom'
 
 const STATUS: Record<NonNullable<Extract<TranscriptItem, { kind: 'message' }>['status']>, string> = {
@@ -21,7 +22,7 @@ export function Transcript({ items }: { items: readonly TranscriptItem[] }) {
     ...cssVariables(theme),
     '--xolo-root-size': `${16 * (Platform.OS === 'ios' ? theme.fontScale : 1)}px`
   }), [theme])
-  const domItems = useMemo(() => items.map((item): TranscriptDomItem => item.kind === 'notice'
+  const domItems = useMemo(() => demoExtras(items.map((item): TranscriptDomItem => item.kind === 'notice'
     ? { id: item.id, kind: 'notice', text: item.text }
     : {
         id: item.id,
@@ -30,7 +31,7 @@ export function Transcript({ items }: { items: readonly TranscriptItem[] }) {
         text: item.text,
         streaming: item.status === 'streaming',
         ...(item.status ? { status: STATUS[item.status] } : {})
-      }), [items])
+      })), [items])
   return (
     <TranscriptDom
       items={domItems}
