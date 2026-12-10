@@ -1,0 +1,25 @@
+:root {
+  background-color: var(--xolo-color-canvas);
+  font-family: var(--xolo-font-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--xolo-color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Text fields use their edge for focus (design 0003 §7.4). */
+:is(
+  input:not([type]), input[type='text'], input[type='password'], input[type='email'],
+  input[type='tel'], input[type='search'], input[type='url'], textarea
+):focus {
+  outline: none;
+  border-color: var(--xolo-color-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

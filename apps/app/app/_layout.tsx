@@ -1,9 +1,12 @@
 import type { AppApi } from '@xolo/data'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useState } from 'react'
+import { setBackgroundColorAsync } from 'expo-system-ui'
+import { useEffect, useState } from 'react'
+import { Platform } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { demoApi, demoMode, demoPlatform } from '../src/demo'
+import { ThemeProvider, useTheme } from '../src/design/theme'
 import { createRuntimeApi } from '../src/runtime/app-api'
 import * as platform from '../src/runtime/platform'
 import { Notice, Screen } from '../src/screens/components'
@@ -24,11 +27,22 @@ export function createRoot(): Root {
 }
 
 export default function RootLayout() {
+  return <ThemeProvider><RootContent /></ThemeProvider>
+}
+
+function RootContent() {
   const [root] = useState(createRoot)
   const { api } = root
+  const { colors: { canvas }, scheme } = useTheme()
+  useEffect(() => {
+    if (Platform.OS === 'web') return
+    void setBackgroundColorAsync(canvas).catch(() => {
+      // The safe area view still paints the themed canvas if the native window is unavailable.
+    })
+  }, [canvas])
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
-      <StatusBar style="dark" />
+    <SafeAreaView style={{ flex: 1, backgroundColor: canvas }}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       {api ? (
         <StoresProvider api={api} platform={root.platform}>
           <Stack screenOptions={{ headerShown: false }} />

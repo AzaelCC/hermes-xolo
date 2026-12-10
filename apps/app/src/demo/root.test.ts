@@ -13,6 +13,7 @@ vi.mock('../runtime/platform', () => ({
 // Importing the route reaches native modules the test environment does not provide.
 vi.mock('expo-router', () => ({ Stack: () => null }))
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }))
+vi.mock('expo-system-ui', () => ({ setBackgroundColorAsync: vi.fn() }))
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: () => null }))
 
 import { createRoot } from '../../app/_layout'
