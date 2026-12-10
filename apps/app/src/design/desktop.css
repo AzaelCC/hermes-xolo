@@ -34,15 +34,6 @@ div:has(> input[role='switch']:focus-visible) {
   border-color: var(--xolo-color-focus-ring);
 }
 
-/* The approved JPG marks blend their opaque backgrounds into the sidebar. */
-[data-xolo-host-mark='light'] {
-  mix-blend-mode: multiply;
-}
-
-[data-xolo-host-mark='dark'] {
-  mix-blend-mode: screen;
-}
-
 /* Size the draft to its wrapped lines. The empty field keeps one row even with a long host name. */
 textarea[data-xolo-composer]:not(:placeholder-shown) {
   field-sizing: content;

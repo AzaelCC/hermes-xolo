@@ -29,8 +29,11 @@ export const iconPalette = {
   dark: { canvas: '#111415', textPrimary: '#E8ECEC' }
 }
 
-/** The black the monochrome layers and the tinted icon use: each platform applies its own tint. */
+/** Android's monochrome layer: the platform reads only its transparency and applies its own tint. */
 const maskInk = '#000000'
+
+/** iOS's tinted icon: a light glyph takes the tint, a dark one stays dark on iOS's own backdrop. */
+const tintedInk = '#FFFFFF'
 
 /** Android's adaptive icon: the visible 72 dp of a 108 dp canvas, and the safe circle inside it. */
 const SAFE_CIRCLE = 66 / 108
@@ -61,8 +64,8 @@ export const renders = [
     size: 1024,
     fit: { height: 0.68 },
     background: null,
-    ink: maskInk,
-    use: "Expo ios.icon.tinted: iOS tints the ink (#69)"
+    ink: tintedInk,
+    use: "Expo ios.icon.tinted: iOS tints the light glyph (#69)"
   },
   {
     file: 'apps/app/assets/adaptive-icon.png',
