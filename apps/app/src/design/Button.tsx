@@ -26,6 +26,7 @@ export function Button({
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const [hovered, setHovered] = useState(false)
+  const canHover = theme.desktop && variant === 'quiet'
   const minHeight = theme.desktop ? 36 : 40
   const extraTarget = Math.max(0, (theme.hitTarget - minHeight) / 2)
 
@@ -36,12 +37,12 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      onHoverIn={theme.desktop ? () => setHovered(true) : undefined}
-      onHoverOut={theme.desktop ? () => setHovered(false) : undefined}
+      onHoverIn={canHover ? () => setHovered(true) : undefined}
+      onHoverOut={canHover ? () => setHovered(false) : undefined}
       hitSlop={extraTarget}
       style={({ pressed }) => [
         styles.button, { minHeight }, styles[variant], block && styles.block,
-        !disabled && variant !== 'danger' && (pressed || hovered) && (variant === 'primary' ? styles.primaryActive : styles.active),
+        !disabled && variant !== 'danger' && (pressed || (canHover && hovered)) && (variant === 'primary' ? styles.primaryActive : styles.active),
         disabled && styles.disabled
       ]}
     >

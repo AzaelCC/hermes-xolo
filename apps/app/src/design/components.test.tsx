@@ -40,7 +40,7 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
         <Button title="Remove host" variant="danger" onPress={onPress} />
         <ListRow title="Release planning" subtitle="Review the checklist." meta="2m" selected onPress={onPress} />
         <TextField label="Host address" error="Enter an address." onChangeText={onChangeText} />
-        <TextField label="Host name" value="Studio" editable={false} />
+        <TextField label="Host name" value="Studio" editable={false} readOnly={false} />
         <SwitchRow label="Keep awake" value onValueChange={onToggle} />
         <SwitchRow label="Auto-connect" value={false} onValueChange={onToggle} disabled />
         <Banner message="Connected to Studio." />
@@ -69,7 +69,7 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
   expect(secondary).toHaveStyle({ borderColor: colors.borderQuiet, opacity: 0.45 })
   expect(screen.getByText('Refresh list')).toHaveStyle({ color: colors.textAccent })
   expect(screen.getByRole('button', { name: 'Remove host' })).toHaveStyle({ backgroundColor: colors.dangerSurface })
-  const row = screen.getByRole('button', { name: 'Release planning', selected: true })
+  const row = screen.getByRole('button', { name: 'Release planning, 2m, Review the checklist.', selected: true })
   expect(row).toHaveStyle({ backgroundColor: colors.surfaceSelected })
   expect(screen.getByText('Review the checklist.')).toHaveProp('numberOfLines', 2)
 
@@ -139,4 +139,39 @@ it('uses desktop bar and hover behaviour and keeps refreshing controls disabled'
   expect(row).toHaveStyle({ backgroundColor: colorRoles.light.surfaceSelected })
   await userEvent.setup().press(screen.getByRole('button', { name: 'Refresh', disabled: true }))
   expect(onRefresh).not.toHaveBeenCalled()
+})
+
+it('refreshes in place with Mod+R and removes the shortcut when the screen unmounts', async () => {
+  Object.assign(Platform, { OS: 'web' })
+  const target = new EventTarget()
+  vi.stubGlobal('window', target)
+  const onRefresh = vi.fn()
+  const page = (refreshing: boolean) => (
+    <ThemeProvider><Screen title="Hosts" refresh={{ refreshing, onRefresh }} /></ThemeProvider>
+  )
+  const { rerender, unmount } = await render(page(false))
+
+  function pressR(modifiers: Partial<KeyboardEvent> = {}) {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), {
+      key: 'r', ctrlKey: true, ...modifiers
+    })
+    target.dispatchEvent(event)
+    return event
+  }
+
+  expect(pressR({ shiftKey: true }).defaultPrevented).toBe(false)
+  expect(pressR({ altKey: true }).defaultPrevented).toBe(false)
+  expect(pressR({ ctrlKey: false }).defaultPrevented).toBe(false)
+  expect(onRefresh).not.toHaveBeenCalled()
+  expect(pressR().defaultPrevented).toBe(true)
+  expect(pressR({ ctrlKey: false, metaKey: true }).defaultPrevented).toBe(true)
+  expect(onRefresh).toHaveBeenCalledTimes(2)
+
+  expect(pressR({ repeat: true }).defaultPrevented).toBe(true)
+  await rerender(page(true))
+  expect(pressR().defaultPrevented).toBe(true)
+  expect(onRefresh).toHaveBeenCalledTimes(2)
+  await unmount()
+  expect(pressR().defaultPrevented).toBe(false)
+  expect(onRefresh).toHaveBeenCalledTimes(2)
 })

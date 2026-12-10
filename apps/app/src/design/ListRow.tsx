@@ -18,8 +18,7 @@ export function ListRow({ title, subtitle, meta, selected = false, onPress }: Li
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityHint={subtitle}
+      accessibilityLabel={[title, meta, subtitle].filter(Boolean).join(', ')}
       accessibilityState={{ selected }}
       onPress={onPress}
       onHoverIn={desktop ? () => setHovered(true) : undefined}

@@ -16,7 +16,7 @@ export function TextField({
   const styles = useStyles(makeStyles)
   const [focused, setFocused] = useState(false)
   const descriptionId = useId()
-  const disabled = readOnly ?? (editable === false)
+  const disabled = readOnly === true || editable === false
   const description = error ?? hint
   usePoliteAnnouncement(error)
 
