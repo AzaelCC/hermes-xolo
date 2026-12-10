@@ -644,6 +644,7 @@ Settled by the maintainer on 2026-12-09, on #3: the composer keeps its hairline 
 blocks keep Shiki's default light and dark themes (§6.9). Themes derived from the roles may come
 later, as a task of their own.
 
+Still open:
 
 1. **The mark as a vector:** the bitmap is cut from the maintainer's sheet. The app-icon task draws
    the SVG.
