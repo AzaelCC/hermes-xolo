@@ -50,7 +50,7 @@ function packageRelease(target, metadataPath) {
     mkdirSync(work)
   } catch (error) {
     if (error.code !== 'EEXIST') throw error
-    throw new Error(`Desktop packaging directory is in use: ${work}. If no build is running, remove it and retry.`)
+    throw new Error(`Desktop packaging directory is in use: ${work}. If no build is running, remove it and retry.`, { cause: error })
   }
   let stage
   try {
