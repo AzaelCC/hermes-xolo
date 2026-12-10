@@ -1,6 +1,7 @@
 // Reads the tracker and prints what the planner needs (.claude/skills/plan/SKILL.md): the tasks
-// that can start now, the dependency waves, the critical path, triage findings, and the signals a
-// size estimate starts from. It only reads: GitHub through the `gh` CLI, design dates through git.
+// that can start now with their assessments, the dependency waves, the critical path, triage
+// findings, and the signals an assessment starts from. It only reads: GitHub through the `gh`
+// CLI, design dates through git.
 //
 //   node scripts/plan.mjs
 //
@@ -17,6 +18,13 @@ export const HOTSPOTS = ['package.json', 'pnpm-workspace.yaml', 'NOTICE', 'ARCHI
 
 /** The sections of the task form (.github/ISSUE_TEMPLATE/task.yml) a ready brief must fill. */
 export const REQUIRED_SECTIONS = ['Goal', 'Design', 'In scope', 'Shared files', 'Acceptance criteria', 'How to verify']
+
+/** The scales of a brief's assessment line, besides size (.claude/skills/plan/SKILL.md). */
+export const RATINGS = {
+  complexity: ['low', 'medium', 'high'],
+  ambiguity: ['low', 'medium', 'high'],
+  verification: ['strong', 'partial', 'weak']
+}
 
 export const TYPES = ['feature', 'task', 'bug', 'spike']
 export const STALE_DAYS = 7
@@ -91,7 +99,25 @@ export function linkedDocs(body) {
   return docPaths(sections.filter(name => !writes.includes(name)).map(name => brief[name]).join('\n'))
 }
 
-/** What a size estimate starts from. The planner reads the brief and the design; these are hints. */
+/**
+ * The ratings on the first line of a brief's Assessment section, such as
+ * `Size M · complexity high · ambiguity low · verification partial`, or null when that line is
+ * missing, incomplete or still the form's placeholder.
+ */
+export function assessment(body) {
+  const line = (parseBrief(body).Assessment ?? '').split('\n')[0].trim()
+  const size = /^Size\s+([SML])(?=\s|$)/i.exec(line)
+  if (!size) return null
+  const rated = { line, size: size[1].toUpperCase() }
+  for (const [name, scale] of Object.entries(RATINGS)) {
+    const value = new RegExp(`\\b${name}\\s+([a-z]+)(?=\\s|$)`, 'i').exec(line)?.[1].toLowerCase()
+    if (!scale.includes(value)) return null
+    rated[name] = value
+  }
+  return rated
+}
+
+/** What an assessment starts from. The planner reads the brief and the design; these are hints. */
 export function signals(body) {
   const brief = parseBrief(body)
   // Flags come from what the task does, not from what it leaves out or the context it cites.
@@ -273,6 +299,12 @@ export function triage(issues, prs, { now, exists, changedSince }) {
 
     const missing = REQUIRED_SECTIONS.filter(name => !brief[name])
     if (missing.length > 0) add(number, `\`agent-ready\` but the brief has no ${missing.join(', ')}`)
+    // An assessment shapes the slicing and the hand-off; once a PR exists, both have happened.
+    if (!prs.some(pr => pr.closes.includes(number))) {
+      const rated = assessment(issue.body)
+      if (!rated) add(number, '`agent-ready` but the brief has no assessment line')
+      else if (rated.ambiguity !== 'low') add(number, `\`agent-ready\` with ${rated.ambiguity} ambiguity`)
+    }
     for (const path of linkedDocs(issue.body)) {
       if (!exists(path)) add(number, `links ${path}, which is not on main`)
     }
@@ -382,7 +414,7 @@ const numeric = (a, b) => a.localeCompare(b, undefined, { numeric: true })
 
 function describe(issue) {
   const s = signals(issue.body)
-  const parts = []
+  const parts = [assessment(issue.body)?.line ?? 'not assessed']
   const designs = Object.entries(s.cited).map(
     ([path, sections]) => `design ${/\/(\d{4})-/.exec(path)?.[1] ?? path}${sections.map(x => ` §${x}`).join('')}`
   )
