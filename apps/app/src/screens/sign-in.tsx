@@ -3,8 +3,9 @@ import { HermesError, type Provider } from '@xolo/hermes-client/host'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Button, Text } from 'react-native'
 import { browserSignInHost } from '../state/auth'
+import { isMissingSecret } from '../state/hosts'
 import { useStores } from '../state/provider'
-import { Field, Notice, Screen } from './components'
+import { Field, MissingHeaderNotice, Notice, Screen } from './components'
 
 type ProviderState =
   | { kind: 'loading' | 'failed' }
@@ -24,10 +25,11 @@ function signInError(error: unknown): string {
 interface SignInScreenProps {
   host: HostSummary
   onOpenSessions(): void
+  onEditHost(): void
   onBack(): void
 }
 
-export function SignInScreen({ host, onOpenSessions, onBack }: SignInScreenProps) {
+export function SignInScreen({ host, onOpenSessions, onEditHost, onBack }: SignInScreenProps) {
   const { auth, hosts } = useStores()
   const { byHost, signingIn } = useSyncExternalStore(auth.subscribe, auth.getState)
   const { list } = useSyncExternalStore(hosts.subscribe, hosts.getState)
@@ -42,14 +44,21 @@ export function SignInScreen({ host, onOpenSessions, onBack }: SignInScreenProps
   const [cancelling, setCancelling] = useState(false)
   const [token, setToken] = useState('')
   const [error, setError] = useState<string>()
+  const [headerMissing, setHeaderMissing] = useState(false)
 
   useEffect(() => {
     let active = true
-    void auth.load(host.id).catch(() => {
-      if (active) setError('Xolo could not read this host’s sign-in state.')
+    // The host object is replaced when its saved settings change, including by an edit that fixes
+    // the missing value, so the load and the notice are retried after it.
+    setHeaderMissing(false)
+    setError(undefined)
+    void auth.load(host.id).catch((failure: unknown) => {
+      if (!active) return
+      if (isMissingSecret(failure)) setHeaderMissing(true)
+      else setError('Xolo could not read this host’s sign-in state.')
     })
     return () => { active = false }
-  }, [auth, host.id])
+  }, [auth, host])
 
   useEffect(() => {
     if (signedIn) return
@@ -58,6 +67,11 @@ export function SignInScreen({ host, onOpenSessions, onBack }: SignInScreenProps
       available => { if (active) setProviders({ kind: 'ready', providers: available }) },
       (failure: unknown) => {
         if (!active) return
+        if (isMissingSecret(failure)) {
+          // The notice and its Edit host replace the provider list until the value is entered.
+          setHeaderMissing(true)
+          return
+        }
         // The private deployment-token listener returns 401 for provider discovery.
         setProviders(failure instanceof HermesError && failure.detail.kind === 'unauthorized'
           ? { kind: 'ready', providers: [] }
@@ -65,12 +79,15 @@ export function SignInScreen({ host, onOpenSessions, onBack }: SignInScreenProps
       }
     )
     return () => { active = false }
-  }, [auth, host.id, retry, signedIn])
+  }, [auth, host, retry, signedIn])
 
   function browserSignIn(provider: string): void {
     setError(undefined)
     setToken('')
-    void auth.signInWithBrowser(host.id, provider).catch(failure => setError(signInError(failure)))
+    void auth.signInWithBrowser(host.id, provider).catch(failure => {
+      if (isMissingSecret(failure)) setHeaderMissing(true)
+      else setError(signInError(failure))
+    })
   }
 
   function cancelSignIn(): void {
@@ -83,14 +100,20 @@ export function SignInScreen({ host, onOpenSessions, onBack }: SignInScreenProps
   function tokenSignIn(): void {
     if (busy || !token.trim()) return
     setError(undefined)
+    const entered = token.trim()
     setToken('')
-    void auth.signInWithToken(host.id, token.trim()).catch(failure => setError(signInError(failure)))
+    void auth.signInWithToken(host.id, entered).catch(failure => {
+      if (isMissingSecret(failure)) setHeaderMissing(true)
+      else setError(signInError(failure))
+    })
   }
 
   return (
     <Screen title={`Sign in to ${host.displayName}`}>
       <Text>{host.baseUrl}</Text>
-      {signedIn ? (
+      {headerMissing ? (
+        <MissingHeaderNotice onEdit={onEditHost} />
+      ) : signedIn ? (
         <>
           <Text>{`Signed in as ${state.identity.displayName || state.identity.userId}.`}</Text>
           <Button title="Open sessions" onPress={onOpenSessions} />
@@ -144,7 +167,7 @@ export function SignInScreen({ host, onOpenSessions, onBack }: SignInScreenProps
       {browserHostId === host.id && (
         <Button title="Cancel" disabled={cancelling} onPress={cancelSignIn} />
       )}
-      {error && !signedIn && <Notice>{error}</Notice>}
+      {error && !signedIn && !headerMissing && <Notice>{error}</Notice>}
       <Button title="Back to hosts" onPress={onBack} />
     </Screen>
   )

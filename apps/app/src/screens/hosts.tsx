@@ -2,34 +2,48 @@ import type { HostSummary } from '@xolo/data'
 import type { HostId } from '@xolo/hermes-client/host'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Button, StyleSheet, Text, View } from 'react-native'
+import { isMissingSecret } from '../state/hosts'
 import { useStores } from '../state/provider'
 import { Notice, Screen } from './components'
 
 interface HostsScreenProps {
   onAdd(): void
+  onEdit(host: HostSummary): void
   onOpen(host: HostSummary): void
 }
 
-function HostSignInStatus({ hostId }: { hostId: HostId }) {
+function HostSignInStatus({ host }: { host: HostSummary }) {
   const { auth } = useStores()
+  const hostId = host.id
   const state = useSyncExternalStore(auth.subscribe, () => auth.getState().byHost.get(hostId))
   const [loadFailed, setLoadFailed] = useState(false)
+  const [missingHeader, setMissingHeader] = useState(false)
 
   useEffect(() => {
     let active = true
-    void auth.load(hostId).catch(() => { if (active) setLoadFailed(true) })
+    // An edit replaces the host object, so the status is read again once the value is entered.
+    setLoadFailed(false)
+    setMissingHeader(false)
+    void auth.load(hostId).catch((failure: unknown) => {
+      if (!active) return
+      // Design 0002 §5.1: a missing header value keeps the session from being built at all.
+      if (isMissingSecret(failure)) setMissingHeader(true)
+      else setLoadFailed(true)
+    })
     return () => { active = false }
-  }, [auth, hostId])
+  }, [auth, host, hostId])
 
   switch (state?.kind) {
     case 'signedIn': return <Text>Signed in</Text>
     case 'signedOut': return <Text>Signed out</Text>
     case 'expired': return <Text>Sign-in expired</Text>
-    default: return <Text>{loadFailed ? 'Sign-in status unavailable' : 'Checking sign-in status…'}</Text>
+    default:
+      if (missingHeader) return <Text>A header value is missing. Use Edit to enter it again.</Text>
+      return <Text>{loadFailed ? 'Sign-in status unavailable' : 'Checking sign-in status…'}</Text>
   }
 }
 
-export function HostsScreen({ onAdd, onOpen }: HostsScreenProps) {
+export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
   const { hosts } = useStores()
   const { list, secretsPersist } = useSyncExternalStore(hosts.subscribe, hosts.getState)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -96,7 +110,15 @@ export function HostsScreen({ onAdd, onOpen }: HostsScreenProps) {
                 onOpen(host)
               }} disabled={removing} />
               <Text>{host.baseUrl}</Text>
-              <HostSignInStatus hostId={host.id} />
+              <HostSignInStatus host={host} />
+              <Button
+                title={`Edit ${host.displayName}`}
+                onPress={() => {
+                  setConfirmRemove(undefined)
+                  onEdit(host)
+                }}
+                disabled={removing}
+              />
               {confirmRemove === host.id ? (
                 <>
                   <Text>{`Remove ${host.displayName} and its saved sign-in from this device?`}</Text>

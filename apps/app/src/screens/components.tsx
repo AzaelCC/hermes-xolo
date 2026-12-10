@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from 'react'
-import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
+import { Button, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
 
 interface ScreenProps {
   title: string
@@ -32,6 +32,16 @@ export function Field({ label, ...input }: TextInputProps & { label: string }) {
 
 export function Notice({ children }: { children: string }) {
   return <Text accessibilityRole="alert">{children}</Text>
+}
+
+/** Design 0002 §5.1: a stored header value is gone, and only an edit can bring it back. */
+export function MissingHeaderNotice({ onEdit }: { onEdit(): void }) {
+  return (
+    <>
+      <Notice>A custom header value for this host is missing. Edit the host and enter it again.</Notice>
+      <Button title="Edit host" onPress={onEdit} />
+    </>
+  )
 }
 
 const styles = StyleSheet.create({

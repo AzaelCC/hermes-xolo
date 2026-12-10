@@ -15,6 +15,7 @@ export default function SignInRoute() {
       key={host.id}
       host={host}
       onOpenSessions={() => router.replace({ pathname: '/sessions/[hostId]', params: { hostId: host.id } })}
+      onEditHost={() => router.push({ pathname: '/edit-host/[hostId]', params: { hostId: host.id } })}
       onBack={() => router.dismissTo('/')}
     />
   )

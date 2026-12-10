@@ -8,6 +8,7 @@ export default function HostsRoute() {
   return (
     <HostsScreen
       onAdd={() => router.push('/add-host')}
+      onEdit={host => router.push({ pathname: '/edit-host/[hostId]', params: { hostId: host.id } })}
       onOpen={host => {
         // A signed-in host opens on its sessions; any other on sign-in.
         const signedIn = auth.getState().byHost.get(host.id)?.kind === 'signedIn'

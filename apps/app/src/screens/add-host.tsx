@@ -1,4 +1,6 @@
-import { DataError, MAX_HEADERS, normalizeBaseUrl } from '@xolo/data'
+// Design 0002 §5.1 and §7.6: the add-host form, shared by adding a host and editing one. An edit is
+// prefilled from HostSummary, which never carries a header value, so every value is entered again.
+import { DataError, MAX_HEADERS, normalizeBaseUrl, type HostSummary } from '@xolo/data'
 import { useState } from 'react'
 import { Button, StyleSheet, Switch, Text, View } from 'react-native'
 import { useStores } from '../state/provider'
@@ -12,12 +14,20 @@ function allowsPlainHttp(input: string): boolean {
   }
 }
 
-export function AddHostScreen({ onBack }: { onBack(): void }) {
+interface HostFormScreenProps {
+  /** The saved host this form edits; absent when it adds one. */
+  host?: HostSummary
+  onBack(): void
+}
+
+export function HostFormScreen({ host, onBack }: HostFormScreenProps) {
   const { hosts } = useStores()
-  const [baseUrl, setBaseUrl] = useState('')
-  const [displayName, setDisplayName] = useState('')
-  const [allowCleartext, setAllowCleartext] = useState(false)
-  const [headers, setHeaders] = useState<Array<{ name: string; value: string }>>([])
+  const [baseUrl, setBaseUrl] = useState(host?.baseUrl ?? '')
+  const [displayName, setDisplayName] = useState(host?.displayName ?? '')
+  const [allowCleartext, setAllowCleartext] = useState(host?.allowCleartext ?? false)
+  const [headers, setHeaders] = useState<Array<{ name: string; value: string }>>(
+    host?.headerNames.map(name => ({ name, value: '' })) ?? []
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const showCleartext = allowsPlainHttp(baseUrl)
@@ -32,17 +42,25 @@ export function AddHostScreen({ onBack }: { onBack(): void }) {
       setError(failure instanceof DataError ? failure.message : 'Check the host URL.')
       return
     }
+    // The host keeps the values it has until this save replaces them all, so a value left empty
+    // must not look like "keep the old one".
+    if (headers.some(header => !header.name.trim() || !header.value)) {
+      setError('Enter a name and a value for each custom header.')
+      return
+    }
 
     setSaving(true)
     setHeaders(headers.map(({ name }) => ({ name, value: '' })))
-    void hosts.add({ baseUrl, displayName, allowCleartext: cleartext, headers }).then(
-      onBack,
+    const draft = { baseUrl, displayName, allowCleartext: cleartext, headers }
+    const saved = host ? hosts.update(host.id, draft) : hosts.add(draft)
+    void saved.then(
+      () => onBack(),
       (failure: unknown) => setError(failure instanceof DataError ? failure.message : 'The host could not be saved.')
     ).finally(() => setSaving(false))
   }
 
   return (
-    <Screen title="Add host">
+    <Screen title={host ? 'Edit host' : 'Add host'}>
       <Field
         label="Host URL"
         autoCapitalize="none"
@@ -67,6 +85,9 @@ export function AddHostScreen({ onBack }: { onBack(): void }) {
         </View>
       )}
       <Field label="Display name (optional)" value={displayName} onChangeText={setDisplayName} editable={!saving} />
+      {host && headers.length > 0 && (
+        <Text>Xolo never shows stored header values. Enter each one again to save.</Text>
+      )}
       {headers.map((header, index) => (
         <View key={index} style={styles.header}>
           <Field

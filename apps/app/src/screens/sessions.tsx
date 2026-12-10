@@ -3,19 +3,21 @@
 import type { HostSummary } from '@xolo/data'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Button, StyleSheet, Text, View } from 'react-native'
+import { isMissingSecret } from '../state/hosts'
 import { useStores } from '../state/provider'
-import { Notice, Screen } from './components'
+import { MissingHeaderNotice, Notice, Screen } from './components'
 import { ConnectionBanner } from './connection-banner'
 
 interface SessionsScreenProps {
   host: HostSummary
   onOpen(sessionId: string): void
   onSignIn(): void
+  onEditHost(): void
   onBack(): void
 }
 
-export function SessionsScreen({ host, onOpen, onSignIn, onBack }: SessionsScreenProps) {
-  const { connections, sessionList } = useStores()
+export function SessionsScreen({ host, onOpen, onSignIn, onEditHost, onBack }: SessionsScreenProps) {
+  const { auth, connections, sessionList } = useStores()
   const { rows, refreshing, failed } = useSyncExternalStore(sessionList.subscribe, sessionList.getState)
   const open = useSyncExternalStore(
     connections.subscribe,
@@ -23,8 +25,20 @@ export function SessionsScreen({ host, onOpen, onSignIn, onBack }: SessionsScree
   )
   const [creating, setCreating] = useState(false)
   const [createFailed, setCreateFailed] = useState(false)
+  const [headerMissing, setHeaderMissing] = useState(false)
 
   useEffect(() => sessionList.show(host.id), [sessionList, host.id])
+
+  // Design 0002 §5.1: a host that lost a header value cannot build a session, so the socket and
+  // every call fail. Ask the host for its sign-in state to tell that apart from a network failure.
+  useEffect(() => {
+    let active = true
+    setHeaderMissing(false)
+    void auth.load(host.id).catch((failure: unknown) => {
+      if (active && isMissingSecret(failure)) setHeaderMissing(true)
+    })
+    return () => { active = false }
+  }, [auth, host])
 
   function create(): void {
     if (creating) return
@@ -41,7 +55,9 @@ export function SessionsScreen({ host, onOpen, onSignIn, onBack }: SessionsScree
       title={`Sessions on ${host.displayName}`}
       refresh={{ refreshing, onRefresh: () => { void sessionList.refresh() } }}
     >
-      <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />
+      {headerMissing ? (
+        <MissingHeaderNotice onEdit={onEditHost} />
+      ) : <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />}
       <Button title="New session" onPress={create} disabled={!open || creating} />
       {createFailed && <Notice>The session could not be created. Try again.</Notice>}
       {failed && <Notice>Xolo could not refresh the sessions.</Notice>}
