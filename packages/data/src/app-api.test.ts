@@ -62,6 +62,27 @@ describe('host(id)', () => {
     await fixture.api.hosts.update(id, draft())
     expect(await fixture.api.host(id).status()).toEqual({ version: '1.0.0' })
   })
+
+  it('recovers a value lost with the app quit, keeping the id and the session cache', async () => {
+    const documents = new MemoryDocumentStore()
+    const before = createTestAppApi({ documents, store: new MemorySecretStore() })
+    const id = await before.api.hosts.add(draft())
+    const cached = { schema: 1 as const, fetchedAt: 5, sessions: [{ sessionId: 's-1', title: 'Kept', updatedAt: 4 }] }
+    await before.api.sessions.store(id, cached)
+
+    // A restart on Linux without a keyring: documents stay, secrets do not (design 0002 §4.2).
+    const after = createTestAppApi({
+      documents, store: new MemorySecretStore(), secretsPersist: false, transport: new FakeTransport(ME)
+    })
+    expect(await after.api.secretsPersist()).toBe(false)
+    expect(await kindOf(after.api.host(id).authState())).toBe('missingSecret')
+
+    await after.api.hosts.update(id, draft({ headers: [{ name: 'CF-Access-Client-Secret', value: 'entered-again' }] }))
+
+    expect(await after.api.host(id).signInWithToken(TOKEN)).toMatchObject({ userId: 'u1' })
+    expect((await after.api.hosts.list()).map(host => host.id)).toEqual([id])
+    expect(await after.api.sessions.cached(id)).toEqual(cached)
+  })
 })
 
 describe('onAuthState', () => {

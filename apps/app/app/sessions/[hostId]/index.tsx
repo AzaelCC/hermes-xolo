@@ -21,6 +21,7 @@ export default function SessionsRoute() {
         pathname: '/sessions/[hostId]/[sessionId]', params: { hostId: host.id, sessionId }
       })}
       onSignIn={() => router.push({ pathname: '/sign-in/[hostId]', params: { hostId: host.id } })}
+      onEditHost={() => router.push({ pathname: '/edit-host/[hostId]', params: { hostId: host.id } })}
       onBack={() => router.dismissTo('/')}
     />
   )

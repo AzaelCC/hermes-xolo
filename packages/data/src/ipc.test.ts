@@ -26,17 +26,19 @@ const draft = (overrides: Partial<HostDraft> = {}): HostDraft => ({
 /** Main's AppApi as desktop builds it: socket headers are registered, never returned. */
 function mainApi(
   transport = new FakeTransport(),
-  signInAdapters: Pick<HostSessionAdapters, 'receiver' | 'browser'> = {}
+  signInAdapters: Pick<HostSessionAdapters, 'receiver' | 'browser'> = {},
+  stores: { documents: MemoryDocumentStore; store: MemorySecretStore } = {
+    documents: new MemoryDocumentStore(), store: new MemorySecretStore()
+  }
 ) {
-  const documents = new MemoryDocumentStore()
-  const store = new MemorySecretStore()
+  const { documents, store } = stores
   const secrets = new IndexedSecretStore({ store, documents, createInstall: () => install })
   const registered: Array<[string, Record<string, string>]> = []
   const api = createAppApi({
     documents, secrets, secretsPersist: false, now: () => 1_000,
     adapters: { ...signInAdapters, transport, random: countingRandom(), registerSocketHeaders: (url, headers) => { registered.push([url, headers]) } }
   })
-  return { api, transport, store, registered }
+  return { api, transport, store, documents, registered }
 }
 
 /** Main and renderer joined by an in-memory channel that clones as Electron's IPC does. */
@@ -178,6 +180,25 @@ describe('AppApi over IPC', () => {
       { ok: false, error: { kind: 'unknownHost', origin: 'data' } }
     ])
     expectNoSecrets(crossed)
+  })
+
+  it('recovers a header value lost with the app quit, keeping the id and the session cache', async () => {
+    const documents = new MemoryDocumentStore()
+    const main = mainApi(undefined, {}, { documents, store: new MemorySecretStore() })
+    const first = wire(main.api).proxy
+    const id = await first.hosts.add(draft())
+    await first.sessions.store(id, LIST)
+
+    // The next launch without a keyring: main keeps its documents and starts with no secrets.
+    const relaunched = mainApi(new FakeTransport(ME), {}, { documents, store: new MemorySecretStore() })
+    const { proxy } = wire(relaunched.api)
+    expect(await kindOf(proxy.host(id).status())).toBe('missingSecret')
+
+    await proxy.hosts.update(id, draft({ headers: [{ name: 'CF-Access-Client-Secret', value: 'entered-again' }] }))
+
+    expect(await proxy.host(id).signInWithToken(TOKEN)).toMatchObject({ userId: 'u1' })
+    expect((await proxy.hosts.list()).map(host => host.id)).toEqual([id])
+    expect(await proxy.sessions.cached(id)).toEqual(LIST)
   })
 
   it('still carries a HostApi failure as its HermesErrorDetail', async () => {
