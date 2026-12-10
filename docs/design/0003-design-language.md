@@ -410,8 +410,9 @@ accessible name. Used for back, session options and the like.
 
 ### 6.3 Button (prototyped)
 
-A pill, 40 dp tall on phones (the hit target is reached with `hitSlop`), 36 px on desktop, with an
-optional leading icon.
+A pill, at least 40 dp tall on phones (`minHeight`; the hit target is reached with `hitSlop`), at
+least 36 px on desktop, with an optional leading icon. It grows with its label at large text sizes:
+never a fixed `height` (§7.2; ADR 0007 found fixed-height buttons clipping at 200%).
 
 | Variant | Fill | Text | Used for |
 |---|---|---|---|
