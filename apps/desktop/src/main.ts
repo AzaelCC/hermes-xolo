@@ -10,6 +10,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createAppApi, IndexedSecretStore } from '@xolo/data'
 import { serveAppApi, type AppApiHandler } from '@xolo/data/ipc'
+import windowIcon from '../assets/icon.png'
 import { createDesktopAdapters } from './adapters'
 import { APP_ORIGIN, CONTENT_SECURITY_POLICY, isAppUrl, resolveAppFile } from './app-protocol'
 import { AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, RESUME_CHANNEL } from './channels'
@@ -89,6 +90,9 @@ async function openWindow(): Promise<BrowserWindow> {
   const win = new BrowserWindow({
     width: 1000,
     height: 760,
+    // Windows and Linux draw it in the title bar and the task switcher; macOS takes the app's own
+    // icon, so it ignores this. The mark's render of issue #45, emitted beside main by esbuild.
+    icon: path.join(__dirname, windowIcon),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
