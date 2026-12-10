@@ -10,6 +10,7 @@ export { decodeDocument, type DocumentSchema } from './schema'
 export { DataError, type DataErrorKind } from './errors'
 export { createAppApi, type AppApi, type AppApiOptions } from './app-api'
 export {
+  editableDisplayName,
   HOSTS_DOCUMENT_KEY,
   normalizeBaseUrl,
   sessionListKey,

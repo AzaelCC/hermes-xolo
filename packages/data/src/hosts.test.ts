@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MemorySecretStore } from '@xolo/hermes-client/testing'
 import { DataError } from './errors'
-import { DocumentHostRepository, normalizeBaseUrl, type HostDraft } from './hosts'
+import {
+  DocumentHostRepository,
+  editableDisplayName,
+  normalizeBaseUrl,
+  validateDraft,
+  type HostDraft,
+  type HostSummary
+} from './hosts'
 import { authSecretKey, headerSecretKey, MAX_HEADERS, MAX_HOSTS, SECRET_HOST_INDEX } from './index'
 import { countingRandom, createTestAppApi, MemoryDocumentStore } from './testing'
 
@@ -70,6 +77,27 @@ describe('normalizeBaseUrl', () => {
     'accepts the opted-in local host %s', input => {
       expect(normalizeBaseUrl(input, true)).toBe(input)
     })
+})
+
+describe('editableDisplayName', () => {
+  const summary = (overrides: Partial<HostSummary> = {}): HostSummary => ({
+    id: 'host-id', displayName: 'hermes.example', baseUrl: 'https://hermes.example',
+    allowCleartext: false, headerNames: [], lastUsedAt: 0, ...overrides
+  })
+
+  it('leaves a typed name alone', () => {
+    expect(editableDisplayName(summary({ displayName: 'Work' }))).toBe('Work')
+  })
+
+  it('treats a name equal to the URL host as derived', () => {
+    expect(editableDisplayName(summary())).toBe('')
+  })
+
+  it('derives the name with the port, as validateDraft does', () => {
+    const valid = validateDraft({ baseUrl: 'http://192.168.1.2:8080', allowCleartext: true, headers: [] })
+    expect(valid.displayName).toBe('192.168.1.2:8080')
+    expect(editableDisplayName(summary({ baseUrl: valid.baseUrl, displayName: valid.displayName }))).toBe('')
+  })
 })
 
 describe('add', () => {

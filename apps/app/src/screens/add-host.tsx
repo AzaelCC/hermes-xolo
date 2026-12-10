@@ -1,6 +1,6 @@
 // Design 0002 §5.1 and §7.6: the add-host form, shared by adding a host and editing one. An edit is
 // prefilled from HostSummary, which never carries a header value, so every value is entered again.
-import { DataError, MAX_HEADERS, normalizeBaseUrl, type HostSummary } from '@xolo/data'
+import { DataError, editableDisplayName, MAX_HEADERS, normalizeBaseUrl, type HostSummary } from '@xolo/data'
 import { useState } from 'react'
 import { Button, StyleSheet, Switch, Text, View } from 'react-native'
 import { useStores } from '../state/provider'
@@ -23,7 +23,7 @@ interface HostFormScreenProps {
 export function HostFormScreen({ host, onBack }: HostFormScreenProps) {
   const { hosts } = useStores()
   const [baseUrl, setBaseUrl] = useState(host?.baseUrl ?? '')
-  const [displayName, setDisplayName] = useState(host?.displayName ?? '')
+  const [displayName, setDisplayName] = useState(host ? editableDisplayName(host) : '')
   const [allowCleartext, setAllowCleartext] = useState(host?.allowCleartext ?? false)
   const [headers, setHeaders] = useState<Array<{ name: string; value: string }>>(
     host?.headerNames.map(name => ({ name, value: '' })) ?? []

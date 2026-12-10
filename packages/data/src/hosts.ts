@@ -117,6 +117,15 @@ export function validateDraft(draft: HostDraft): ValidDraft {
   }
 }
 
+/**
+ * The name to prefill the edit form with. `validateDraft` derives a saved name from the URL's host
+ * when the draft left it empty, so a name equal to the current URL's host was not typed: the form
+ * starts empty and a new URL derives a new name. Any other name is the user's and stays.
+ */
+export function editableDisplayName(host: HostSummary): string {
+  return host.displayName === new URL(host.baseUrl).host ? '' : host.displayName
+}
+
 /** A version 4 UUID from the platform's secure random bytes. */
 export function randomUuid(random: Pick<Random, 'bytes'>): string {
   const bytes = random.bytes(16)
