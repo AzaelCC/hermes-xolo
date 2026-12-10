@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -15,7 +15,8 @@ const credentialNames = [
   'ANDROID_KEY_PASSWORD', 'ANDROID_SIGNING_CERT_SHA256'
 ]
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT
-const keytool = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'keytool') : 'keytool'
+const javaTool = name => process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', name) : name
+const keytool = javaTool('keytool')
 
 function sign(input, outDir, env) {
   return spawnSync(process.execPath, [script, '--', input, metadata, outDir], { env, encoding: 'utf8' })
@@ -49,9 +50,8 @@ function fixtureApk(root, tools, androidJar, {
   const lib = `lib/${arch}/libfixture.so`
   mkdirSync(join(dir, 'lib', arch), { recursive: true })
   writeFileSync(join(dir, lib), '')
-  const aapt = join(tools, 'aapt')
-  run(aapt, ['package', '-f', '-M', 'AndroidManifest.xml', '-I', androidJar, '-F', 'unsigned.apk'], { cwd: dir })
-  run(aapt, ['add', 'unsigned.apk', lib], { cwd: dir })
+  run(join(tools, 'aapt2'), ['link', '--manifest', 'AndroidManifest.xml', '-I', androidJar, '-o', 'unsigned.apk'], { cwd: dir })
+  run(javaTool('jar'), ['--update', '--no-manifest', '--file', 'unsigned.apk', lib], { cwd: dir })
   return join(dir, 'unsigned.apk')
 }
 
@@ -134,6 +134,28 @@ describe.skipIf(!sdk || process.platform === 'win32' || spawnSync(keytool, ['-he
     it('removes the keystore and staged files when apksigner fails', () => {
       expectFailure(input, 'Sign APK with apksigner failed', {
         ...env, ANDROID_KEY_PASSWORD: randomBytes(16).toString('hex')
+      })
+    })
+
+    it('removes the keystore when signing is interrupted', () => {
+      const sdkDir = join(root, 'interrupt-sdk')
+      const toolsDir = join(sdkDir, 'build-tools', '37.0.0')
+      mkdirSync(toolsDir, { recursive: true })
+      for (const name of ['aapt2', 'zipalign']) symlinkSync(join(tools, name), join(toolsDir, name))
+      writeFileSync(join(toolsDir, 'apksigner'), `#!/bin/sh
+if [ "$1" = sign ]; then
+  exec "$XOLO_TEST_NODE" -e '
+    // Stay alive until the parent forwards the cancellation. Bound a failed test.
+    setTimeout(() => process.exit(1), 5000)
+    process.kill(process.ppid, "SIGTERM")
+  '
+fi
+exec "$XOLO_TEST_APKSIGNER" "$@"
+`, { mode: 0o700 })
+
+      expectFailure(input, 'APK signing interrupted by SIGTERM', {
+        ...env, ANDROID_HOME: sdkDir, XOLO_TEST_NODE: process.execPath,
+        XOLO_TEST_APKSIGNER: join(tools, 'apksigner')
       })
     })
 

@@ -9,7 +9,7 @@ export function readAndroidReleaseMetadata(file) {
     throw new Error(`Cannot read release metadata as JSON from ${file}`)
   }
 
-  // The version also becomes part of the signed APK's filename.
+  // The metadata producer validates the release tag. This shape check protects the APK filename.
   if (typeof metadata?.version !== 'string' || !/^\d{1,2}\.\d{1,2}\.\d{1,2}-rc\.\d{1,2}$/.test(metadata.version)) {
     throw new Error(`Invalid version in release metadata at ${file}`)
   }

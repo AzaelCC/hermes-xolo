@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import console from 'node:console'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -17,13 +18,13 @@ export function androidBuildTools(sdk) {
   const versions = existsSync(root) ? readdirSync(root).filter(name => /^\d+\.\d+\.\d+$/.test(name)) : []
   versions.sort((left, right) => right.localeCompare(left, 'en', { numeric: true }))
   const dir = versions.map(version => join(root, version))
-    .find(candidate => ['aapt', 'apksigner', 'zipalign'].every(tool => existsSync(join(candidate, tool))))
-  if (!dir) throw new Error('Android SDK build-tools must provide aapt, apksigner and zipalign')
+    .find(candidate => ['aapt2', 'apksigner', 'zipalign'].every(tool => existsSync(join(candidate, tool))))
+  if (!dir) throw new Error('Android SDK build-tools must provide aapt2, apksigner and zipalign')
   return dir
 }
 
 function checkApkMetadata(tool, apk, metadata) {
-  const badging = tool('aapt', ['dump', 'badging', apk], 'Read signed APK metadata')
+  const badging = tool('aapt2', ['dump', 'badging', apk], 'Read signed APK metadata')
   const packageLine = badging.match(/^package: (.+)$/m)?.[1] ?? ''
   if (packageLine.match(/\bname='([^']*)'/)?.[1] !== applicationId) {
     throw new Error(`APK application ID must be ${applicationId}`)
@@ -37,12 +38,43 @@ function checkApkMetadata(tool, apk, metadata) {
   if (badging.match(/^native-code: (.+)$/m)?.[1]?.trim() !== `'${abi}'`) {
     throw new Error(`APK ABI must be ${abi} only`)
   }
-  const minSdk = badging.match(/^sdkVersion:'([1-9]\d*)'$/m)?.[1]
+  const minSdk = badging.match(/^(?:minSdkVersion|sdkVersion):'([1-9]\d*)'$/m)?.[1]
   if (!minSdk) throw new Error('Cannot read the minimum Android SDK from the signed APK')
   return minSdk
 }
 
-function signApk(input, metadata, outputDir) {
+async function signWithKeystore(apksigner, { key, alias, env, aligned, signed }) {
+  const keyDir = mkdtempSync(join(tmpdir(), 'xolo-android-sign-'))
+  let signer
+  let interruptedBy
+  // Forward cancellation and wait for the signer to close before removing the keystore.
+  const interrupt = signal => {
+    interruptedBy ??= signal
+    signer?.kill(signal)
+  }
+  process.on('SIGINT', interrupt)
+  process.on('SIGTERM', interrupt)
+  try {
+    const keystore = join(keyDir, 'release.keystore')
+    writeFileSync(keystore, key, { mode: 0o600, flag: 'wx' })
+    // apksigner diagnostics can include credentials.
+    signer = spawn(apksigner, [
+      'sign', '--ks', keystore, '--ks-key-alias', alias,
+      '--ks-pass', 'env:ANDROID_KEYSTORE_PASSWORD', '--key-pass', 'env:ANDROID_KEY_PASSWORD',
+      '--v4-signing-enabled', 'false', '--out', signed, aligned
+    ], { env, stdio: 'ignore' })
+
+    const [status, signal] = await once(signer, 'close').catch(error => [null, error.code])
+    if (interruptedBy) throw new Error(`APK signing interrupted by ${interruptedBy}`)
+    if (status !== 0) throw new Error(`Sign APK with apksigner failed (${signal ?? status})`)
+  } finally {
+    rmSync(keyDir, { recursive: true, force: true })
+    process.off('SIGINT', interrupt)
+    process.off('SIGTERM', interrupt)
+  }
+}
+
+async function signApk(input, metadata, outputDir) {
   const {
     ANDROID_KEYSTORE_BASE64,
     ANDROID_KEYSTORE_PASSWORD,
@@ -72,12 +104,11 @@ function signApk(input, metadata, outputDir) {
   }
 
   const tools = androidBuildTools(toolEnv.ANDROID_HOME || toolEnv.ANDROID_SDK_ROOT)
-  function run(name, args, env = toolEnv) {
-    return spawnSync(join(tools, name), args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  function run(name, args) {
+    return spawnSync(join(tools, name), args, { env: toolEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   }
-  function tool(name, args, stage, env = toolEnv) {
-    const result = run(name, args, env)
-    // The signing tool may echo credentials in its diagnostics. Only report the failed stage.
+  function tool(name, args, stage) {
+    const result = run(name, args)
     if (result.status !== 0) throw new Error(`${stage} failed (${result.error?.code ?? result.signal ?? result.status})`)
     return result.stdout
   }
@@ -96,18 +127,10 @@ function signApk(input, metadata, outputDir) {
     const signed = join(staging, 'signed.apk')
     tool('zipalign', ['-P', '16', '4', input, aligned], 'Align unsigned APK')
 
-    const keyDir = mkdtempSync(join(tmpdir(), 'xolo-android-sign-'))
-    try {
-      const keystore = join(keyDir, 'release.keystore')
-      writeFileSync(keystore, key, { mode: 0o600, flag: 'wx' })
-      tool('apksigner', [
-        'sign', '--ks', keystore, '--ks-key-alias', ANDROID_KEY_ALIAS,
-        '--ks-pass', 'env:ANDROID_KEYSTORE_PASSWORD', '--key-pass', 'env:ANDROID_KEY_PASSWORD',
-        '--v4-signing-enabled', 'false', '--out', signed, aligned
-      ], 'Sign APK with apksigner', { ...toolEnv, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD })
-    } finally {
-      rmSync(keyDir, { recursive: true, force: true })
-    }
+    await signWithKeystore(join(tools, 'apksigner'), {
+      key, alias: ANDROID_KEY_ALIAS, aligned, signed,
+      env: { ...toolEnv, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD }
+    })
 
     const certs = tool('apksigner', ['verify', '--print-certs', signed], 'Verify signed APK')
     // Build Tools 37 prefixes these fields with the signature scheme instead of a signer number.
@@ -135,7 +158,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     const invocationDir = process.env.INIT_CWD || process.cwd()
     const metadata = readAndroidReleaseMetadata(resolve(invocationDir, metadataFile))
-    const minSdk = signApk(resolve(invocationDir, input), metadata, resolve(invocationDir, outputDir))
+    const minSdk = await signApk(resolve(invocationDir, input), metadata, resolve(invocationDir, outputDir))
     console.log(`min_sdk=${minSdk}`)
   } catch (error) {
     console.error(error.message)
