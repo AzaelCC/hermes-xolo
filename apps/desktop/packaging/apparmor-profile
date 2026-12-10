@@ -1,0 +1,8 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+# Allow Chromium to create its sandbox's user namespace for the installed Xolo executable.
+profile xolo /opt/Xolo/xolo flags=(unconfined) {
+  userns,
+  include if exists <local/xolo>
+}
