@@ -73,7 +73,7 @@ export default function TranscriptDom({ items, vars, scheme, native }: Props) {
                   mode={item.streaming ? 'streaming' : 'static'}
                   isAnimating={item.streaming === true}
                   plugins={plugins}
-                  className="flex flex-col gap-4"
+                  className="space-y-4"
                 >
                   {item.text}
                 </Streamdown>

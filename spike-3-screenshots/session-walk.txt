@@ -1,0 +1,40 @@
+BUTTON | "Download table" | focus-visible | RING rgb(36, 143, 118) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "View fullscreen" | focus-visible | RING rgb(37, 142, 117) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "the upload docs" | focus-visible | RING rgb(35, 144, 118) | border rgb(24, 115, 94) 0px | shadow none
+TEXTAREA | "Message" | focus-visible | no-ring | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "New session" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Flaky upload test in CI" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Plan the kitchen renovation budget" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Summarise the Q3 reading list" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Rust lifetimes question" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Draft a reply to the landlord" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Untitled" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Refresh" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Close session" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Download file" | focus-visible | RING rgb(36, 143, 118) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "Copy Code" | focus-visible | RING rgb(37, 142, 117) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "Copy table" | focus-visible | RING rgb(38, 141, 117) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "Download table" | focus-visible | RING rgb(37, 142, 117) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "View fullscreen" | focus-visible | RING rgb(37, 142, 117) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "the upload docs" | focus-visible | RING rgb(35, 144, 118) | border rgb(24, 115, 94) 0px | shadow none
+TEXTAREA | "Message" | focus-visible | no-ring | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "New session" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Flaky upload test in CI" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Plan the kitchen renovation budget" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Summarise the Q3 reading list" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Rust lifetimes question" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Draft a reply to the landlord" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Untitled" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Refresh" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Close session" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Download file" | focus-visible | RING rgb(36, 143, 118) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "Copy Code" | focus-visible | RING rgb(38, 141, 117) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "Copy table" | focus-visible | RING rgb(37, 142, 117) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "Download table" | focus-visible | RING rgb(36, 142, 117) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "View fullscreen" | focus-visible | RING rgb(37, 142, 117) | border rgb(85, 85, 94) 0px | shadow none
+BUTTON | "the upload docs" | focus-visible | RING rgb(35, 144, 118) | border rgb(24, 115, 94) 0px | shadow none
+TEXTAREA | "Message" | focus-visible | no-ring | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "New session" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none

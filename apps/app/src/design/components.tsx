@@ -37,9 +37,9 @@ export function Screen({
     <View style={[styles.screen, surface === 'subtle' && styles.subtle]}>
       <View style={styles.bar}>
         {back && <BackButton {...back} />}
-        {!large && <Text accessibilityRole="header" numberOfLines={1} style={styles.barTitle}>{title}</Text>}
+        {!large && <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={BAR_MAX_SCALE} style={styles.barTitle}>{title}</Text>}
         <View style={styles.spacer} />
-        {actions}
+        {actions && <View style={styles.actions}>{actions}</View>}
       </View>
       {scroll ? (
         <ScrollView
@@ -50,7 +50,7 @@ export function Screen({
             <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} tintColor={theme.colors.textSecondary} />
           )}
         >
-          {large && <Text accessibilityRole="header" style={styles.largeTitle}>{title}</Text>}
+          {large && <Text accessibilityRole="header" maxFontSizeMultiplier={BAR_MAX_SCALE} style={styles.largeTitle}>{title}</Text>}
           {children}
         </ScrollView>
       ) : (
@@ -59,6 +59,9 @@ export function Screen({
     </View>
   )
 }
+
+/** Bar text and titles stop growing at 2x (PRD R4 asks for at least 200%); body text does not stop. */
+const BAR_MAX_SCALE = 2
 
 const screenStyles = (t: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: t.colors.canvas },
@@ -70,6 +73,7 @@ const screenStyles = (t: Theme) => StyleSheet.create({
   },
   barTitle: { ...t.type.title, color: t.colors.textPrimary, flexShrink: 1, paddingHorizontal: t.space.sm },
   spacer: { flex: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: t.space.xs },
   scroll: { flex: 1 },
   fixed: { minHeight: 0 },
   column: { width: '100%', alignSelf: 'center', padding: t.space.lg, gap: t.space.lg },
@@ -79,7 +83,9 @@ const screenStyles = (t: Theme) => StyleSheet.create({
 function BackButton({ label, onPress }: { label: string; onPress(): void }) {
   const theme = useTheme()
   // iOS: a chevron and the label in the accent; elsewhere an arrow, the label for screen readers.
+  // At accessibility text sizes iOS drops the label too, leaving room for the title.
   const ios = Platform.OS === 'ios'
+  const showLabel = ios && theme.fontScale < 1.5
   return (
     <Pressable
       accessibilityRole="button"
@@ -92,10 +98,10 @@ function BackButton({ label, onPress }: { label: string; onPress(): void }) {
         backgroundColor: pressed ? theme.colors.surfacePressed : 'transparent'
       })}
     >
-      <Text style={[theme.type.title, { color: ios ? theme.colors.textAccent : theme.colors.textPrimary }]}>
+      <Text maxFontSizeMultiplier={BAR_MAX_SCALE} style={[theme.type.title, { color: ios ? theme.colors.textAccent : theme.colors.textPrimary }]}>
         {ios ? '‹' : '←'}
       </Text>
-      {ios && <Text style={[theme.type.label, { color: theme.colors.textAccent, marginLeft: theme.space.xs }]}>{label}</Text>}
+      {showLabel && <Text maxFontSizeMultiplier={BAR_MAX_SCALE} style={[theme.type.label, { color: theme.colors.textAccent, marginLeft: theme.space.xs }]}>{label}</Text>}
     </Pressable>
   )
 }
@@ -224,6 +230,8 @@ export function TextField({ label, error, hint, ...input }: TextInputProps & { l
         onBlur={event => { setFocused(false); input.onBlur?.(event) }}
         style={[
           styles.input,
+          // iOS draws a single-line input's text low when lineHeight is set.
+          !input.multiline && styles.singleLine,
           { minHeight: theme.hitTarget },
           focused && styles.focused,
           error !== undefined && styles.invalid,
@@ -245,6 +253,7 @@ const fieldStyles = (t: Theme) => StyleSheet.create({
     borderWidth: 1, borderColor: t.colors.borderControl, borderRadius: t.radius.md,
     paddingHorizontal: t.space.md, paddingVertical: t.space.sm
   },
+  singleLine: { lineHeight: undefined },
   // A second pixel drawn as a shadow, so focusing does not shift the text.
   focused: { borderColor: t.colors.focusRing, boxShadow: `0 0 0 1px ${t.colors.focusRing}` },
   invalid: { borderColor: t.colors.dangerText },
@@ -322,7 +331,8 @@ export function Composer({ value, onChangeText, onSend, canSend, editable }: Com
   const theme = useTheme()
   const styles = useStyles(composerStyles)
   const [focused, setFocused] = useState(false)
-  const lineHeight = theme.type.body.lineHeight ?? 24
+  // maxHeight is layout, which does not scale with the text: scale it to the text's real line height.
+  const lineHeight = (theme.type.body.lineHeight ?? 24) * theme.fontScale
   return (
     <View style={styles.dock}>
       <View style={[styles.card, focused && styles.focused]}>
@@ -351,7 +361,8 @@ export function Composer({ value, onChangeText, onSend, canSend, editable }: Com
             { backgroundColor: canSend ? (pressed ? theme.colors.accentFillPressed : theme.colors.accentFill) : theme.colors.surfacePressed }
           ]}
         >
-          <Text style={[theme.type.bodyStrong, { color: canSend ? theme.colors.textOnAccent : theme.colors.textTertiary }]}>↑</Text>
+          {/* An icon, not text: it keeps its size inside the fixed circle. */}
+          <Text allowFontScaling={false} importantForAccessibility="no" style={[theme.type.bodyStrong, { color: canSend ? theme.colors.textOnAccent : theme.colors.textTertiary }]}>↑</Text>
         </Pressable>
       </View>
     </View>
@@ -366,7 +377,7 @@ const composerStyles = (t: Theme) => StyleSheet.create({
     borderWidth: 1, borderColor: t.colors.borderSubtle, boxShadow: t.elevation.raised,
     paddingLeft: t.space.lg, paddingRight: t.space.sm, paddingVertical: t.space.sm
   },
-  focused: { borderColor: t.colors.borderControl },
+  focused: { borderColor: t.colors.focusRing, boxShadow: `${t.elevation.raised}, 0 0 0 1px ${t.colors.focusRing}` },
   input: { ...t.type.body, color: t.colors.textPrimary, flex: 1, paddingVertical: t.space.xs, minHeight: t.hitTarget - t.space.sm },
   send: { width: 36, height: 36, borderRadius: t.radius.full, alignItems: 'center', justifyContent: 'center' }
 })

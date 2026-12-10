@@ -58,7 +58,7 @@ export function SessionsScreen({ host, onOpen, onSignIn, onBack }: SessionsScree
       largeTitle
       surface={wide ? 'subtle' : 'canvas'}
       back={{ label: 'Hosts', onPress: onBack }}
-      actions={<Button variant="primary" title="New session" onPress={create} disabled={!open || creating} />}
+      actions={<Button variant="primary" title="New" accessibilityLabel="New session" onPress={create} disabled={!open || creating} />}
       refresh={{ refreshing, onRefresh: () => { void sessionList.refresh() } }}
     >
       <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />

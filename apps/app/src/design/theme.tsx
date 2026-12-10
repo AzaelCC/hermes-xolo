@@ -15,7 +15,7 @@ import {
 export interface Theme {
   scheme: ColorScheme
   colors: ColorRoles
-  /** Text styles with the line height scaled to the system text size. */
+  /** Text styles at the default size; React Native scales them with the system text size. */
   type: Record<TypeStyle, TextStyle>
   /** The system text size as a multiplier (1 = default). The DOM transcript sizes its root with it. */
   fontScale: number
@@ -35,8 +35,9 @@ export function buildTheme(scheme: ColorScheme, fontScale: number, reduceMotion:
   const mono = Platform.select(fontFamilies.native.mono)
   const type = Object.fromEntries(Object.entries(typeScale).map(([name, style]) => [name, {
     fontSize: style.fontSize,
-    // fontSize scales by itself (allowFontScaling); lineHeight does not, so text would clip.
-    lineHeight: Math.round(style.lineHeight * fontScale),
+    // React Native scales fontSize and lineHeight with the system text size by itself (iOS
+    // RCTAttributedTextUtils, Android TextAttributes). Multiplying here would scale twice.
+    lineHeight: style.lineHeight,
     fontWeight: style.fontWeight,
     ...(name === 'code' ? { fontFamily: desktop ? fontFamilies.css.mono : mono } : {}),
     ...(desktop && name !== 'code' ? { fontFamily: fontFamilies.css.text } : {})

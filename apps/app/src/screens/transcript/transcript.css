@@ -60,6 +60,10 @@
   .xolo-transcript { color-scheme: light; }
   .xolo-transcript.dark { color-scheme: dark; }
   .xolo-transcript :where(p, ul, ol, pre, table, blockquote, h1, h2, h3, h4) { margin: 0; }
+  /* No preflight, so streamdown's buttons (copy, download, link safety) would wear the browser's. */
+  .xolo-transcript :where(button) {
+    font: inherit; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer;
+  }
   .xolo-transcript :where(a) { color: var(--xolo-color-text-accent); text-underline-offset: 2px; }
   .xolo-transcript :where(a, button):focus-visible {
     outline: 2px solid var(--xolo-color-focus-ring);

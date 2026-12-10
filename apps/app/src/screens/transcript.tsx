@@ -15,7 +15,12 @@ const STATUS: Record<NonNullable<Extract<TranscriptItem, { kind: 'message' }>['s
 
 export function Transcript({ items }: { items: readonly TranscriptItem[] }) {
   const theme = useTheme()
-  const vars = useMemo(() => cssVariables(theme), [theme])
+  // The WebView's root font size carries the system text size on iOS, where WKWebView ignores it.
+  // Android's WebView applies the system font scale itself (textZoom), so scaling here would double it.
+  const vars = useMemo(() => ({
+    ...cssVariables(theme),
+    '--xolo-root-size': `${16 * (Platform.OS === 'ios' ? theme.fontScale : 1)}px`
+  }), [theme])
   const domItems = useMemo(() => items.map((item): TranscriptDomItem => item.kind === 'notice'
     ? { id: item.id, kind: 'notice', text: item.text }
     : {

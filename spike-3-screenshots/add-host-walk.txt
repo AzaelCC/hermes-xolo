@@ -1,0 +1,40 @@
+BUTTON | "Cancel" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Back to hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+INPUT | "Host URL" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+INPUT | "Display name (optional)" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+BUTTON | "Add custom header" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Cancel" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Back to hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+INPUT | "Host URL" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+INPUT | "Display name (optional)" | no-fv | no-ring | border rgb(138, 138, 148) 1px | shadow none
+BUTTON | "Add custom header" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Cancel" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Back to hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+INPUT | "Host URL" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+INPUT | "Display name (optional)" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+BUTTON | "Add custom header" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Cancel" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Back to hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+INPUT | "Host URL" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+INPUT | "Display name (optional)" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+BUTTON | "Add custom header" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Cancel" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Back to hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+INPUT | "Host URL" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+INPUT | "Display name (optional)" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+BUTTON | "Add custom header" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Cancel" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Back to hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+INPUT | "Host URL" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+INPUT | "Display name (optional)" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+BUTTON | "Add custom header" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Cancel" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Back to hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+INPUT | "Host URL" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+INPUT | "Display name (optional)" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+BUTTON | "Add custom header" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Cancel" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+BUTTON | "Back to hosts" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
+INPUT | "Host URL" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+INPUT | "Display name (optional)" | focus-visible | no-ring | border rgb(35, 144, 118) 1px | shadow rgb(35, 144, 118) 0px 0px 0px 1px
+BUTTON | "Add custom header" | focus-visible | RING rgb(35, 144, 118) | border rgb(0, 0, 0) 0px | shadow none
