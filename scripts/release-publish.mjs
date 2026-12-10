@@ -164,7 +164,7 @@ export function installNotes({ metadata, hermesCommit, androidMinSdk, runUrl }) 
     '```shell',
     `sha256sum --ignore-missing -c ${SUMS_NAME}        # Linux`,
     `shasum -a 256 --ignore-missing -c ${SUMS_NAME}    # macOS`,
-    `Get-FileHash .\\${windows} -Algorithm SHA256     # Windows (compare with the line for it)`,
+    `(Get-FileHash .\\${windows} -Algorithm SHA256).Hash.ToLower()   # Windows (compare with the line for it)`,
     '```',
     '',
     '## Install',
@@ -302,7 +302,11 @@ export async function publishRelease({
 
   release = await github.findRelease(tag)
   const after = auditRelease(release ?? { assets: [] }, tag, commit, expected)
-  const failure = [...after.problems, ...after.missing.map(name => `the draft release ${tag} is missing ${name}`)]
+  const failure = [
+    ...after.problems,
+    ...[...after.unfinished].map(([name, state]) => `the asset ${name} on the draft release ${tag} is ${state}, not uploaded`),
+    ...after.missing.map(name => `the draft release ${tag} is missing ${name}`)
+  ]
   if (failure.length > 0) throw new Error(`the draft release ${tag} is not ready to publish:\n- ${failure.join('\n- ')}`)
 
   log(`Publishing ${tag} as a pre-release`)

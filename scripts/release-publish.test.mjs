@@ -81,7 +81,7 @@ async function releaseFor(dir, { draft = false, change, extraAssets = [], body }
 }
 
 /** The GitHub interface of the script, backed by memory and recording every call. */
-function fakeGitHub({ remote = COMMIT, release = null } = {}) {
+function fakeGitHub({ remote = COMMIT, release = null, unfinishedUploads = [] } = {}) {
   const calls = []
   let current = release ? structuredClone(release) : null
   return {
@@ -104,7 +104,12 @@ function fakeGitHub({ remote = COMMIT, release = null } = {}) {
     async upload(tag, file, { replace = false } = {}) {
       const name = path.basename(file)
       calls.push(['upload', tag, name, replace])
-      const asset = { name, digest: await sha256File(file), state: 'uploaded' }
+      const unfinished = unfinishedUploads.includes(name)
+      const asset = {
+        name,
+        digest: unfinished ? null : await sha256File(file),
+        state: unfinished ? 'starter' : 'uploaded'
+      }
       const index = current.assets.findIndex(candidate => candidate.name === name)
       if (index >= 0) current.assets[index] = asset
       else current.assets.push(asset)
@@ -302,6 +307,15 @@ describe('publishRelease', () => {
     expect(mutations(github)).toEqual([])
   })
 
+  it('refuses to publish while an uploaded asset is still unfinished', async () => {
+    const dir = await artifacts()
+    const github = fakeGitHub({ unfinishedUploads: [linuxName] })
+    await expect(call(dir, github)).rejects.toThrow(
+      `the asset ${linuxName} on the draft release ${TAG} is starter, not uploaded`
+    )
+    expect(github.calls.some(([name]) => name === 'publish')).toBe(false)
+  })
+
   it('fails on a draft that does not name its commit', async () => {
     const dir = await artifacts()
     const release = await releaseFor(dir, { draft: true, body: 'Notes were edited.' })
@@ -346,7 +360,7 @@ describe('installNotes', () => {
       ...names(),
       'sha256sum --ignore-missing -c SHA256SUMS.txt',
       'shasum -a 256 --ignore-missing -c SHA256SUMS.txt',
-      `Get-FileHash .\\${windowsName} -Algorithm SHA256`
+      `(Get-FileHash .\\${windowsName} -Algorithm SHA256).Hash.ToLower()`
     ]) {
       expect(notes).toContain(text)
     }
