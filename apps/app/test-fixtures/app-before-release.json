@@ -6,9 +6,15 @@
     "version": "0.0.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "dev.xolo.app",
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
@@ -16,7 +22,12 @@
       }
     },
     "android": {
-      "package": "dev.xolo.app"
+      "package": "dev.xolo.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#F5F5F2"
+      }
     },
     "web": {
       "output": "single"
@@ -29,6 +40,19 @@
         }
       ],
       "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F5F5F2",
+          "dark": {
+            "image": "./assets/splash-dark.png",
+            "backgroundColor": "#111415"
+          }
+        }
+      ],
       "expo-sqlite",
       "./plugins/withLiveFontScale",
       "./plugins/withNetworkSecurityConfig",
