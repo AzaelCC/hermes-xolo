@@ -29,6 +29,7 @@ export function TextField({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
+      {/* Native text inputs supply their own editing role; Android rejects an explicit "textbox". */}
       <TextInput
         {...input}
         {...webAccessibility}

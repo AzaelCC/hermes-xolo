@@ -74,8 +74,6 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
   expect(screen.getByText('Review the checklist.')).toHaveProp('numberOfLines', 2)
 
   const address = screen.getByLabelText('Host address')
-  expect(address).toHaveProp('accessibilityLabel', 'Host address')
-  // Native TextInput supplies its own semantics. Android rejects the explicit textbox role.
   expect(address).not.toHaveProp('accessibilityRole')
   expect(address).toHaveProp('accessibilityState', { disabled: false })
   expect(address).toHaveStyle({ borderColor: colors.borderControl, backgroundColor: colors.canvas })
@@ -124,7 +122,6 @@ it('keeps the Android text field labelled, editable and focusable without an exp
   )
 
   const input = screen.getByLabelText('Host address')
-  // Android rejects the explicit textbox role on a native text input, so the input supplies its own.
   expect(input).not.toHaveProp('accessibilityRole')
   expect(input).toHaveProp('accessibilityHint', 'For example, 192.168.1.2.')
   await fireEvent(input, 'focus')
