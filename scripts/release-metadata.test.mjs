@@ -56,6 +56,8 @@ describe('releaseMetadata', () => {
     ['a patch version above 99', 'v0.1.100-rc.1', 'patch 100 above 99'],
     ['candidate 0', 'v0.1.0-rc.0', 'candidate 0'],
     ['a candidate above 98', 'v0.1.0-rc.99', 'candidate 99'],
+    ['a candidate too long to hold in a double', 'v0.1.0-rc.12345678901234567890', 'candidate 12345678901234567890'],
+    ['a major version too long to hold in a double', 'v12345678901234567890.0.0-rc.1', 'major 12345678901234567890 above 99'],
     ['a fourth version component', 'v0.1.0.1-rc.1', 'not a release tag'],
     ['a second candidate component', 'v0.1.0-rc.1.2', 'not a release tag'],
     ['a missing candidate', 'v0.1.0-rc', 'not a release tag'],
@@ -96,41 +98,54 @@ describe('releaseMetadata', () => {
   })
 
   it('orders any candidate of a higher core version above every candidate of a lower one', () => {
-    const topOfLowerCore = metadata('v0.1.99-rc.98')
-    const bottomOfHigherCore = metadata('v0.2.0-rc.1')
-    for (const field of ['androidVersionCode', 'macBundleVersion', 'windowsFileVersion']) {
-      expect(compare(topOfLowerCore[field], bottomOfHigherCore[field]), field).toBeLessThan(0)
+    const pairs = [
+      ['a patch bump', metadata('v0.1.0-rc.98'), metadata('v0.1.1-rc.1')],
+      ['a minor bump', metadata('v0.1.99-rc.98'), metadata('v0.2.0-rc.1')],
+      ['a major bump', metadata('v0.99.99-rc.98'), metadata('v1.0.0-rc.1')]
+    ]
+    for (const [name, lower, higher] of pairs) {
+      for (const field of ['androidVersionCode', 'macBundleVersion', 'windowsFileVersion']) {
+        expect(compare(lower[field], higher[field]), `${name}: ${field}`).toBeLessThan(0)
+      }
     }
-    expect(topOfLowerCore.androidVersionCode).toBe(19998)
-    expect(bottomOfHigherCore.androidVersionCode).toBe(20001)
+    expect(metadata('v0.1.0-rc.98').androidVersionCode).toBe(10098)
+    expect(metadata('v0.1.1-rc.1').androidVersionCode).toBe(10101)
+    expect(metadata('v0.1.99-rc.98').androidVersionCode).toBe(19998)
+    expect(metadata('v0.2.0-rc.1').androidVersionCode).toBe(20001)
+    expect(metadata('v0.99.99-rc.98').macBundleVersion).toBe('100.99.98')
+    expect(metadata('v1.0.0-rc.1').macBundleVersion).toBe('101.0.1')
   })
 })
 
 describe('the CLI', () => {
+  const failureOf = args => {
+    try {
+      execFileSync(process.execPath, [script, ...args], { encoding: 'utf8', stdio: 'pipe' })
+    } catch (error) {
+      return error
+    }
+  }
+
   it('prints the metadata JSON to stdout', () => {
     const output = execFileSync(process.execPath, [script, 'v0.1.0-rc.1', SHA], { encoding: 'utf8' })
     expect(JSON.parse(output)).toEqual(metadata('v0.1.0-rc.1'))
   })
 
   it('prints the message to stderr and exits non-zero for a bad tag', () => {
-    let failure
-    try {
-      execFileSync(process.execPath, [script, 'v0.1.0', SHA], { encoding: 'utf8', stdio: 'pipe' })
-    } catch (error) {
-      failure = error
-    }
+    const failure = failureOf(['v0.1.0', SHA])
     expect(failure?.status).toBe(1)
     expect(failure?.stdout).toBe('')
     expect(failure?.stderr).toContain('v0.1.0 is a stable tag')
   })
 
+  it('names an empty tag rather than reporting the usage', () => {
+    const failure = failureOf(['', SHA])
+    expect(failure?.status).toBe(1)
+    expect(failure?.stderr).toContain('"" is not a release tag')
+  })
+
   it('prints the usage to stderr and exits non-zero without both arguments', () => {
-    let failure
-    try {
-      execFileSync(process.execPath, [script], { encoding: 'utf8', stdio: 'pipe' })
-    } catch (error) {
-      failure = error
-    }
+    const failure = failureOf([])
     expect(failure?.status).toBe(1)
     expect(failure?.stderr).toContain('usage: release-metadata.mjs <tag> <commit>')
   })

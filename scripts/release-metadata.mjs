@@ -29,23 +29,23 @@ function parseTag(tag) {
   }
   const match = PRE_RELEASE_TAG.exec(tag)
   if (!match) throw new Error(`${named(tag)} is not a release tag; expected vMAJOR.MINOR.PATCH-rc.N`)
-  const parts = match.slice(1)
-  const nonCanonical = parts.find(part => part !== String(Number(part)))
+  const [major, minor, patch, candidate] = match.slice(1)
+  const nonCanonical = [major, minor, patch, candidate].find(part => /^0\d/.test(part))
   if (nonCanonical !== undefined) {
     throw new Error(`${tag} has the non-canonical number ${nonCanonical}; write decimals without leading zeroes`)
   }
-  const [major, minor, patch, candidate] = parts.map(Number)
-  for (const [name, value] of [
+  for (const [name, part] of [
     ['major', major],
     ['minor', minor],
     ['patch', patch]
   ]) {
-    if (value > MAX_COMPONENT) throw new Error(`${tag} has ${name} ${value} above ${MAX_COMPONENT}`)
+    // After the leading-zero check a canonical number with three digits is above 99, however long it is.
+    if (part.length > 2) throw new Error(`${tag} has ${name} ${part} above ${MAX_COMPONENT}`)
   }
-  if (candidate < 1 || candidate > MAX_CANDIDATE) {
+  if (candidate === '0' || candidate.length > 2 || Number(candidate) > MAX_CANDIDATE) {
     throw new Error(`${tag} has candidate ${candidate}; the candidate number is 1 to ${MAX_CANDIDATE}`)
   }
-  return { major, minor, patch, candidate }
+  return { major: Number(major), minor: Number(minor), patch: Number(patch), candidate: Number(candidate) }
 }
 
 /**
@@ -78,7 +78,7 @@ export function releaseMetadata(tag, commit) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [tag, commit, ...extra] = process.argv.slice(2)
   try {
-    if (!tag || !commit || extra.length > 0) {
+    if (tag === undefined || commit === undefined || extra.length > 0) {
       throw new Error('usage: release-metadata.mjs <tag> <commit>')
     }
     console.log(JSON.stringify(releaseMetadata(tag, commit), null, 2))
