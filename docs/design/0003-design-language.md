@@ -189,7 +189,7 @@ the lowest ratio measured.
 
 | Foreground | On | Needs | Light, lowest | Dark, lowest |
 |---|---|---|---|---|
-| `textPrimary` | every surface | 4.5 | 15.4 (`surfacePressed`) | 12.2 (`surfacePressed`) |
+| `textPrimary` | every surface, and `borderSubtle` as the secondary button's pressed fill (§6.2) | 4.5 | 13.8 (`borderSubtle`) | 12.2 (`surfacePressed`, `borderSubtle`) |
 | `textSecondary` | every surface | 4.5 | 6.4 (`surfacePressed`) | 6.3 (`surfacePressed`) |
 | `textTertiary` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 4.5 | 4.9 (`surfaceSubtle`) | 5.0 (`surfaceRaised`) |
 | `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfaceSelected` | 4.5 | 5.2 (`surfaceSelected`) | 8.4 (`surfaceSelected`) |
@@ -200,7 +200,10 @@ the lowest ratio measured.
 | `accentFill` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 3 | 5.8 | 7.1 |
 | `focusRing` | every surface it can sit on | 3 | 3.5 (`surfaceSelected`) | 8.0 (`surfaceRaised`) |
 
-`textTertiary` never goes on `surfacePressed` or `surfaceSelected`.
+`textTertiary` never goes on `surfacePressed` or `surfaceSelected`: it would fall below 4.5:1 there
+(4.4 in dark on `surfacePressed`). Where meta sits on a row that is pressed, hovered or selected, it
+turns `textSecondary` (§6.4). The one exception is the glyph of a disabled control, such as the
+composer's send button when there is nothing to send (§6.10), which the exemption below covers.
 
 Disabled controls are exempt (WCAG 1.4.3). They are drawn at 45% opacity as a whole (§6.2).
 
@@ -380,8 +383,10 @@ The DOM component sets `vars` as the inline style of its root element, and sets 
 when the scheme is dark. A theme change is a prop change, so the transcript re-renders with the new
 values. It does not rely on `prefers-color-scheme` inside the WebView.
 
-In the WebView, the component also sets the document's root font size to `16px × fontScale`, because
-a WebView does not follow the system text size by itself (§7.2).
+On iOS, the component also sets the document's root font size to `16px × fontScale`, because
+WKWebView does not follow the system text size. On Android it leaves the root at 16px: Android's
+WebView applies the system scale itself (`textZoom`), and setting it as well doubles the text
+(§7.2). On desktop the font scale is 1.
 
 `cssVariables` produces these from the theme:
 
@@ -393,7 +398,7 @@ a WebView does not follow the system text size by itself (§7.2).
 | `--xolo-space-<step>`, `--xolo-radius-<step>` | §4.5 in `rem`, §4.6 in `px` |
 | `--xolo-shadow-raised`, `--xolo-shadow-overlay` | §4.7 |
 | `--xolo-duration-fast`, `--xolo-duration-base`, `--xolo-easing` | §4.8; durations are 0 under reduce motion |
-| `--xolo-reading-width`, `--xolo-root-size` | §4.9; the root font size |
+| `--xolo-reading-width`, `--xolo-root-size` | §4.9; the root font size (scaled on iOS only) |
 
 The transcript's stylesheet is Tailwind 4, compiled by Metro through PostCSS (`@tailwindcss/postcss`,
 configured in `apps/app/postcss.config.mjs`). It holds no values of its own. An `@theme inline`
@@ -525,7 +530,8 @@ The prototype's send button is an icon button with a text glyph standing in for 
 other navigable list.
 
 - **Title** in `bodyStrong`, one line.
-- **Meta** on the title's baseline, in `caption` `textTertiary`: a relative time ("now", "5 min",
+- **Meta** on the title's baseline, in `caption` `textTertiary` (`textSecondary` while the row is
+  pressed, hovered or selected, §4.3): a relative time ("now", "5 min",
   "3 h", "2 d", then the date).
 - **Subtitle** (the preview) in `small` `textSecondary`, at most two lines.
 - Padding `md`, radius `md`, rows `xxs` apart, no dividers.
@@ -629,7 +635,7 @@ On iPad and desktop, sheets are shown as dialogs.
 Inside the reading column, turns are `xl` apart, in `body`.
 
 - **User message** *(prototyped)*: on the right, at most 85% of the column, `surfaceSubtle`, radius
-  `xl`, padding `lg` × 10 px, the text as typed (pre-wrapped). Its status ("Sending…",
+  `xl`, padding `lg` × `md`, the text as typed (pre-wrapped). Its status ("Sending…",
   "Not sent.") goes below it in `caption` `textTertiary`.
 - **Agent reply** *(prototyped)*: prose on the canvas across the full column, rendered by
   streamdown, with its blocks `lg` apart. Links are `textAccent` and underlined. Inline code is
@@ -721,8 +727,13 @@ row is also marked `selected` for screen readers.
   (`maxFontSizeMultiplier`), as system bars do. At accessibility sizes, iOS's back control drops its
   label (§3.3).
 - **Icons do not scale** (`allowFontScaling={false}`). They sit in fixed hit targets.
-- **The DOM transcript scales too.** It sizes in `rem`, and its root font size is `16px × fontScale`
-  (§5.4). The native side sets it on every theme change, so the transcript scales with the screens.
+- **The DOM transcript scales too, differently per platform.** It sizes in `rem`.
+  - On iOS, WKWebView ignores the system text size, so its root font size is `16px × fontScale`
+    (§5.4), set by the native side on every theme change.
+  - On Android, the root stays at 16px. The WebView already applies the system scale (`textZoom`);
+    scaling the root as well doubled the text in the spike (ADR 0008, Spike results item 3).
+    `textZoom` is linear while Android scales native text non-linearly, so at 200% the
+    transcript's body is a little larger than native body text. That is accepted.
 - **Desktop zooms instead.** The window zoom (Mod+= and Mod+-, R4) scales everything, the transcript
   included, and the font scale stays 1.
 
