@@ -47,7 +47,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ./apps/desktop/dist/release/*.deb xvfb xdotool imagemagick
+          sudo apt-get install -y ./apps/desktop/dist/release/*.deb xvfb xdotool imagemagick tesseract-ocr
           dpkg -L xolo | grep -E '^/usr/share/applications/.*\.desktop$'
           sudo grep '^xolo ' /sys/kernel/security/apparmor/profiles
           test "$(id -u)" != 0
@@ -56,9 +56,11 @@ jobs:
             app=$!
             trap "kill $app 2>/dev/null || true; cat \"$RUNNER_TEMP/xolo.log\"" EXIT
             window=$(xdotool search --sync --onlyvisible --name Xolo | head -n1)
-            # Wait for Expo to paint before recording the installed app.
-            sleep 3
-            import -window "$window" "$RUNNER_TEMP/ubuntu-hosts.png"
+            # The window can appear before React paints the Hosts screen.
+            until import -window "$window" "$RUNNER_TEMP/ubuntu-hosts.png" &&
+              tesseract "$RUNNER_TEMP/ubuntu-hosts.png" stdout 2>/dev/null | grep -qi "No hosts saved"; do
+              sleep 1
+            done
           '
           XOLO_KEYBOARD_WALK=/ xvfb-run -a timeout 75s xolo | tee "$RUNNER_TEMP/hosts-walk.txt"
           grep -i 'Add host' "$RUNNER_TEMP/hosts-walk.txt"
