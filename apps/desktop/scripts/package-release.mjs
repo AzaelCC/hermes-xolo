@@ -76,10 +76,10 @@ function packageRelease(target, metadataPath) {
     const cli = fileURLToPath(import.meta.resolve('electron-builder/cli.js'))
     run(process.execPath, [cli, ...spec.args, '--config', configPath, '--publish', 'never'], { cwd: stage, env })
 
-    // electron-builder writes its intermediate unpacked app and diagnostics alongside the installer.
+    // electron-builder writes the unpacked app, converted icons and diagnostics alongside the installer.
     // Everything else is a release output and must be exactly the requested asset.
     const files = readdirSync(output, { withFileTypes: true }).filter(entry =>
-      !(entry.isDirectory() && entry.name === spec.unpacked) &&
+      !(entry.isDirectory() && [spec.unpacked, spec.icons].includes(entry.name)) &&
       !(entry.isFile() && ['builder-effective-config.yaml', 'builder-debug.yml'].includes(entry.name))
     )
     checkReleaseFiles(files.map(entry => entry.name), filename)

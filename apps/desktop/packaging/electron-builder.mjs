@@ -38,7 +38,7 @@ export function builderConfig({ stage, output, metadata, artifactName, electronV
       differentialPackage: false,
       packElevateHelper: false
     },
-    linux: { icon, executableName: 'xolo', category: 'Network' },
+    linux: { icon, executableName: 'xolo', category: 'Network', syncDesktopName: true },
     deb: {
       packageName: 'xolo',
       maintainer: 'Xolo contributors <37559903+AzaelCC@users.noreply.github.com>',
