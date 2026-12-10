@@ -158,14 +158,14 @@ export function installNotes({ metadata, hermesCommit, androidMinSdk, runUrl }) 
     '## Verify the checksum',
     '',
     `Download the file for your system and \`${SUMS_NAME}\` into one directory, then compare the file's`,
-    'SHA-256 with the checksum before you install:',
+    'SHA-256 with the checksum before you install. Only the line for the file you downloaded has to',
+    'match:',
     '',
     '```shell',
-    `sha256sum -c ${SUMS_NAME}        # Linux`,
-    `shasum -a 256 -c ${SUMS_NAME}    # macOS`,
+    `sha256sum --ignore-missing -c ${SUMS_NAME}        # Linux`,
+    `shasum -a 256 --ignore-missing -c ${SUMS_NAME}    # macOS`,
+    `Get-FileHash .\\${windows} -Algorithm SHA256     # Windows (compare with the line for it)`,
     '```',
-    '',
-    'Every file must report `OK`.',
     '',
     '## Install',
     '',
@@ -209,23 +209,34 @@ export function notesCommit(body) {
   return typeof body === 'string' ? COMMIT_LINE.exec(body)?.[1] ?? null : null
 }
 
-/** What is wrong with a release's assets against the expected names and digests, and what is missing. */
+/**
+ * What is wrong with a release's assets against the expected names and digests, which are missing,
+ * and which were left unfinished by an interrupted upload (to upload again, replacing them).
+ */
 function auditRelease(release, tag, commit, expected) {
-  const present = new Set(release.assets.map(asset => asset.name))
+  const present = new Set()
   const problems = []
-  for (const name of present) {
-    if (!expected.has(name)) problems.push(`the release ${tag} has an unexpected asset ${name}`)
-  }
+  const unfinished = new Map()
   for (const asset of release.assets) {
-    if (!expected.has(asset.name) || asset.digest === expected.get(asset.name)) continue
-    problems.push(
-      `the asset ${asset.name} on the release ${tag} has SHA-256 ${asset.digest ?? 'none'}, expected ${expected.get(asset.name)}`
-    )
+    if (!expected.has(asset.name)) {
+      problems.push(`the release ${tag} has an unexpected asset ${asset.name}`)
+      continue
+    }
+    present.add(asset.name)
+    if (asset.state !== 'uploaded') {
+      unfinished.set(asset.name, asset.state ?? 'unknown')
+      continue
+    }
+    if (asset.digest !== expected.get(asset.name)) {
+      problems.push(
+        `the asset ${asset.name} on the release ${tag} has SHA-256 ${asset.digest ?? 'none'}, expected ${expected.get(asset.name)}`
+      )
+    }
   }
   const recorded = notesCommit(release.body)
   if (recorded && recorded !== commit) problems.push(`the release ${tag} is for commit ${recorded}, not ${commit}`)
   const missing = [...expected.keys()].filter(name => !present.has(name))
-  return { problems, missing }
+  return { problems, missing, unfinished }
 }
 
 /**
@@ -258,8 +269,13 @@ export async function publishRelease({
 
   let release = await github.findRelease(tag)
   if (release && !release.draft) {
-    const { problems, missing } = auditRelease(release, tag, commit, expected)
-    const failure = [...problems, ...missing.map(name => `the release ${tag} is missing ${name}`)]
+    const { problems, missing, unfinished } = auditRelease(release, tag, commit, expected)
+    const failure = [
+      ...(release.prerelease ? [] : [`the release ${tag} is published, but not as a pre-release`]),
+      ...problems,
+      ...[...unfinished].map(([name, state]) => `the asset ${name} on the release ${tag} is ${state}, not uploaded`),
+      ...missing.map(name => `the release ${tag} is missing ${name}`)
+    ]
     if (failure.length > 0) {
       throw new Error(`the published release ${tag} does not have the tested assets:\n- ${failure.join('\n- ')}`)
     }
@@ -274,13 +290,14 @@ export async function publishRelease({
     if (!release) throw new Error(`the draft release ${tag} is missing right after creating it`)
   }
 
-  const { problems, missing } = auditRelease(release, tag, commit, expected)
+  const { problems, missing, unfinished } = auditRelease(release, tag, commit, expected)
+  if (!notesCommit(release.body)) problems.push(`the draft release ${tag} does not name its commit`)
   if (problems.length > 0) {
     throw new Error(`the draft release ${tag} conflicts with the tested assets:\n- ${problems.join('\n- ')}`)
   }
-  for (const name of missing) {
+  for (const name of [...expected.keys()].filter(key => missing.includes(key) || unfinished.has(key))) {
     log(`Uploading ${name}`)
-    await github.upload(tag, uploads.get(name))
+    await github.upload(tag, uploads.get(name), { replace: unfinished.has(name) })
   }
 
   release = await github.findRelease(tag)
@@ -326,7 +343,8 @@ export function createGitHub({ repository = process.env.GITHUB_REPOSITORY } = {}
         body: release.body ?? '',
         assets: (release.assets ?? []).map(asset => ({
           name: asset.name,
-          digest: asset.digest ? asset.digest.replace(/^sha256:/i, '').toLowerCase() : null
+          digest: asset.digest ? asset.digest.replace(/^sha256:/i, '').toLowerCase() : null,
+          state: asset.state ?? 'uploaded'
         }))
       }
     },
@@ -348,8 +366,8 @@ export function createGitHub({ repository = process.env.GITHUB_REPOSITORY } = {}
       ])
     },
 
-    async upload(tag, file) {
-      run(['release', 'upload', tag, file, '--repo', repository])
+    async upload(tag, file, { replace = false } = {}) {
+      run(['release', 'upload', tag, file, '--repo', repository, ...(replace ? ['--clobber'] : [])])
     },
 
     async publish(tag) {

@@ -67,8 +67,8 @@ const hashOf = buffer => createHash('sha256').update(buffer).digest('hex')
 async function releaseFor(dir, { draft = false, change, extraAssets = [], body } = {}) {
   const files = await loadArtifacts(dir, metadata)
   const sums = sha256Sums(files)
-  const assets = files.map(file => ({ name: file.name, digest: file.digest }))
-  assets.push({ name: SUMS_NAME, digest: hashOf(sums) })
+  const assets = files.map(file => ({ name: file.name, digest: file.digest, state: 'uploaded' }))
+  assets.push({ name: SUMS_NAME, digest: hashOf(sums), state: 'uploaded' })
   if (change) change(assets)
   assets.push(...extraAssets)
   return {
@@ -101,9 +101,13 @@ function fakeGitHub({ remote = COMMIT, release = null } = {}) {
       calls.push(['createDraft', tag, notes])
       current = { tag, draft: true, prerelease: true, body: notes, assets: [] }
     },
-    async upload(tag, file) {
-      calls.push(['upload', tag, path.basename(file)])
-      current.assets.push({ name: path.basename(file), digest: await sha256File(file) })
+    async upload(tag, file, { replace = false } = {}) {
+      const name = path.basename(file)
+      calls.push(['upload', tag, name, replace])
+      const asset = { name, digest: await sha256File(file), state: 'uploaded' }
+      const index = current.assets.findIndex(candidate => candidate.name === name)
+      if (index >= 0) current.assets[index] = asset
+      else current.assets.push(asset)
     },
     async publish(tag) {
       calls.push(['publish', tag])
@@ -214,6 +218,22 @@ describe('publishRelease', () => {
     expect(github.release.draft).toBe(false)
   })
 
+  it('re-uploads an asset an interrupted upload left unfinished', async () => {
+    const dir = await artifacts()
+    const full = await releaseFor(dir, { draft: true })
+    const starter = { name: macName, digest: null, state: 'starter' }
+    const partial = { ...full, assets: [starter, ...full.assets.filter(asset => asset.name !== macName)] }
+    const github = fakeGitHub({ release: partial })
+    await expect(call(dir, github)).resolves.toEqual({ status: 'published', tag: TAG })
+    const upload = github.calls.find(([name, , file]) => name === 'upload' && file === macName)
+    expect(upload?.[3]).toBe(true)
+    expect(github.release.assets.find(asset => asset.name === macName)).toMatchObject({
+      state: 'uploaded',
+      digest: (await loadArtifacts(dir, metadata))[0].digest
+    })
+    expect(github.release.draft).toBe(false)
+  })
+
   it('reports success without editing an already published release', async () => {
     const dir = await artifacts()
     const github = fakeGitHub({ release: await releaseFor(dir) })
@@ -263,6 +283,30 @@ describe('publishRelease', () => {
     await expect(call(dir, github)).rejects.toThrow(`is missing ${linuxName}`)
     expect(mutations(github)).toEqual([])
   })
+
+  it('fails on a published release with an unfinished asset', async () => {
+    const dir = await artifacts()
+    const release = await releaseFor(dir)
+    release.assets = release.assets.map(asset => (asset.name === macName ? { name: macName, digest: null, state: 'starter' } : asset))
+    const github = fakeGitHub({ release })
+    await expect(call(dir, github)).rejects.toThrow(`the asset ${macName} on the release ${TAG} is starter, not uploaded`)
+    expect(mutations(github)).toEqual([])
+  })
+
+  it('fails on a release published as a full release', async () => {
+    const dir = await artifacts()
+    const release = await releaseFor(dir)
+    release.prerelease = false
+    const github = fakeGitHub({ release })
+    await expect(call(dir, github)).rejects.toThrow(`the release ${TAG} is published, but not as a pre-release`)
+    expect(mutations(github)).toEqual([])
+  })
+
+  it('fails on a draft that does not name its commit', async () => {
+    const dir = await artifacts()
+    const release = await releaseFor(dir, { draft: true, body: 'Notes were edited.' })
+    await expect(call(dir, fakeGitHub({ release }))).rejects.toThrow(`the draft release ${TAG} does not name its commit`)
+  })
 })
 
 describe('sha256Sums', () => {
@@ -300,8 +344,9 @@ describe('installNotes', () => {
       'x64 (amd64)',
       'arm64-v8a, API 26 and later',
       ...names(),
-      'sha256sum -c SHA256SUMS.txt',
-      'shasum -a 256 -c SHA256SUMS.txt'
+      'sha256sum --ignore-missing -c SHA256SUMS.txt',
+      'shasum -a 256 --ignore-missing -c SHA256SUMS.txt',
+      `Get-FileHash .\\${windowsName} -Algorithm SHA256`
     ]) {
       expect(notes).toContain(text)
     }
