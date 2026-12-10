@@ -286,7 +286,7 @@ const day = iso => iso.slice(0, 10)
  * @param changedSince `(path, iso)`: the sections of a design changed on main since then, as a Set
  * @param status `(path)`: a design's status on main, or null without one
  */
-export function triage(issues, prs, { now, exists, changedSince, status = () => null }) {
+export function triage(issues, prs, { now, exists, changedSince, status }) {
   const findings = []
   const add = (number, problem) => findings.push({ number, problem })
   const index = new Map(issues.map(i => [i.number, i]))
@@ -309,7 +309,7 @@ export function triage(issues, prs, { now, exists, changedSince, status = () => 
       const design = featureDesign(issue.body)
       // A feature is sliced and built after its design merges; the wrap-up task marks it Implemented.
       if (design && status(design) === 'Accepted') {
-        add(number, `design ${/\/(\d{4})-/.exec(design)?.[1] ?? design} is accepted: slice it`)
+        add(number, `design ${/\/(\d{4})-/.exec(design)[1]} is accepted: slice it`)
       } else {
         add(number, 'every sub-issue is closed: close the feature')
       }
