@@ -36,6 +36,7 @@ export function Sidebar({
   const [searchFocused, setSearchFocused] = useState(false)
   const status = connected ? 'Connected' : 'Offline'
   const desktopMark = theme.desktop ? { dataSet: { xoloHostMark: theme.scheme } } : {}
+  const desktopEdge = theme.desktop ? { dataSet: { xoloFocusEdge: true } } : {}
 
   return (
     <View style={styles.sidebar}>
@@ -63,7 +64,7 @@ export function Sidebar({
           <Icon name="chevronDown" color="textTertiary" size={16} />
         </Pressable>
         <Button title="New session" icon="plus" variant="secondary" block onPress={onNewSession} />
-        <View style={[styles.search, searchFocused && styles.focused]}>
+        <View {...desktopEdge} style={[styles.search, searchFocused && styles.focused]}>
           <Icon name="search" color="textTertiary" size={16} />
           <TextInput
             accessibilityLabel="Search sessions"

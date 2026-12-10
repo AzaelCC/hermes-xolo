@@ -21,10 +21,11 @@ export function Composer({ value, onChangeText, onSend, canSend, hostName }: Com
   const styles = useStyles(makeStyles)
   const [focused, setFocused] = useState(false)
   const desktopInput = theme.desktop ? { rows: 1, dataSet: { xoloComposer: 'input' } } : {}
+  const desktopEdge = theme.desktop ? { dataSet: { xoloFocusEdge: true } } : {}
 
   return (
     <View style={styles.dock}>
-      <View style={[styles.card, focused && styles.focused]}>
+      <View {...desktopEdge} style={[styles.card, focused && styles.focused]}>
         <TextInput
           {...desktopInput}
           accessibilityLabel="Message"

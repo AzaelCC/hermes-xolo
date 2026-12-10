@@ -121,9 +121,11 @@ export const CAPTURE_REST = `
   const capture = element => {
     if (!index.has(element)) index.set(element, next++)
     if (!rest.has(element)) rest.set(element, snapshot(element))
-    // desktop.css draws the switch's ring around the visible div, not around its transparent input.
-    if (element.matches('input[role="switch"]') && element.parentElement && !rest.has(element.parentElement)) {
-      rest.set(element.parentElement, snapshot(element.parentElement))
+    // The switch and composite text fields can draw focus on their visible container.
+    const parent = element.parentElement
+    if (parent && !rest.has(parent) &&
+        (element.matches('input[role="switch"]') || parent.hasAttribute('data-xolo-focus-edge'))) {
+      rest.set(parent, snapshot(parent))
     }
   }
   for (const element of document.querySelectorAll(selector)) capture(element)
@@ -224,15 +226,20 @@ export const READ_STOP = `
     return element.tagName === 'TEXTAREA' || (element.tagName === 'INPUT' && types.indexOf(type) !== -1)
   }
 
-  const edge = () => {
-    if (!textField()) return false
-    const style = getComputedStyle(element)
-    const rest = state ? state.rest.get(element) : undefined
+  const edgeChanged = owner => {
+    const style = getComputedStyle(owner)
+    const rest = state ? state.rest.get(owner) : undefined
     if (!rest) return false
     const borderChanged = style.borderTopColor !== rest.borderColor || style.borderTopWidth !== rest.borderWidth
     const borderDrawn = parseFloat(style.borderTopWidth) > 0 && visibleColour(style.borderTopColor)
     const shadowDrawn = style.boxShadow !== 'none' && style.boxShadow !== rest.boxShadow
     return (borderChanged && borderDrawn) || shadowDrawn
+  }
+
+  const edge = () => {
+    if (!textField()) return false
+    const parent = element.parentElement
+    return edgeChanged(element) || (parent?.hasAttribute('data-xolo-focus-edge') && edgeChanged(parent))
   }
 
   const indicator = ring() ? 'ring' : edge() ? 'edge' : null
