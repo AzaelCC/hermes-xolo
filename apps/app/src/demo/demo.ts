@@ -14,7 +14,7 @@ import type {
 import type { AuthState, HostApi, HostId } from '@xolo/hermes-client/host'
 import { DEMO_CWD, demoFileAnswer } from './fixtures'
 import { everyKindRows, LARGE_SESSION_TITLE, largeSessionRows } from './sessions'
-import { demoTurnScript } from './turn'
+import { CHUNK_MS, demoTurnScript, SETTLE_MS } from './turn'
 import type { Gateway } from '../state/gateway'
 import type { StoresPlatform } from '../state/provider'
 
@@ -90,10 +90,6 @@ function initialSessions(): DemoSession[] {
 
 const STREAMED_REPLY =
   'This is the demo host: no agent is running, and this reply is scripted. It streams in the way a real one does.'
-
-/** Between two chunks of the scripted reply, and from the last chunk to `message.complete`. */
-const CHUNK_MS = 60
-const SETTLE_MS = 300
 
 const unsupported = (): Promise<never> => Promise.reject(new Error('Not in the demo host.'))
 

@@ -225,10 +225,12 @@ function queryParameter(query: string, name: string): string | undefined {
   return undefined
 }
 
-/** A path as the host reads it: absolute, or relative to the demo session's cwd. */
+/** A path the host would read: absolute only, as design 0005 §8.1 has it; the caller joins the cwd. */
 function fixtureOf(requested: string): DemoFixture | undefined {
-  const path = requested.startsWith('/') ? requested : `${DEMO_CWD}/${requested}`
-  return DEMO_FILES.find(file => file.path === path)
+  // A relative path is refused with 400, which `HostFiles` reports as `failed`, so a screen that
+  // skipped `resolveHostPath` fails here as it would on a real host.
+  if (!requested.startsWith('/')) throw new HermesError({ kind: 'unexpected', status: 400 })
+  return DEMO_FILES.find(file => file.path === requested)
 }
 
 /**

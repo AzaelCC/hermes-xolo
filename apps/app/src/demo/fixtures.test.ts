@@ -22,14 +22,14 @@ it('answers each fixture as the data URL the host’s file route returns', () =>
   }
 })
 
-it('serves a path relative to the session’s cwd', () => {
-  expect(demoFileAnswer('GET', read('timings.csv')).name).toBe('timings.csv')
-  expect(demoFileAnswer('GET', media('timings.svg')).name).toBe('timings.svg')
+it('refuses a path that is not absolute, as the host does; the caller joins the cwd', () => {
+  expect(() => demoFileAnswer('GET', read('timings.csv'))).toThrow(HermesError)
+  expect(() => demoFileAnswer('GET', media('timings.svg'))).toThrow(HermesError)
 })
 
 it('refuses a non-image on the media route, and answers it as a file', () => {
-  expect(() => demoFileAnswer('GET', media('timings.csv'))).toThrow(HermesError)
-  expect(demoFileAnswer('GET', read('timings.csv')).name).toBe('timings.csv')
+  expect(() => demoFileAnswer('GET', media(`${DEMO_CWD}/timings.csv`))).toThrow(HermesError)
+  expect(demoFileAnswer('GET', read(`${DEMO_CWD}/timings.csv`)).name).toBe('timings.csv')
 })
 
 it('refuses a missing file, another route and another method', () => {
@@ -58,4 +58,6 @@ it('answers the HostFiles the app builds, image and file alike', async () => {
     mimeType: 'text/csv'
   })
   expect(await files.file(`${DEMO_CWD}/missing.png`)).toEqual({ ok: false, reason: 'notFound' })
+  // A caller that forgot `resolveHostPath` fails here as it would on a real host.
+  expect(await files.file('timings.csv')).toEqual({ ok: false, reason: 'failed' })
 })

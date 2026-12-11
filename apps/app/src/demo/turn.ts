@@ -11,9 +11,9 @@ export interface DemoTurnStep {
   event: Omit<GatewayEvent, 'session_id'>
 }
 
-/** Between two chunks of the reply, and from the last chunk to `message.complete`. */
-const CHUNK_MS = 60
-const SETTLE_MS = 300
+/** Between two chunks of a scripted reply, and from the last chunk to `message.complete`. */
+export const CHUNK_MS = 60
+export const SETTLE_MS = 300
 
 /** The reply the scripted turn streams, answering the prompt the demo session ends with. */
 export const DEMO_TURN_REPLY = [
