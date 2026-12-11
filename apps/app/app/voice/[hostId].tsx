@@ -8,6 +8,7 @@ import { startCall, type Call, type LiveProvider } from '../../src/voice/call'
 import { gatewayDelegations } from '../../src/voice/delegations'
 import { gptLiveProvider } from '../../src/voice/gpt-live'
 import { qwenProvider } from '../../src/voice/qwen'
+import { qwenLiveProvider } from '../../src/voice/qwen-live'
 import { speaker, voiceRtc } from '../../src/voice/rtc'
 
 export default function VoiceRoute() {
@@ -66,6 +67,7 @@ export default function VoiceRoute() {
     <Screen title="Live voice (spike #1)" back={{ label: 'Hosts', onPress: () => router.dismissTo('/') }} scroll>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button title="Call with Qwen" disabled={!!call} onPress={() => { void start(qwenProvider) }} />
+        <Button title="Call with Qwen Live" disabled={!!call} onPress={() => { void start(qwenLiveProvider) }} />
         <Button title="Call with GPT-Live" disabled={!!call} onPress={() => { void start(gptLiveProvider) }} />
         <Button title="Hang up" variant="secondary" disabled={!call} onPress={() => call?.stop()} />
         <Button

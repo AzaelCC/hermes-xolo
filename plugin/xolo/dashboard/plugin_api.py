@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import urllib.error
 import urllib.request
@@ -127,3 +128,85 @@ async def qwen_session(body: SessionRequest):
         "session_update": session_update(cfg["voice"]),
         "delegation_tool": TOOL["function"]["name"],
     }
+
+
+# ── Qwen-Audio Live (qwen-audio-3.1-live) ────────────────────────────────────────────────────────
+# Its WebRTC offer goes over a control WebSocket that carries the key and must stay open for the
+# whole call: closing it ends the session. So this route opens that socket, negotiates for the
+# device, and keeps it open in a background task until the session closes. The device runs the rest
+# (transcripts, delegations, results) over the WebRTC data channel.
+
+log = logging.getLogger("xolo.voice")
+LIVE_URL = "wss://ap-southeast-1.maas.qwencloudapi.com/api-ws/v1/live?model=qwen-audio-3.1-live"
+LIVE_FRONT_MODEL = "qwen-audio-3.1-realtime-flash"
+LIVE_MAX_SECONDS = 30 * 60
+_live_calls: dict[str, asyncio.Task] = {}
+
+
+async def _hold(ws, session_id: str) -> None:
+    """Keep the control socket open until the session ends, the socket drops, or the cap passes."""
+    try:
+        async def drain():
+            async for raw in ws:
+                event = json.loads(raw)
+                if event.get("type") == "session.closed":
+                    log.info("qwen live %s closed: %s, %s s", session_id, event.get("reason"),
+                             (event.get("usage") or {}).get("seconds"))
+                    return
+        await asyncio.wait_for(drain(), LIVE_MAX_SECONDS)
+    except Exception as exc:  # noqa: BLE001 - a prototype logs and lets go
+        log.info("qwen live %s control socket ended: %s", session_id, type(exc).__name__)
+    finally:
+        await ws.close()
+        _live_calls.pop(session_id, None)
+
+
+@router.post("/voice/qwen-live/session")
+async def qwen_live_session(body: SessionRequest):
+    import websockets
+    key = _key()
+    if not key:
+        raise HTTPException(status_code=409, detail="no Qwen Cloud API key on the host")
+    voice = _secret("XOLO_QWEN_LIVE_VOICE")
+    try:
+        ws = await websockets.connect(LIVE_URL, additional_headers={"Authorization": f"Bearer {key}"}, open_timeout=15)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Qwen Live could not be reached") from None
+    try:
+        created = json.loads(await asyncio.wait_for(ws.recv(), 10))
+        session_id = (created.get("session") or {}).get("id") or "unknown"
+        session = {
+            "model": _secret("XOLO_QWEN_LIVE_FRONT") or LIVE_FRONT_MODEL,
+            "modalities": ["text", "audio"],
+            "instructions": LIVE_PERSONA,
+            "delegation": {"type": "client"},
+            "transport": {"type": "rtc", "sdp": body.sdp},
+        }
+        if voice:
+            session["voice"] = voice
+        await ws.send(json.dumps({"type": "session.update", "event_id": "xolo_setup", "session": session}))
+        while True:
+            event = json.loads(await asyncio.wait_for(ws.recv(), 15))
+            if event.get("type") == "error":
+                raise HTTPException(status_code=502, detail=f"Qwen Live refused the session ({(event.get('error') or {}).get('code')})")
+            if event.get("type") == "session.updated":
+                answer = ((event.get("session") or {}).get("transport") or {}).get("sdp")
+                break
+        if not answer:
+            raise HTTPException(status_code=502, detail="Qwen Live answered without an SDP")
+    except BaseException:
+        await ws.close()
+        raise
+    _live_calls[session_id] = asyncio.create_task(_hold(ws, session_id))
+    return {"transport": {"type": "webrtc", "sdp": answer}, "events_channel": "txt", "session_id": session_id}
+
+
+LIVE_PERSONA = (
+    "You are Hermes, a calm and friendly voice assistant. Speak naturally at an unhurried pace and "
+    "answer in the language the user speaks. Stop speaking when the user interrupts.\n\n"
+    "Delegate to the backend, a full AI agent with tools, whenever the user asks a question that "
+    "needs facts or current information, or asks you to do, check, find, make, fix, run or remember "
+    "anything. Do not delegate greetings or small talk. Say briefly that you are checking, keep "
+    "talking with the user while you wait, and when the result arrives, tell the user what the "
+    "backend found. The result comes from the backend, not from the user. Never guess it."
+)
