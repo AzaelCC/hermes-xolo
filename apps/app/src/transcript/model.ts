@@ -128,12 +128,28 @@ export interface DelegatedTask {
 
 export type ToolKind = 'read' | 'search' | 'edit' | 'write' | 'run' | 'web' | 'delegate' | 'other'
 
-/**
- * The state the transcript builders produce. #85 adds the bookkeeping live events need; here it is
- * the items alone.
- */
+/** The state the transcript builders produce: the items, plus what live events need to place more. */
 export interface TranscriptState {
   items: readonly TranscriptItem[]
+  /** The turn live events are still building; absent when none is open (design 0005 §4.2). */
+  openTurn?: OpenTurn
+}
+
+/**
+ * The bookkeeping a running turn needs (design 0005 §4.2, §4.3). It names the turn's item rather
+ * than holding it, so an event that touches one part still shares every other item.
+ */
+export interface OpenTurn {
+  /** The turn item's id in `items` (§3.3). */
+  id: ItemId
+  /** `message.start`'s turn_id: a repeated start with it changes nothing. */
+  turnId?: string
+  /** The host's segment the last delta or interim named; a delta below it is out of order. */
+  segment?: number
+  /** How many text parts the turn has had, for the next one's id. */
+  textParts: number
+  /** How many reasoning parts the turn has had, for the next one's id. */
+  reasoningParts: number
 }
 
 /** The default of an exhaustive switch over a transcript union (§3.4). */
