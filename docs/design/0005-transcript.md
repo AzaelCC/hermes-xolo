@@ -1017,7 +1017,7 @@ Sliced into tasks under [#17](https://github.com/AzaelCC/hermes-xolo/issues/17):
 | [#100](https://github.com/AzaelCC/hermes-xolo/issues/100) Mermaid | §6.4 |
 | [#101](https://github.com/AzaelCC/hermes-xolo/issues/101) The desktop preview protocol | §6.7 |
 | [#102](https://github.com/AzaelCC/hermes-xolo/issues/102) `::preview` pages | §6.7, §13.6 |
-| [#103](https://github.com/AzaelCC/hermes-xolo/issues/103) Retry and edit in the store | §7.2, §7.3, §13.4 |
+| [#103](https://github.com/AzaelCC/hermes-xolo/issues/103) Retry and edit in the store | §4.4 (rule 5), §7.2, §7.3, §13.4 |
 | [#104](https://github.com/AzaelCC/hermes-xolo/issues/104) The action row, the sheet and Copy | §7.1 |
 | [#105](https://github.com/AzaelCC/hermes-xolo/issues/105) Retry and edit in the transcript | §7.2, §7.3 |
 | [#106](https://github.com/AzaelCC/hermes-xolo/issues/106) The connection bar | §9, §13.8 |
