@@ -26,6 +26,7 @@ const COMPACTED_NOTICE = 'Earlier messages were compacted.'
 const RESUMED_NOTICE = 'Resumed the interrupted turn.'
 const AGENTS_FINISHED_NOTICE = 'Background agent work finished.'
 const PROCESS_FINISHED_NOTICE = 'Background process finished.'
+const REFUSED_NOTICE = "A message was refused by the model's safety filter."
 
 // The host counts a user row as a human message only when it is untagged, or tagged /steer
 // (session_rules/turns.py, `user_originated_turn_view`); the projection tags a /skill turn
@@ -102,7 +103,9 @@ function machineUserNotice(
       return displayText
     case 'content_refused': {
       const refused = metadata?.content_refused
-      return isRecord(refused) ? stringField(refused, 'notice') : undefined
+      const notice = isRecord(refused) ? stringField(refused, 'notice') : undefined
+      // Older backends keep the row without the notice; the refusal still needs saying.
+      return notice ?? REFUSED_NOTICE
     }
     default:
       return undefined

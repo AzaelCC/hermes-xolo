@@ -320,6 +320,25 @@ it('keeps synthetic user rows out of the user ordinals', () => {
   expect(items[1]).toEqual({ kind: 'notice', id: 'notice:0', tone: 'info', text: refused })
 })
 
+it('falls back to fixed copy for a refused message with no notice', () => {
+  const items = itemsFromHistory(
+    [
+      { role: 'user', text: 'First', row_id: 1 },
+      { role: 'user', text: 'A refused message', display_kind: 'content_refused', row_id: 2 },
+      { role: 'user', text: 'Second', row_id: 3 }
+    ],
+    atStart
+  )
+
+  expect(items[1]).toEqual({
+    kind: 'notice',
+    id: 'notice:0',
+    tone: 'info',
+    text: "A message was refused by the model's safety filter."
+  })
+  expect(items[2]).toMatchObject({ kind: 'user', id: 'u:3', ordinal: 1 })
+})
+
 it('uses fixed copy for an automation notice without display_text', () => {
   const items = itemsFromHistory(
     [
