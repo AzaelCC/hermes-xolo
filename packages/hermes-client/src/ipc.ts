@@ -2,7 +2,7 @@
 import type { HostId } from './config'
 import { HermesError, type HermesErrorDetail } from './errors'
 import type { HostApi } from './host-api'
-import { type HostFileResult, type HostFiles, isHostFileReason } from './host-files'
+import { type HostFileReason, type HostFileResult, type HostFiles, isHostFileReason } from './host-files'
 
 export type { HostApi } from './host-api'
 export { HermesError, type HermesErrorDetail } from './errors'
@@ -196,8 +196,13 @@ export type HostFilesReply = HostApiReply
 export type HostFilesHandler = (hostId: unknown, method: unknown, args: unknown) => Promise<HostFilesReply>
 export type HostFilesHandle = (handler: HostFilesHandler) => void
 export type HostFilesInvoke = (hostId: HostId, method: keyof HostFiles, args: unknown[]) => Promise<unknown>
-/** The HostFiles served, by host id: a Map, or a lookup that builds them on demand. */
-export type HostFilesSessions = Pick<ReadonlyMap<HostId, HostFiles>, 'get'>
+/**
+ * The HostFiles served, by host id: a Map, or a lookup that builds them on demand. A lookup may be
+ * asynchronous, as main's is: it checks that the host exists before building one.
+ */
+export interface HostFilesSessions {
+  get(hostId: HostId): HostFiles | undefined | Promise<HostFiles | undefined>
+}
 
 /**
  * Registers one handler that answers HostFiles calls by host id. Every argument is checked here,
@@ -209,7 +214,7 @@ export function serveHostFiles(handle: HostFilesHandle, files: HostFilesSessions
       if (typeof hostId !== 'string' || !Array.isArray(args)) throw invalidHostFilesCall()
       // Check the call before the host lookup, so a malformed one builds nothing in main.
       const call = readHostFilesCall(method, args)
-      const target = files.get(hostId)
+      const target = await files.get(hostId)
       if (!target) throw new HermesError({ kind: 'notConnected' })
       return { ok: true, value: await target[call.method](call.value) }
     } catch (error) {
@@ -251,12 +256,22 @@ export function createHostFilesProxy(invoke: HostFilesInvoke, hostId: HostId): H
     try {
       received = await invoke(hostId, method, args)
     } catch {
-      // Channel failures are untrusted too; never propagate an Electron error or stack.
-      throw new HermesError({ kind: 'unreachable', cause: 'Host files IPC failed' })
+      // A failed channel is untrusted too: never propagate an Electron error or stack, and answer
+      // as HostFiles answers every other failure, with a result the transcript can show.
+      return { ok: false, reason: 'offline' }
     }
-    const reply = readReply(received)
-    if (!reply.ok) throw new HermesError(reply.error)
-    return readHostFileResult(reply.value)
+    let reply: HostApiReply
+    try {
+      reply = readReply(received)
+    } catch {
+      return { ok: false, reason: 'failed' }
+    }
+    if (!reply.ok) return { ok: false, reason: reasonOfDetail(reply.error) }
+    try {
+      return readHostFileResult(reply.value)
+    } catch {
+      return { ok: false, reason: 'failed' }
+    }
   }
 
   return {
@@ -264,6 +279,11 @@ export function createHostFilesProxy(invoke: HostFilesInvoke, hostId: HostId): H
     file: path => call('file', [path]),
     proxiedImage: url => call('proxiedImage', [url])
   }
+}
+
+/** Design 0005 §8.1's reasons for an error main answered with. */
+function reasonOfDetail(detail: HermesErrorDetail): HostFileReason {
+  return detail.kind === 'notConnected' || detail.kind === 'unreachable' ? 'offline' : 'failed'
 }
 
 /** Rebuilds a result field by field, so nothing but HostFileData can ride in from the channel. */

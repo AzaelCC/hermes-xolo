@@ -189,6 +189,7 @@ describe('resolveHostPath', () => {
     ['an absolute Windows path with a forward slash', 'C:/Users/me/plot.png', '/work', 'C:/Users/me/plot.png'],
     ['a UNC path', '\\\\server\\share\\plot.png', '/work', '\\\\server\\share\\plot.png'],
     ['a home-relative path', '~/plot.png', '/work', '~/plot.png'],
+    ['a bare home path', '~', '/work', '~'],
     ['a relative path', 'plot.png', '/work/session', '/work/session/plot.png'],
     ['a relative path with a trailing separator in cwd', 'plot.png', '/work/session/', '/work/session/plot.png'],
     ['a relative path with dot segments', '../plot.png', '/work/session', '/work/session/../plot.png'],

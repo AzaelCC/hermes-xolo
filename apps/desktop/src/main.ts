@@ -82,12 +82,17 @@ async function serveTrustedHalf(): Promise<void> {
   api.onAuthState((hostId, state) => { if (state.kind !== 'signedIn') filesByHost.delete(hostId) })
   let filesHandler: HostFilesHandler | undefined
   serveHostFiles(registered => { filesHandler = registered }, {
-    get: hostId => {
-      let files = filesByHost.get(hostId)
-      if (!files) {
-        files = createHostFiles(api.host(hostId))
-        filesByHost.set(hostId, files)
-      }
+    get: async hostId => {
+      const existing = filesByHost.get(hostId)
+      if (existing) return existing
+      // Only a host the app knows gets one: an id from the renderer is not a reason to build.
+      const host = (await api.hosts.list()).find(candidate => candidate.id === hostId)
+      if (!host) return undefined
+      // Another call may have built it while the list loaded.
+      const built = filesByHost.get(hostId)
+      if (built) return built
+      const files = createHostFiles(api.host(hostId))
+      filesByHost.set(hostId, files)
       return files
     }
   })

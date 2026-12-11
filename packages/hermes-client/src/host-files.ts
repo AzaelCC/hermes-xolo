@@ -25,7 +25,7 @@ export interface HostFiles {
   proxiedImage(url: string): Promise<HostFileResult>
 }
 
-/** Design 0005 §8.1: the most file bytes a cache holds, least recently used evicted first. */
+/** Design 0005 §8.1: 64 MB of file bytes, not of the base64 data URLs that hold them. */
 export const HOST_FILE_CACHE_BYTES = 64 * 1024 * 1024
 
 const REASONS: readonly HostFileReason[] = ['notFound', 'tooLarge', 'refused', 'unsupported', 'offline', 'failed']
@@ -225,7 +225,7 @@ export function resolveHostPath(path: string, cwd?: string): string {
 }
 
 function isAbsoluteHostPath(path: string): boolean {
-  return path.startsWith('/') || path.startsWith('\\\\') || /^[a-z]:[\\/]/i.test(path) || /^~[\\/]/.test(path)
+  return path.startsWith('/') || path.startsWith('\\\\') || /^[a-z]:[\\/]/i.test(path) || /^~([\\/]|$)/.test(path)
 }
 
 /** The native path a `file:` URL names, or undefined when it is not one or encodes a separator. */

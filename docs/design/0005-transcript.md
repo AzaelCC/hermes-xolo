@@ -806,10 +806,11 @@ export function resolveHostPath(path: string, cwd?: string): string
   untrusted page. The renderer receives data URLs only.
 - Xolo's own limits, under the host's: an inline image at most 10 MB, a preview page at most 2 MB.
   A larger image shows as a file card.
-- Results are cached in memory per `HostFiles`, by path, up to 64 MB, least recently used first.
-  The app builds one per session; the desktop route keeps one per host, which all of its sessions
-  share, since a path is absolute and a host's files are the same for every session. Nothing is
-  written to disk except by Open and Save.
+- Results are cached in memory per `HostFiles`, by path, up to 64 MB of file bytes (their base64
+  data URLs are about a third larger), least recently used first. The app builds one per session;
+  the desktop route keeps one per host, which all of its sessions share, since a path is absolute
+  and a host's files are the same for every session. Nothing is written to disk except by Open and
+  Save.
 
 ### 8.2 FileHandoff
 

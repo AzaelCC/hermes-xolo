@@ -48,13 +48,6 @@ function expectNoSecrets(value: unknown) {
   expect(printed).not.toContain(TEST_TOKEN)
 }
 
-async function failure(promise: Promise<unknown>): Promise<HermesError> {
-  const error: unknown = await promise.catch((caught: unknown) => caught)
-  expect(error).toBeInstanceOf(HermesError)
-  if (!(error instanceof HermesError)) throw new Error('Expected a HermesError')
-  return error
-}
-
 describe('desktop HostFiles IPC', () => {
   it('round-trips every method and its argument through structuredClone', async () => {
     const files = stub()
@@ -96,14 +89,26 @@ describe('desktop HostFiles IPC', () => {
     expectNoSecrets(received)
   })
 
-  it('crosses a HostFiles failure as its detail and sanitizes anything else', async () => {
+  it('answers a HostFiles failure as a result, never a rejection', async () => {
     const host = stub()
-    vi.mocked(host.image).mockRejectedValue(new HermesError({ kind: 'unreachable', cause: 'offline' }))
-    vi.mocked(host.file).mockRejectedValue(new Error(`token ${TEST_TOKEN}`))
+    vi.mocked(host.image).mockRejectedValue(new HermesError({ kind: 'notConnected' }))
+    vi.mocked(host.file).mockRejectedValue(new HermesError({ kind: 'server', status: 500 }))
     const { proxy, received } = wire(new Map([['host-1', host]]))
-    expect((await failure(proxy.image('/a'))).detail).toEqual({ kind: 'unreachable', cause: 'offline' })
-    expect((await failure(proxy.file('/a'))).detail).toEqual({ kind: 'unreachable', cause: 'Host files call failed' })
+    expect(await proxy.image('/a')).toEqual({ ok: false, reason: 'offline' })
+    expect(await proxy.file('/a')).toEqual({ ok: false, reason: 'failed' })
     expectNoSecrets(received)
+  })
+
+  it('answers a reply it cannot read, or a channel failure, as a result', async () => {
+    const unreadable = createHostFilesProxy(async () => 'not a reply', 'host-1')
+    expect(await unreadable.image('/a')).toEqual({ ok: false, reason: 'failed' })
+    const malformed = createHostFilesProxy(
+      async () => ({ ok: false, error: { kind: 'malformed', detail: 'Invalid HostFiles call' } }),
+      'host-1'
+    )
+    expect(await malformed.image('/a')).toEqual({ ok: false, reason: 'failed' })
+    const offline = createHostFilesProxy(async () => { throw new Error(TEST_TOKEN) }, 'host-1')
+    expect(await offline.image('/a')).toEqual({ ok: false, reason: 'offline' })
   })
 
   it('rebuilds only HostFileData or a known reason from a reply', async () => {
@@ -112,9 +117,7 @@ describe('desktop HostFiles IPC', () => {
     vi.mocked(host.file).mockResolvedValue({ ok: false, reason: TEST_TOKEN } as unknown as HostFileResult)
     const { proxy } = wire(new Map([['host-1', host]]))
     expect(await proxy.image('/a')).toEqual(OK)
-    expect((await failure(proxy.file('/a'))).detail).toEqual({
-      kind: 'malformed', detail: 'Invalid HostApi IPC reply'
-    })
+    expect(await proxy.file('/a')).toEqual({ ok: false, reason: 'failed' })
   })
 
   it.each<[string, unknown]>([
@@ -130,17 +133,22 @@ describe('desktop HostFiles IPC', () => {
     ['success with an infinite size', { ok: true, dataUrl: 'data:,', name: '', mimeType: '', size: Infinity }],
     ['failure without a reason', { ok: false }],
     ['failure with an unknown reason', { ok: false, reason: TEST_TOKEN }]
-  ])('reports a malformed %s reply as a sanitized HermesError', async (_name, reply) => {
+  ])('answers a malformed %s reply with failed', async (_name, reply) => {
     const proxy = createHostFilesProxy(async () => structuredClone(reply), 'host-1')
-    const error = await failure(proxy.image('/a'))
-    expect(error.detail).toEqual({ kind: 'malformed', detail: 'Invalid HostApi IPC reply' })
-    expectNoSecrets(error)
+    const result = await proxy.image('/a')
+    expect(result).toEqual({ ok: false, reason: 'failed' })
+    expectNoSecrets(result)
   })
 
-  it('sanitizes channel failures without propagating an Electron error', async () => {
-    const proxy = createHostFilesProxy(async () => { throw new Error(TEST_TOKEN) }, 'host-1')
-    const error = await failure(proxy.image('/a'))
-    expect(error.detail).toEqual({ kind: 'unreachable', cause: 'Host files IPC failed' })
-    expectNoSecrets(error)
+  it('waits for a host main builds on demand, and answers an unknown one', async () => {
+    const files = stub()
+    let handler: HostFilesHandler = async () => { throw new Error('No handler registered') }
+    serveHostFiles(registered => { handler = registered }, {
+      get: async hostId => hostId === 'host-1' ? files : undefined
+    })
+    expect(await handler('host-1', 'image', ['/a'])).toMatchObject({ ok: true })
+    expect(await handler('host-2', 'image', ['/a'])).toEqual({
+      ok: false, error: { kind: 'notConnected' }
+    })
   })
 })
