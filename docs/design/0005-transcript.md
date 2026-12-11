@@ -226,6 +226,12 @@ host answers, so ids cannot come from the rows alone:
 - **A turn** is named after the user message it follows: `<user id>/turn/<n>`, counting from 0
   the turns between that message and the next (an automation turn can follow the user's). A turn
   before any user message is `start/turn/<n>`. A live turn and its stored rows get the same id.
+  A page of history always starts at a user row (§11.1), so a turn is never drawn before the
+  message it follows, and loading an earlier page never renames it.
+- **Replaced items** give their ids up. When a retry or an edit starts (§7.3), every item after the
+  target message is re-keyed `replaced:<id>`, so the new turn can take `<user id>/turn/0` even if
+  its events arrive before `prompt.submit` answers. They are removed when it answers, and get
+  their ids back if it fails.
 - **A part** is named inside its turn: `<turn id>/text/<segment>`, `<turn id>/reasoning/<n>`, and a
   tool part `tool:<tool_id>`.
 - **A plugin card** is `card:<card_id>`. A notice is `notice:<n>`, kept across repaints as in Phase 0.
@@ -718,7 +724,7 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
     session_id, text,
     truncate_before_row_id: user.rowId,          // else truncate_before_user_ordinal: user.ordinal
     confirm_truncate: true,
-    confirm_empty_truncate: true,                // with a row id, or when the ordinal is 0
+    confirm_empty_truncate: user.rowId !== undefined || user.ordinal === 0 || undefined,
     confirm_deep_truncate: turnsAfter > 0 || undefined,
     rebind_survivor_row_ids: drawnRowIds,        // every row id the transcript holds
   }
@@ -747,8 +753,10 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
 
 ### 7.3 While the host answers
 
-1. The replaced items are marked `replacing` and drawn at reduced opacity. The edited message shows
-   its new text, marked as sending.
+1. The replaced items are marked `replacing`, re-keyed `replaced:<id>` (§3.3) and drawn at reduced
+   opacity. The edited message keeps its id and shows its new text, marked as sending. The new
+   turn's events may arrive before the answer; they build the new turn after the message, as
+   usual.
 2. When `prompt.submit` answers, the replaced items are removed and `survivor_row_id_map` rebinds
    the `rowId` of each item that stays, so the next retry or edit targets the right rows; an entry
    of `null` drops that item's row id. Item ids do not change (§3.3). The host usually keeps the
@@ -848,7 +856,7 @@ design turns it into items. What this design needs from it:
 
 ```ts
 export interface HistorySource {
-  rows: readonly TranscriptMessage[]   // the loaded window, oldest first
+  rows: readonly TranscriptMessage[]   // the loaded window, oldest first; it starts at a user row
   firstOrdinal: number                 // the user ordinal of the first user row in it
   hasEarlier: boolean
   loadEarlier(): Promise<void>         // the next page above, about 100 rows (§5.3)
@@ -856,7 +864,9 @@ export interface HistorySource {
 }
 ```
 
-The offline copy stores rows, not items: items are rebuilt from it with `itemsFromHistory`, so a
+Each page starts at a user row, or at the session's first row: a page cut between a user row and
+the rows after it would draw a turn before the message it follows, and rename it when the earlier
+page loads (§3.3). The offline copy stores rows, not items: items are rebuilt from it with `itemsFromHistory`, so a
 change to the item model needs no migration of stored data. Live-only details (§4.4) are not in the
 offline copy.
 
@@ -914,8 +924,9 @@ Down in the transcript and Escape in the edit field.
 4. **Actions:** retry and edit send the right `prompt.submit` (row id, else ordinal; the deep
    confirmation when any later user message goes; `confirm_empty_truncate`), including retry and
    edit of a session's first turn; a failed submit restores the items; `survivor_row_id_map`
-   rebinds row ids, `null` entries included, and item ids stay; the stale-row and
-   deep-truncation refusals.
+   rebinds row ids, `null` entries included, and item ids stay; the new turn's events arriving
+   before `prompt.submit` answers leave one item per id; the stale-row and deep-truncation
+   refusals.
 5. **HostFiles:** each endpoint, the fallback from `image` to `file`, relative paths, each error
    reason, the cache's limit; and that no token reaches a result.
 6. **The `::preview` sandbox,** in Electron and in the iOS and Android WebViews, with a hostile page:
