@@ -169,13 +169,13 @@ interface LiveProvider {
 Shared: the peer and its WebRTC implementation (Chromium's or `react-native-webrtc`'s, passed in),
 the microphone and its level meter, speaker routing, the transcript and the `voice_context` built
 from it, the delegation loop over the gateway, and the call's lifecycle. Per provider: the route
-that creates the session, which data channel carries events and how they read, what is sent once
-the session exists, and how a reply goes back (GPT-Live: streamed `session.commentary.append` and
+that creates the session, which data channel carries events and how they read, what is sent once the
+session exists, and how a reply goes back (GPT-Live: streamed `session.commentary.append` and
 `session.thinking.append`; Qwen: a `function_call_output` at once, then the result as a user item
-once the call is quiet, item 3). The prototype's Qwen implementation still sends the result as
-the `function_call_output`; the async pattern was tried on the harness only. The GPT-Live
-implementation was written and type-checked against Hermes Desktop's client, but not called in this spike, because the
-test host had no OpenAI key. Spike archive #22 ran the same transport.
+once the call is quiet, item 3). The prototype's Qwen implementation still sends the result as the
+`function_call_output`; the async pattern was tried on the harness only. The GPT-Live implementation
+was written and type-checked against Hermes Desktop's client, but not called in this spike, because
+the test host had no OpenAI key. Spike archive #22 ran the same transport.
 
 **6. Locked screen: not run.** No iPhone, and the iPad was not run. The prototype declares the
 `audio` background mode on iOS. Spike archive #22 did not run this check either, so whether a WebRTC
