@@ -8,6 +8,7 @@
 
 import type { GatewayEvent, TranscriptMessage } from '@xolo/hermes-client/gateway'
 import { applyEvent, nextNoticeNumber, nextTurnId } from './events'
+import { isRecord } from './guards'
 import { itemsFromHistory } from './history'
 import type {
   ItemId,
@@ -46,9 +47,6 @@ export interface SessionSnapshot {
   /** When the running turn started, in epoch ms (the host sends Unix seconds). */
   turnStartedAt?: number
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 const isRow = (value: unknown): value is TranscriptMessage =>
   isRecord(value) && typeof value.role === 'string'

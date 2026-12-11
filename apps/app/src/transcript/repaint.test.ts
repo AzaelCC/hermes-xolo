@@ -365,6 +365,37 @@ it('places the segment boundary on a cold open, from the first delta’s offset'
   expect(texts(done)).toEqual(['Checking. ', 'Two files here.'])
 })
 
+it('keeps the text before the last reply when the completion is the first event after a repaint', () => {
+  // The interim and the second segment were lost, and the snapshot already holds all of it: only
+  // the completion is replayed after it.
+  const lost = repaint(partway(), snapshotOf(runningRows, { running: true, inflight: { assistant: 'One, two.' } }))
+  const done = replayAfter(
+    lost,
+    [frame('message.complete', { text: 'two.', status: 'complete' }, 9)],
+    8,
+    at
+  )
+  expect(turns(done)[0]!.parts.map(part => part.kind === 'text' && [part.id, part.text, part.streaming])).toEqual([
+    ['u:1/turn/0/text/0', 'One, ', false],
+    ['u:1/turn/0/text/1', 'two.', false]
+  ])
+  expect(done.openTurn).toBeUndefined()
+
+  // A cold open holds every segment the same way.
+  const cold = repaint(
+    { items: [] },
+    snapshotOf(runningRows, { running: true, inflight: { assistant: 'Checking. Two files.' } })
+  )
+  const settled = withEvents(cold, [frame('message.complete', { text: 'Two files.', status: 'complete' })])
+  expect(texts(settled)).toEqual(['Checking. ', 'Two files.'])
+
+  // A completion that is the whole text, or not its end, replaces it as before (§4.2).
+  expect(texts(withEvents(cold, [frame('message.complete', { text: 'Checking. Two files.', status: 'complete' })])))
+    .toEqual(['Checking. Two files.'])
+  expect(texts(withEvents(cold, [frame('message.complete', { text: 'Final', status: 'complete' })])))
+    .toEqual(['Final'])
+})
+
 it('places the boundary when the interim was lost, and when the next delta opens a segment', () => {
   // The host sealed segment 0 while the client was away: the snapshot's text spans two.
   const lost = repaint(partway(), snapshotOf(runningRows, { running: true, inflight: { assistant: 'One, two' } }))

@@ -570,6 +570,19 @@ it('starts a new part for a delta that opens a segment, and keeps the text befor
   expect(state.openTurn).toMatchObject({ textParts: 2, segment: 1 })
 })
 
+it('keeps the text before the reply when a completion settles a part that spans segments', () => {
+  const done = apply(guessed('Checking. Two files.'), frame('message.complete', { text: 'Two files.', status: 'complete' }))
+  expect(lastTurn(done).parts).toEqual([
+    { kind: 'text', id: 'u:7/turn/0/text/0', segment: 0, text: 'Checking. ', streaming: false },
+    { kind: 'text', id: 'u:7/turn/0/text/1', segment: 1, text: 'Two files.', streaming: false }
+  ])
+  expect(done.openTurn).toBeUndefined()
+
+  // With no guess open, the completion is the whole last reply and replaces the part (§4.2).
+  const plain: TranscriptState = { ...guessed('Checking. Two files.'), openTurn: { id: 'u:7/turn/0', turnId: 't1', textParts: 1, reasoningParts: 0 } }
+  expect(textsOf(apply(plain, frame('message.complete', { text: 'Two files.', status: 'complete' })))).toEqual(['Two files.'])
+})
+
 it('ends the guess at a delta that follows a call, and at an interim', () => {
   const tool: TurnItem['parts'][number] = {
     kind: 'tool',

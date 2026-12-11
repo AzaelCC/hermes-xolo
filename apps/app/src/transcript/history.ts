@@ -4,6 +4,7 @@
 // or a malformed row is skipped, never fatal.
 
 import type { TranscriptMessage } from '@xolo/hermes-client/gateway'
+import { isRecord } from './guards'
 import type {
   NoticeItem,
   PluginCardItem,
@@ -33,9 +34,6 @@ const REFUSED_NOTICE = "A message was refused by the model's safety filter."
 // `skill_invocation`. Every other kind is synthetic: it takes no user ordinal and does not anchor a
 // turn.
 const HUMAN_USER_KINDS = new Set(['skill_invocation', 'steer'])
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 function stringField(record: Record<string, unknown> | undefined, key: string): string | undefined {
   const value = record?.[key]

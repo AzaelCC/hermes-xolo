@@ -9,6 +9,7 @@
 // field an older host omits is skipped, never fatal.
 
 import type { GatewayEvent } from '@xolo/hermes-client/gateway'
+import { isRecord } from './guards'
 import type {
   DelegatedTask,
   ItemId,
@@ -25,9 +26,6 @@ import type {
   TurnPart
 } from './model'
 import { toolKindOf } from './tool-kind'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 /** A payload's fields, or an empty record when it is not an object. */
 function fieldsOf(payload: unknown): Record<string, unknown> {
@@ -680,6 +678,20 @@ function finalText(turn: TurnItem, body: string, open: OpenTurn): TurnPart[] {
     const part = parts[lastText]
     // The stream already holds exactly this reply: nothing to replace.
     if (part === undefined || part.kind !== 'text' || part.text === body) return turn.parts
+    // A repaint put several segments in this part (§4.4): the reply is its end, and the text before
+    // it, which was on screen already, stays as a part of its own.
+    if (open.guessed === true && part.text.length > body.length && part.text.endsWith(body)) {
+      const head: TextPart = { ...part, text: part.text.slice(0, part.text.length - body.length), streaming: false }
+      const reply: TextPart = {
+        kind: 'text',
+        id: `${turn.id}/text/${open.textParts}`,
+        segment: part.segment + 1,
+        text: body,
+        streaming: false
+      }
+      parts.splice(lastText, 1, head, reply)
+      return parts
+    }
     parts[lastText] = { ...part, text: body, streaming: false }
     return parts
   }
