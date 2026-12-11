@@ -181,6 +181,8 @@ Three layers, all in `apps/app/src/design/tokens.ts`:
 | `focusRing` | The keyboard focus ring | `#2B7470` | `#7DC4BC` |
 | `dangerText`, `dangerSurface` | Errors and destructive actions | `#A3392B`, `#F8EAE7` | `#F0A496`, `#2A1916` |
 | `warningText`, `warningSurface` | Warnings | `#7F5600`, `#FBF1DC` | `#E8B75A`, `#2A2110` |
+| `diffAddedText`, `diffAddedSurface` | Added lines in a diff ([design 0005 §6.8](0005-transcript.md#68-tool-rows-and-the-fold-r29-r30)) | `#2D6A3A`, `#E3F0E5` | `#8FD19E`, `#16261A` |
+| `diffRemovedText`, `diffRemovedSurface` | Removed lines in a diff; the danger values | `#A3392B`, `#F8EAE7` | `#F0A496`, `#2A1916` |
 
 The palette names behind these values are in `tokens.ts`.
 
@@ -191,7 +193,8 @@ A unit test (§10.1) computes every pair below with WCAG 2.2's formula, in both 
 | Foreground | On | At least |
 |---|---|---|
 | `textPrimary`, `textSecondary` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected` | 4.5 |
-| `textPrimary` | `surfaceBubble`, `surfaceCode`, `surfaceTool`, `dangerSurface`, `warningSurface` | 4.5 |
+| `textPrimary` | `surfaceBubble`, `surfaceCode`, `surfaceTool`, `dangerSurface`, `warningSurface`, `diffAddedSurface`, `diffRemovedSurface` | 4.5 |
+| `diffAddedText`, `diffRemovedText` | their own surface, `surfaceCode` | 4.5 |
 | `textSecondary` | `surfaceTool`, `surfaceCode` | 4.5 |
 | `textTertiary` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool` | 4.5 |
 | `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `dangerSurface`, `warningSurface` | 4.5 |
@@ -199,7 +202,7 @@ A unit test (§10.1) computes every pair below with WCAG 2.2's formula, in both 
 | `textOnAccent` | `accentFill`, `accentFillPressed` | 4.5 |
 | `dangerText`, `warningText` | `canvas`, their own surface, `surfaceRaised` | 4.5 |
 | `borderControl`, `accentFill` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 3 |
-| `focusRing` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool`, `dangerSurface`, `warningSurface` | 3 |
+| `focusRing` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool`, `dangerSurface`, `warningSurface`, `diffAddedSurface` | 3 |
 
 The table lists every surface a foreground sits on in §6, pressed and hovered states included: a pair that is not listed is not allowed until it is added here and to the test. The lowest ratios are 4.72 for `textTertiary` (light, on `surfacePressed`) and 4.62 for `textAccent` (light, on `surfacePressed`).
 
