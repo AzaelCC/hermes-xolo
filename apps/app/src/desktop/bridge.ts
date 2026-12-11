@@ -2,6 +2,8 @@
 // as `window.xoloDesktop`; the trusted half runs in Electron main.
 import type { AppApi } from '@xolo/data'
 import { createAppApiProxy, type DesktopBridge } from '@xolo/data/ipc'
+import type { HostFiles, HostId } from '@xolo/hermes-client/host'
+import { createHostFilesProxy } from '@xolo/hermes-client/ipc'
 
 const FUNCTIONS = ['invoke', 'onChange', 'onAuthState', 'onResume'] as const
 
@@ -20,4 +22,12 @@ export function readDesktopBridge(scope: object = globalThis): DesktopBridge | u
 export function desktopAppApi(scope?: object): AppApi | undefined {
   const bridge = readDesktopBridge(scope)
   return bridge ? createAppApiProxy(bridge) : undefined
+}
+
+/** The desktop renderer's HostFiles for one host, read in main; undefined outside the desktop app. */
+export function desktopHostFiles(hostId: HostId, scope?: object): HostFiles | undefined {
+  const bridge = readDesktopBridge(scope)
+  return bridge
+    ? createHostFilesProxy((id, method, args) => bridge.invoke('files', [id, method, args]), hostId)
+    : undefined
 }

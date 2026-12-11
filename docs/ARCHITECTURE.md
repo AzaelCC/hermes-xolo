@@ -207,6 +207,10 @@ snapshots and message events into the transcript. [ADR 0006](adr/0006-vendor-her
   web client does, so the first unanswered probe decides.
 - Types are compile-time only. The session store checks fields before using them. Unknown events
   and malformed message deltas leave the connection running.
+- Host files — images in replies, `MEDIA:` files and `::preview` pages — load through `HostFiles`
+  in `@xolo/hermes-client`, which reads `/api/media`, `/api/files/read` and `/api/media/proxy`
+  over `HostApi.request`. On desktop it runs in main, and the renderer receives data URLs only
+  (design 0005 §8.1, [ADR 0011](adr/0011-sandbox-preview-pages-and-load-host-files-through-the-trusted-runtime.md)).
 
 ## Connections and sign-in
 
