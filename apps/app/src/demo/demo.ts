@@ -5,8 +5,16 @@
 // `demoMode` is read at bundle time: Expo inlines `process.env.EXPO_PUBLIC_*`, so a build made
 // without `EXPO_PUBLIC_XOLO_DEMO=1` never constructs any of this. Only `app/_layout.tsx` imports it.
 import type { AppApi, HostSummary } from '@xolo/data'
-import type { ConnectionState, GatewayEvent, ServerRequest } from '@xolo/hermes-client/gateway'
+import type {
+  ConnectionState,
+  GatewayEvent,
+  ServerRequest,
+  TranscriptMessage
+} from '@xolo/hermes-client/gateway'
 import type { AuthState, HostApi, HostId } from '@xolo/hermes-client/host'
+import { DEMO_CWD, demoFileAnswer } from './fixtures'
+import { everyKindRows, LARGE_SESSION_TITLE, largeSessionRows } from './sessions'
+import { demoTurnScript } from './turn'
 import type { Gateway } from '../state/gateway'
 import type { StoresPlatform } from '../state/provider'
 
@@ -70,23 +78,15 @@ function initialSessions(): DemoSession[] {
       title: 'Compare two standing desks',
       preview: 'The cheaper frame wobbles above 110 cm; the other does not.',
       last_active_at: minutesAgo(60 * 24 * 6)
+    },
+    {
+      id: 's7',
+      title: LARGE_SESSION_TITLE,
+      preview: 'A generated session: every row is a prompt and its answer, for R17’s scroll test.',
+      last_active_at: minutesAgo(60 * 24 * 9)
     }
   ]
 }
-
-const REPLY = `The retry hides the real failure. \`uploadFile()\` resolves when the request is sent, not when the file is written, so in CI the next step can read it too early. Wait for the server's acknowledgement instead, and drop the \`retry(3)\` wrapper.
-
-\`\`\`ts
-const receipt = await uploadFile(path)
-await receipt.committed
-\`\`\``
-
-/** The mockups' conversation. The tool rows, approval card and status line do not exist in Phase 0. */
-const CONVERSATION = [
-  { role: 'user', text: 'Why does the upload test only fail in CI?' },
-  { role: 'assistant', text: REPLY },
-  { role: 'user', text: 'Fix it and run the test 50 times.' }
-] as const
 
 const STREAMED_REPLY =
   'This is the demo host: no agent is running, and this reply is scripted. It streams in the way a real one does.'
@@ -107,13 +107,19 @@ function demoHostApi(): HostApi {
     cancelSignIn: unsupported,
     signOut: unsupported,
     mintTicket: unsupported,
-    request: unsupported,
+    // HostFiles reads `GET /api/media?path=` and `GET /api/files/read?path=` (design 0005 §8.1).
+    request: async (method, path) => demoFileAnswer(method, path),
     socketPrep: unsupported
   }
 }
 
 function demoGateway(): Gateway {
   const sessions = initialSessions()
+  // The stored rows the host would keep, built once so a resume always answers the same session.
+  const storedRows: Record<string, TranscriptMessage[]> = {
+    s1: everyKindRows(),
+    s7: largeSessionRows()
+  }
   let state: ConnectionState = { kind: 'idle' }
   let turns = 0
   const stateHandlers = new Set<(next: ConnectionState) => void>()
@@ -160,6 +166,14 @@ function demoGateway(): Gateway {
     })
   }
 
+  /** Replays the every-kind session's turn, as the host would run it (design 0005 §13.9). */
+  function playScript(sessionId: string): void {
+    clearTimers()
+    for (const step of demoTurnScript(`demo-turn-${++turns}`)) {
+      after(step.at, () => emit({ ...step.event, session_id: sessionId }))
+    }
+  }
+
   const answers: Record<string, (params: Record<string, unknown>) => unknown> = {
     'session.list': () => ({ sessions }),
     'session.create': () => {
@@ -173,15 +187,18 @@ function demoGateway(): Gateway {
       return {
         session_id: `run-${stored}`,
         stored_session_id: stored,
-        info: { title: session?.title ?? 'New session' },
-        // Only the mockups' session has a conversation; the rest open empty.
-        messages: stored === 's1' ? CONVERSATION.map(row => ({ ...row })) : [],
+        // The cwd joins a relative path in a reply to a file on the host (design 0005 §6.5, §6.7).
+        info: { title: session?.title ?? 'New session', cwd: DEMO_CWD },
+        messages: (storedRows[stored] ?? []).map(row => ({ ...row })),
         running: false,
         prompts: []
       }
     },
     'prompt.submit': params => {
-      streamReply(typeof params.session_id === 'string' ? params.session_id : 'run-s1', STREAMED_REPLY)
+      const sessionId = typeof params.session_id === 'string' ? params.session_id : 'run-s1'
+      // Only the every-kind session has a scripted turn; every other session replies briefly.
+      if (sessionId === 'run-s1') playScript(sessionId)
+      else streamReply(sessionId, STREAMED_REPLY)
       return { admission_id: 'demo-admission' }
     }
   }
