@@ -78,6 +78,8 @@ async function serveTrustedHalf(): Promise<void> {
   // Host files run in main beside the sessions: the bearer stays here, and every argument of a
   // renderer's call is checked by serveHostFiles before a HostFiles sees it (design 0005 §8.1).
   const filesByHost = new Map<HostId, HostFiles>()
+  // A sign-out, an expired session, a removal or Reset Xolo must not leave file bytes in memory.
+  api.onAuthState((hostId, state) => { if (state.kind !== 'signedIn') filesByHost.delete(hostId) })
   let filesHandler: HostFilesHandler | undefined
   serveHostFiles(registered => { filesHandler = registered }, {
     get: hostId => {

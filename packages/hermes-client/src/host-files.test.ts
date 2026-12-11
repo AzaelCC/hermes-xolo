@@ -60,7 +60,7 @@ describe('HostFiles endpoints', () => {
     const files = createHostFiles(signedIn(transport))
     expect(await files.file('/work/report.pdf')).toEqual({
       ok: true, dataUrl: 'data:application/pdf;base64,aGVsbG8=', name: 'report.pdf',
-      mimeType: 'application/pdf', size: 812345
+      mimeType: 'application/pdf', size: 5
     })
     expect(transport.requests[0]?.url).toBe(
       `https://host.example/team/hermes/api/files/read?path=${encodeURIComponent('/work/report.pdf')}`

@@ -122,6 +122,7 @@ describe('desktop HostFiles IPC', () => {
     ['string', TEST_TOKEN], ['array', []], ['empty object', {}],
     ['success without fields', { ok: true }],
     ['success with a nonstring data URL', { ok: true, dataUrl: 1, name: '', mimeType: '', size: 0 }],
+    ['success with a URL that is not a data URL', { ok: true, dataUrl: 'javascript:alert(1)', name: '', mimeType: '', size: 0 }],
     ['success with a nonstring name', { ok: true, dataUrl: 'data:,', name: 1, mimeType: '', size: 0 }],
     ['success with a nonstring type', { ok: true, dataUrl: 'data:,', name: '', mimeType: 1, size: 0 }],
     ['success with a nonnumber size', { ok: true, dataUrl: 'data:,', name: '', mimeType: '', size: '0' }],

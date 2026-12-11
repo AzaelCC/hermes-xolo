@@ -783,23 +783,33 @@ All traffic to a host goes through `@xolo/hermes-client` (AGENTS.md). Images, `M
 
 ```ts
 export interface HostFiles {
-  image(path: string): Promise<HostFileData>         // GET /api/media?path=: images in the host's media roots, ≤ 25 MB
-  file(path: string): Promise<HostFileData>          // GET /api/files/read?path=: any readable file, ≤ 100 MB
-  proxiedImage(url: string): Promise<HostFileData>   // GET /api/media/proxy?url=: allowlisted image CDNs
+  image(path: string): Promise<HostFileResult>         // GET /api/media?path=: images in the host's media roots, ≤ 25 MB
+  file(path: string): Promise<HostFileResult>          // GET /api/files/read?path=: any readable file, ≤ 100 MB
+  proxiedImage(url: string): Promise<HostFileResult>   // GET /api/media/proxy?url=: allowlisted image CDNs
 }
-export interface HostFileData { dataUrl: string; name: string; mimeType: string; size: number }
+// §5.2's HostFileResult: the data URL, name, type and size, or the reason it did not load.
+export function resolveHostPath(path: string, cwd?: string): string
 ```
 
-- `image` is tried first for an image; when the host refuses it (outside its media roots), `file`
-  is tried. That is Hermes Desktop's order for a remote gateway (`lib/media.ts`).
+- `image` is tried first for an image; when the host refuses it (outside its media roots, or a type
+  the media route does not allow), `file` is tried. That is Hermes Desktop's order for a remote
+  gateway (`lib/media.ts`).
 - A relative path is joined to the session's `cwd` (`SessionLiveInfo.cwd`) before the call: the
   host requires absolute paths unless it has a locked root (`hermes_cli/web_server_files.py`).
+  `resolveHostPath` is that join, and it also reads a `file:` URL as the path it names, as Hermes
+  Desktop does (`apps/shared/src/file-url.ts`).
 - The host's answers map to `HostFileResult` reasons: 404 `notFound`, 413 `tooLarge`, 403
-  `refused`, 415 `unsupported`, not connected `offline`, anything else `failed`.
+  `refused`, 415 `unsupported`, not connected `offline`, anything else `failed`. A failure is a
+  result, not a thrown error, so the transcript can say why and the result crosses IPC as is.
+- On desktop, main serves `HostFiles` beside `HostApi` on the same invoke channel
+  (`serveHostFiles`, `createHostFilesProxy`), and checks every argument as if it came from an
+  untrusted page. The renderer receives data URLs only.
 - Xolo's own limits, under the host's: an inline image at most 10 MB, a preview page at most 2 MB.
   A larger image shows as a file card.
-- Results are cached in memory per session, by path, up to 64 MB, least recently used first. Nothing
-  is written to disk except by Open and Save.
+- Results are cached in memory per `HostFiles`, by path, up to 64 MB, least recently used first.
+  The app builds one per session; the desktop route keeps one per host, which all of its sessions
+  share, since a path is absolute and a host's files are the same for every session. Nothing is
+  written to disk except by Open and Save.
 
 ### 8.2 FileHandoff
 

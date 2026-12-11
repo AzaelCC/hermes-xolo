@@ -4,6 +4,7 @@ Hermes Agent — https://github.com/NousResearch/hermes-agent
 Copyright (c) 2025 Nous Research. MIT License.
   - packages/hermes-client/src/browser-sign-in.ts and auth-session.ts: native sign-in protocol
     adapted from apps/desktop/electron/native-oauth.ts and hermes_cli/dashboard_auth/routes.py
+  - packages/hermes-client/src/host-files.ts: reading `file:` URLs adapted from apps/shared/src/file-url.ts
   - packages/hermes-vendored/src: gateway-contract.generated.ts, gateway-events.ts,
     gateway-liveness-policy.ts, json-rpc-channel.ts, json-rpc-gateway.ts, user-device.ts,
     websocket-url.ts and their tests, copied unchanged from apps/shared/src at the commit pinned

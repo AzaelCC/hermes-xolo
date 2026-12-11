@@ -41,8 +41,9 @@ export interface HostFilesOptions {
 }
 
 /**
- * One HostFiles, with its own in-memory cache: build one per chat session (design 0005 §8.1). A
- * path is joined to the session's cwd by the caller with `resolveHostPath`, before the call.
+ * One HostFiles, with its own in-memory cache. The app builds one per session; the desktop route
+ * keeps one per host, which its sessions share (design 0005 §8.1). A path is joined to the
+ * session's cwd by the caller with `resolveHostPath`, before the call.
  */
 export function createHostFiles(host: Pick<HostApi, 'request'>, options: HostFilesOptions = {}): HostFiles {
   const cache = new ResultCache(options.cacheBytes ?? HOST_FILE_CACHE_BYTES)
@@ -120,15 +121,14 @@ function parseHostFile(answer: unknown, fallbackName: string): HostFileResult {
   const parsed = parseDataUrl(answer.data_url)
   if (!parsed) return { ok: false, reason: 'failed' }
   const fallbackMime = typeof answer.mime_type === 'string' ? answer.mime_type : ''
-  const size = typeof answer.size === 'number' && Number.isFinite(answer.size) && answer.size >= 0
-    ? answer.size : parsed.size
   return {
     ok: true,
     dataUrl: answer.data_url,
     name: typeof answer.name === 'string' && answer.name !== '' ? answer.name : fallbackName,
     mimeType: parsed.mimeType !== '' ? parsed.mimeType
       : fallbackMime !== '' ? fallbackMime : 'application/octet-stream',
-    size
+    // The bytes this result carries, not what the host reports: the cache's limit counts them.
+    size: parsed.size
   }
 }
 
@@ -140,7 +140,7 @@ function parseDataUrl(value: string): { mimeType: string; size: number } | undef
   const comma = value.indexOf(',')
   if (comma === -1) return undefined
   const header = value.slice(0, comma)
-  if (!header.startsWith('data:')) return undefined
+  if (!/^data:/i.test(header)) return undefined
   const params = header.slice('data:'.length).split(';')
   if (!params.some(param => param.toLowerCase() === 'base64')) return undefined
   const payload = value.slice(comma + 1)

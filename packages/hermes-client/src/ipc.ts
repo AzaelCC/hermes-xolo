@@ -207,9 +207,11 @@ export function serveHostFiles(handle: HostFilesHandle, files: HostFilesSessions
   handle(async (hostId, method, args) => {
     try {
       if (typeof hostId !== 'string' || !Array.isArray(args)) throw invalidHostFilesCall()
+      // Check the call before the host lookup, so a malformed one builds nothing in main.
+      const call = readHostFilesCall(method, args)
       const target = files.get(hostId)
       if (!target) throw new HermesError({ kind: 'notConnected' })
-      return { ok: true, value: await dispatchHostFiles(target, method, args) }
+      return { ok: true, value: await target[call.method](call.value) }
     } catch (error) {
       return {
         ok: false,
@@ -221,15 +223,17 @@ export function serveHostFiles(handle: HostFilesHandle, files: HostFilesSessions
   })
 }
 
-async function dispatchHostFiles(files: HostFiles, method: unknown, args: unknown[]): Promise<HostFileResult> {
-  // Explicit dispatch keeps anything but these methods, and Object's prototype, off IPC.
+/** Explicit dispatch keeps anything but these methods, and Object's prototype, off IPC. */
+function readHostFilesCall(
+  method: unknown, args: unknown[]
+): { method: 'image' | 'file' | 'proxiedImage'; value: string } {
   switch (method) {
     case 'image':
     case 'file':
     case 'proxiedImage': {
       const [value] = args
       if (args.length !== 1 || typeof value !== 'string' || value === '') throw invalidHostFilesCall()
-      return files[method](value)
+      return { method, value }
     }
     default:
       throw invalidHostFilesCall()
@@ -266,9 +270,9 @@ export function createHostFilesProxy(invoke: HostFilesInvoke, hostId: HostId): H
 function readHostFileResult(value: unknown): HostFileResult {
   if (!isRecord(value)) throw invalidReply()
   if (value.ok === true) {
-    if (typeof value.dataUrl === 'string' && typeof value.name === 'string' &&
-        typeof value.mimeType === 'string' && typeof value.size === 'number' &&
-        Number.isFinite(value.size) && value.size >= 0) {
+    if (typeof value.dataUrl === 'string' && value.dataUrl.startsWith('data:') &&
+        typeof value.name === 'string' && typeof value.mimeType === 'string' &&
+        typeof value.size === 'number' && Number.isFinite(value.size) && value.size >= 0) {
       return {
         ok: true, dataUrl: value.dataUrl, name: value.name, mimeType: value.mimeType, size: value.size
       }
