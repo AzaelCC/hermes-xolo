@@ -27,7 +27,7 @@ const UPLOAD_DIFF = [
 
 /** The mockups' reply, holding every kind of rich content a text part draws (design 0005 §6.2-§6.7). */
 const UPLOAD_REPLY = [
-  "Fixed. `uploadFile()` now waits for the server to commit the file, so the next step can no longer read it too early. Two of the 50 runs before the fix took over a second, which is what tripped CI's timeout.",
+  "Fixed. `uploadFile()` now waits for the server to commit the file, so the next step can no longer read it too early. Two of the 50 runs before the fix took over a second, which is what tripped CI’s timeout.",
   '',
   'What changed:',
   '',
@@ -113,7 +113,7 @@ export function everyKindRows(now = Date.now()): TranscriptMessage[] {
 
   return [
     row('user', { text: USER_PROMPT }),
-    row('assistant', { reasoning: REASONING }),
+    row('assistant', { text: '', reasoning: REASONING }),
     row('tool', {
       name: 'read_file',
       tool_call_id: 'call_read_upload',
@@ -140,6 +140,7 @@ export function everyKindRows(now = Date.now()): TranscriptMessage[] {
       tool_call_id: 'call_patch_upload',
       context: 'upload.ts',
       args: { path: 'upload.ts', old_string: 'return res', new_string: 'await res.committed\nreturn res' },
+      content: 'Successfully replaced 1 block in /Users/demo/atlas/upload.ts.',
       labels: [toolLabel('Edited upload.ts · +2 −1', 'patch', 'files', 'edit', '✏️')],
       display_metadata: { tool_result_metadata: { inline_diff: UPLOAD_DIFF } }
     }),
@@ -148,6 +149,7 @@ export function everyKindRows(now = Date.now()): TranscriptMessage[] {
       tool_call_id: 'call_write_timings',
       context: 'timings.csv and timings.svg',
       args: { path: 'timings.csv', content: 'run,size_mb,ms,before_fix\n1,1,398,true\n' },
+      content: 'Wrote 512 bytes to /Users/demo/atlas/timings.csv.',
       labels: [toolLabel('Wrote timings.csv and timings.svg', 'write_file', 'files', 'write', '📝')]
     }),
     row('tool', {
