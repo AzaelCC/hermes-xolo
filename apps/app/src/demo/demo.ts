@@ -197,7 +197,8 @@ function demoGateway(): Gateway {
     'prompt.submit': params => {
       const sessionId = typeof params.session_id === 'string' ? params.session_id : 'run-s1'
       // Only the every-kind session has a scripted turn; every other session replies briefly.
-      if (sessionId === 'run-s1') playScript(sessionId)
+      const stored = sessionId.startsWith('run-') ? sessionId.slice('run-'.length) : sessionId
+      if (stored === 's1') playScript(sessionId)
       else streamReply(sessionId, STREAMED_REPLY)
       return { admission_id: 'demo-admission' }
     }

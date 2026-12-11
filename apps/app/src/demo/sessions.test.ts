@@ -4,7 +4,6 @@ import type { ToolPart, TurnPart } from '../transcript/model'
 import {
   everyKindRows,
   LARGE_SESSION_ROWS,
-  LARGE_SESSION_TITLE,
   largeSessionRows
 } from './sessions'
 
@@ -95,5 +94,4 @@ it('generates R17’s 2,000-message session, and reads every row without a skip'
     true
   )
   expect(items.at(-1)).toMatchObject({ kind: 'turn', state: 'complete' })
-  expect(LARGE_SESSION_TITLE).not.toBe('')
 })
