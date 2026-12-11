@@ -34,6 +34,15 @@ export default function VoiceRoute() {
       const acquired = connections.acquire(hostId)
       release.current = acquired.release
       const gateway = acquired.gateway
+      if (gateway.state.kind !== 'open') {
+        log(`waiting for the gateway (${gateway.state.kind})`)
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => { off(); reject(new Error('the gateway did not open in 20 s')) }, 20_000)
+          const off = gateway.onState(state => {
+            if (state.kind === 'open') { clearTimeout(timer); off(); resolve() }
+          })
+        })
+      }
       const session = await gateway.request<{ session_id: string }>('session.create', {
         title: `Voice spike ${new Date().toISOString()}`, request_id: randomId(), source: 'gui'
       })
