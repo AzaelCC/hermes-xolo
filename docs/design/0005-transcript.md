@@ -1013,7 +1013,7 @@ Sliced into tasks under [#17](https://github.com/AzaelCC/hermes-xolo/issues/17):
 | [#96](https://github.com/AzaelCC/hermes-xolo/issues/96) Thinking, the status line, failed turns, plugin cards | §6.10–§6.12, §6.14 |
 | [#97](https://github.com/AzaelCC/hermes-xolo/issues/97) HostFiles | §8.1, §13.5 |
 | [#98](https://github.com/AzaelCC/hermes-xolo/issues/98) Images and the viewer | §6.5 |
-| [#99](https://github.com/AzaelCC/hermes-xolo/issues/99) File cards, Open and Save | §6.5, §8.2 |
+| [#99](https://github.com/AzaelCC/hermes-xolo/issues/99) File cards, Open and Save | §6.5, §8.2, §15.1 (question 2) |
 | [#100](https://github.com/AzaelCC/hermes-xolo/issues/100) Mermaid | §6.4 |
 | [#101](https://github.com/AzaelCC/hermes-xolo/issues/101) The desktop preview protocol | §6.7 |
 | [#102](https://github.com/AzaelCC/hermes-xolo/issues/102) `::preview` pages | §6.7, §13.6 |
@@ -1022,5 +1022,5 @@ Sliced into tasks under [#17](https://github.com/AzaelCC/hermes-xolo/issues/17):
 | [#105](https://github.com/AzaelCC/hermes-xolo/issues/105) Retry and edit in the transcript | §7.2, §7.3 |
 | [#106](https://github.com/AzaelCC/hermes-xolo/issues/106) The connection bar | §9, §13.8 |
 | [#107](https://github.com/AzaelCC/hermes-xolo/issues/107) R17 on real devices | §5.3, §13.10 |
-| [#108](https://github.com/AzaelCC/hermes-xolo/issues/108) The live check | §13.11, §15.1 |
+| [#108](https://github.com/AzaelCC/hermes-xolo/issues/108) The live check | §13.11, §15.1 (question 1) |
 | [#109](https://github.com/AzaelCC/hermes-xolo/issues/109) Wrap-up | |
