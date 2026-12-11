@@ -35,7 +35,7 @@ Agent's own TypeScript client code, pinned to a commit. Why it is built this way
 | `apps/` | The Expo app (every screen) and the Electron shell for desktop |
 | `packages/` | Platform-free TypeScript: Hermes Agent's client files (vendored), the host client, on-device data |
 | `plugin/` | Xolo's Hermes Agent plugin (from Phase 2) |
-| `relay/` | Xolo's push relay (from Phase 2) |
+| `relay/` | Xolo's push relay (from Phase 3) |
 | `spec/` | Contracts; `spec/hermes/` pins the Hermes Agent commit we build against |
 | `docs/` | The documents listed [below](#documentation) |
 
