@@ -9,6 +9,7 @@
 // field an older host omits is skipped, never fatal.
 
 import type { GatewayEvent } from '@xolo/hermes-client/gateway'
+import { isRecord } from './guards'
 import type {
   DelegatedTask,
   ItemId,
@@ -25,9 +26,6 @@ import type {
   TurnPart
 } from './model'
 import { toolKindOf } from './tool-kind'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 /** A payload's fields, or an empty record when it is not an object. */
 function fieldsOf(payload: unknown): Record<string, unknown> {
@@ -88,7 +86,7 @@ function withTurn(
 }
 
 /** The id a turn gets from its place in the items: after the user message it follows (§3.3). */
-function nextTurnId(items: readonly TranscriptItem[]): ItemId {
+export function nextTurnId(items: readonly TranscriptItem[]): ItemId {
   let userId: ItemId | undefined
   let turns = 0
   for (const item of items) {
@@ -104,15 +102,20 @@ function nextTurnId(items: readonly TranscriptItem[]): ItemId {
   return `${userId ?? 'start'}/turn/${turns}`
 }
 
-/** The next notice id, kept across repaints as in Phase 0 (§3.3). */
-function nextNoticeId(items: readonly TranscriptItem[]): string {
+/** The number after the highest `notice:<n>` among the items: notices keep their ids (§3.3). */
+export function nextNoticeNumber(items: readonly TranscriptItem[]): number {
   let next = 0
   for (const item of items) {
     if (item.kind !== 'notice') continue
     const match = /^notice:(\d+)$/.exec(item.id)
     if (match !== null) next = Math.max(next, Number(match[1]) + 1)
   }
-  return `notice:${next}`
+  return next
+}
+
+/** The next notice id, kept across repaints as in Phase 0 (§3.3). */
+function nextNoticeId(items: readonly TranscriptItem[]): string {
+  return `notice:${nextNoticeNumber(items)}`
 }
 
 /** Seals every text part still streaming: a tool row, an interim or the turn's end closes it. */
@@ -226,6 +229,32 @@ function onMessageStart(state: TranscriptState, payload: unknown, now: number): 
 }
 
 /**
+ * Places the boundary a repaint left open (§4.4): the text it added to the last text part is the
+ * host's whole accumulation, not one segment's. `offset` units at its end belong to the delta's
+ * `segment`; what lies before them is the segments before it, which stay a part of their own. A
+ * delta of segment 0 has nothing before it, and one with no offset says nothing: the part is only
+ * relabelled.
+ */
+function withSegmentBoundary(
+  turn: TurnItem,
+  segment: number,
+  offset: number | undefined,
+  id: string
+): { turn: TurnItem; split: boolean } {
+  const last = turn.parts[turn.parts.length - 1]
+  if (last?.kind !== 'text') return { turn, split: false }
+  const boundary = offset === undefined || segment === 0 ? 0 : last.text.length - offset
+  if (boundary <= 0) {
+    return last.segment === segment
+      ? { turn, split: false }
+      : { turn: { ...turn, parts: [...turn.parts.slice(0, -1), { ...last, segment }] }, split: false }
+  }
+  const head: TextPart = { ...last, segment: segment - 1, text: last.text.slice(0, boundary), streaming: false }
+  const tail: TextPart = { kind: 'text', id, segment, text: last.text.slice(boundary), streaming: true }
+  return { turn: { ...turn, parts: [...turn.parts.slice(0, -1), head, tail] }, split: true }
+}
+
+/**
  * `message.delta`: appends to the text part for its segment, dropping what `offset` says the turn
  * already holds. A segment after a tool row or an interim starts a new part (R33).
  */
@@ -241,7 +270,7 @@ function onMessageDelta(
 
   const live = liveTurn(state)
   if (live === undefined) return state
-  const { item: turn, open } = live
+  const { item: drawn, open } = live
 
   const turnId = textOf(fields.turn_id)
   if (turnId !== undefined && open.turnId !== undefined && turnId !== open.turnId) return state
@@ -250,6 +279,11 @@ function onMessageDelta(
   const segment = countOf(fields.segment) ?? current
   if (segment < current) return state // a chunk of a segment already sealed and passed
 
+  const placed = open.guessed === true
+    ? withSegmentBoundary(drawn, segment, countOf(fields.offset), `${drawn.id}/text/${open.textParts}`)
+    : undefined
+  const turn = placed?.turn ?? drawn
+
   const held = segmentLength(turn, segment)
   const offset = countOf(fields.offset) ?? held
   const appended = offset < held ? chunk.slice(held - offset) : chunk
@@ -257,7 +291,7 @@ function onMessageDelta(
 
   const last = turn.parts[turn.parts.length - 1]
   let parts: TurnPart[]
-  let textParts = open.textParts
+  let textParts = open.textParts + (placed?.split === true ? 1 : 0)
   if (open.sealed !== true && last?.kind === 'text' && last.segment === segment) {
     parts = [...turn.parts.slice(0, -1), { ...last, text: last.text + appended, streaming: true }]
   } else {
@@ -271,7 +305,9 @@ function onMessageDelta(
     parts = [...sealedReasoning(sealedText(turn.parts), now), part]
   }
 
-  return withTurn(state, turn, { ...turn, parts }, { ...open, segment, textParts, sealed: false })
+  const next: OpenTurn = { ...open, segment, textParts, sealed: false }
+  delete next.guessed
+  return withTurn(state, drawn, { ...turn, parts }, next)
 }
 
 /** `message.interim`: seals the segment, so the next text starts a new part (R33). */
@@ -284,12 +320,10 @@ function onMessageInterim(state: TranscriptState, payload: unknown): TranscriptS
 
   const parts = sealedText(turn.parts)
   if (parts === turn.parts && open.sealed === true && open.segment === segment) return state
-  return withTurn(
-    state,
-    turn,
-    parts === turn.parts ? turn : { ...turn, parts },
-    { ...open, segment, sealed: true }
-  )
+  // The seal ends the segment a repaint guessed at (§4.4).
+  const next: OpenTurn = { ...open, segment, sealed: true }
+  delete next.guessed
+  return withTurn(state, turn, parts === turn.parts ? turn : { ...turn, parts }, next)
 }
 
 /** `reasoning.delta` and `thinking.delta`: appends to the open reasoning part, or starts one. */
@@ -644,6 +678,20 @@ function finalText(turn: TurnItem, body: string, open: OpenTurn): TurnPart[] {
     const part = parts[lastText]
     // The stream already holds exactly this reply: nothing to replace.
     if (part === undefined || part.kind !== 'text' || part.text === body) return turn.parts
+    // A repaint put several segments in this part (§4.4): the reply is its end, and the text before
+    // it, which was on screen already, stays as a part of its own.
+    if (open.guessed === true && part.text.length > body.length && part.text.endsWith(body)) {
+      const head: TextPart = { ...part, text: part.text.slice(0, part.text.length - body.length), streaming: false }
+      const reply: TextPart = {
+        kind: 'text',
+        id: `${turn.id}/text/${open.textParts}`,
+        segment: part.segment + 1,
+        text: body,
+        streaming: false
+      }
+      parts.splice(lastText, 1, head, reply)
+      return parts
+    }
     parts[lastText] = { ...part, text: body, streaming: false }
     return parts
   }
