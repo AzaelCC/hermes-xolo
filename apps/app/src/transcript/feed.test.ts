@@ -182,12 +182,47 @@ it('asks for a reset after a lost batch, and takes the reset batch that follows'
 
 it('asks for a reset when a batch arrives twice', () => {
   const { batcher, batches, runFrame } = harness()
-  batcher.update(users('a'))
+  const a = user('a')
+  const b = user('b')
+  batcher.update([a])
   runFrame()
-  const batch = batches[0] as TranscriptFeed
-  const state = apply(EMPTY_FEED_STATE, batch)
+  batcher.update([a, b])
+  runFrame()
+  let state = apply(EMPTY_FEED_STATE, batches[0] as TranscriptFeed)
+  const batch = batches[1] as TranscriptFeed
+  state = apply(state, batch)
 
   expect(applyFeed(state, batch)).toEqual({ applied: false })
+})
+
+it('takes a reset from a batcher that starts again from seq 1', () => {
+  // #90 may build a new batcher while the DOM component stays mounted, so a reset's seq can be
+  // lower than the state's; it replaces everything and becomes the new base.
+  const first = harness()
+  first.batcher.update(users('a'))
+  first.runFrame()
+  let state = apply(EMPTY_FEED_STATE, first.batches[0] as TranscriptFeed)
+  for (let step = 0; step < 5; step++) {
+    first.batcher.update(users('a', `b${step}`))
+    first.runFrame()
+    state = apply(state, first.batches[first.batches.length - 1] as TranscriptFeed)
+  }
+  expect(state.seq).toBe(6)
+
+  const second = harness()
+  second.batcher.update(users('z'))
+  second.runFrame()
+  const reset = second.batches[0] as TranscriptFeed
+  expect(reset).toEqual({ seq: 1, reset: users('z'), hasEarlier: false })
+
+  const restarted = apply(state, reset)
+  expect(restarted.items).toEqual(users('z'))
+  expect(restarted.seq).toBe(1)
+
+  second.batcher.update(users('z', 'y'))
+  second.runFrame()
+  const next = apply(restarted, second.batches[1] as TranscriptFeed)
+  expect(next.items.map(item => item.id)).toEqual(['z', 'y'])
 })
 
 it('coalesces several changes within one frame into one batch', () => {
@@ -267,15 +302,16 @@ function randomFrom(seed: number): () => number {
   }
 }
 
-let lastId = 0
-const freshUser = (): UserItem => user(`u${lastId++}`)
-
 /** One random change to a list: an insert, a removal, an update or a move. */
-function mutate(random: () => number, items: readonly UserItem[]): UserItem[] {
+function mutate(
+  random: () => number,
+  items: readonly UserItem[],
+  fresh: () => UserItem
+): UserItem[] {
   const next = items.slice()
   const roll = random()
   if (next.length === 0 || roll < 0.35) {
-    next.splice(Math.floor(random() * (next.length + 1)), 0, freshUser())
+    next.splice(Math.floor(random() * (next.length + 1)), 0, fresh())
   } else if (roll < 0.55) {
     next.splice(Math.floor(random() * next.length), 1)
   } else if (roll < 0.8 || next.length < 2) {
@@ -298,16 +334,21 @@ it('rebuilds the items from the batches of any sequence of states', () => {
     const { batcher, batches, runFrame } = harness()
     let state = EMPTY_FEED_STATE
     let items: UserItem[] = []
+    let id = 0
+    const fresh = (): UserItem => user(`u${id++}`)
 
     for (let step = 0; step < 30; step++) {
-      items = mutate(random, items)
+      // One to three changes before the frame, so a batch combines them, as several events in one
+      // frame do.
+      const rounds = 1 + Math.floor(random() * 3)
+      for (let round = 0; round < rounds; round++) items = mutate(random, items, fresh)
       batcher.update(items)
       runFrame()
 
+      // A frame with no net change sends no batch; one that did change sends exactly one.
       const batch = batches.shift()
-      expect(batch, `run ${run}, step ${step}`).toBeDefined()
-      if (batch === undefined) break
-      state = apply(state, batch)
+      expect(batches, `run ${run}, step ${step}`).toHaveLength(0)
+      if (batch !== undefined) state = apply(state, batch)
       expect(state.items, `run ${run}, step ${step}`).toEqual(items)
     }
     expect(state.items).toEqual(items)

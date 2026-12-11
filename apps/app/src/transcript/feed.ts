@@ -160,13 +160,14 @@ export const EMPTY_FEED_STATE: FeedState = { items: [], seq: 0, hasEarlier: fals
 export type FeedResult = { applied: true; state: FeedState } | { applied: false }
 
 /**
- * Applies one batch in order (design 0005 §5.1). A `reset` replaces everything when its `seq` is
- * newer than the state's; any other batch is applied only when its `seq` is the state's plus one.
- * An older, repeated or skipped batch reports that a reset is needed.
+ * Applies one batch in order (design 0005 §5.1). A `reset` replaces everything and its `seq`
+ * becomes the new base, whatever the state held before: props reach the DOM in order, so a stale
+ * reset cannot follow newer batches, and a new batcher starts again from seq 1. Any other batch is
+ * applied only when its `seq` is the state's plus one; an older, repeated or skipped one reports
+ * that a reset is needed.
  */
 export function applyFeed(state: FeedState, batch: TranscriptFeed): FeedResult {
   if (batch.reset !== undefined) {
-    if (batch.seq <= state.seq) return { applied: false }
     return {
       applied: true,
       state: {
