@@ -55,15 +55,7 @@ export default tseslint.config(
   },
   {
     files: ['apps/app/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}'],
-    ignores: [
-      'apps/app/src/design/**',
-      // #43 replaces Phase 0 styles in the shared controls and sessions screens.
-      'apps/app/src/screens/components.tsx',
-      'apps/app/src/screens/connection-banner.tsx',
-      'apps/app/src/screens/sessions-layout.tsx',
-      'apps/app/src/screens/sessions.tsx',
-      'apps/app/src/screens/transcript.tsx'
-    ],
+    ignores: ['apps/app/src/design/**'],
     rules: {
       'no-restricted-syntax': [
         'error',

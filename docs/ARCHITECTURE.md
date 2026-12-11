@@ -86,7 +86,9 @@ Approval and clarification prompts are declined with a notice in the open conver
 
 At 768 dp and wider, the host’s sessions list stays beside the open transcript. The sessions
 layout holds the connection while resizing across the breakpoint. Narrower windows stack the
-list and transcript. Hosts has its own route at every width.
+list and transcript. Hosts has its own route at every width. The wide list is the design module's
+sidebar, grouped into Today and Earlier with the open session marked; the narrow one is a screen
+of rows. Both load, refresh and create sessions through the same hook.
 [Screen design](design/0002-device-data-and-first-app.md#76-screens)
 
 | Platform | How it runs |

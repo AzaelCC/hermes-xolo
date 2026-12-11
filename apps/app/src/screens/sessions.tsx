@@ -1,14 +1,18 @@
 // Design 0002 §7.6 (Sessions): `session.list` for the host, from the cache first; refresh on open
-// and on pull; new session.
+// and on pull; new session. Narrow windows show it as a screen, wide ones as the sidebar beside
+// the open session (design 0003 §6.4 and §6.5).
 import type { HostSummary } from '@xolo/data'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Button, StyleSheet, Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Button, EmptyState, ListRow, Notice, Screen, Sidebar, Text } from '../design'
 import { isMissingSecret } from '../state/hosts'
 import { useStores } from '../state/provider'
-import { MissingHeaderNotice, Notice, Screen } from './components'
+import type { SessionRow } from '../state/session-list'
 import { ConnectionBanner } from './connection-banner'
+import { MissingHeaderBanner } from './missing-header-banner'
+import { formatAge, isToday, useNow } from './session-age'
 
-interface SessionsScreenProps {
+interface SessionsProps {
   host: HostSummary
   onOpen(sessionId: string): void
   onSignIn(): void
@@ -16,7 +20,10 @@ interface SessionsScreenProps {
   onBack(): void
 }
 
-export function SessionsScreen({ host, onOpen, onSignIn, onEditHost, onBack }: SessionsScreenProps) {
+const titleOf = (row: SessionRow): string => row.title ?? 'Untitled session'
+
+/** What the screen and the sidebar share: the host's rows, and what can be done with them. */
+function useHostSessions({ host, onOpen }: SessionsProps) {
   const { auth, connections, sessionList } = useStores()
   const { rows, refreshing, failed } = useSyncExternalStore(sessionList.subscribe, sessionList.getState)
   const open = useSyncExternalStore(
@@ -66,31 +73,98 @@ export function SessionsScreen({ host, onOpen, onSignIn, onEditHost, onBack }: S
     ).finally(() => setCreating(false))
   }
 
+  // A list that cannot be read says why above, instead of loading for ever.
+  const loading = rows === undefined && !failed && !headerMissing
+
+  return {
+    rows,
+    loading,
+    failed,
+    open,
+    createFailed,
+    headerMissing,
+    create,
+    createDisabled: !open || creating,
+    refresh: { refreshing, onRefresh: () => { void sessionList.refresh() } }
+  }
+}
+
+/** What stands between the user and the list: the connection, and whatever failed. */
+function SessionNotices({ sessions, host, onSignIn, onEditHost }: SessionsProps & {
+  sessions: ReturnType<typeof useHostSessions>
+}) {
+  return (
+    <>
+      {sessions.headerMissing
+        ? <MissingHeaderBanner onEdit={onEditHost} />
+        : <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />}
+      {sessions.createFailed && <Notice>The session could not be created. Try again.</Notice>}
+      {sessions.failed && <Notice>Xolo could not refresh the sessions.</Notice>}
+    </>
+  )
+}
+
+export function SessionsScreen(props: SessionsProps) {
+  const { host, onOpen, onBack } = props
+  const sessions = useHostSessions(props)
+  const now = useNow()
+
   return (
     <Screen
       title={`Sessions on ${host.displayName}`}
-      refresh={{ refreshing, onRefresh: () => { void sessionList.refresh() } }}
+      largeTitle
+      back={{ label: 'Back to hosts', onPress: onBack }}
+      refresh={sessions.refresh}
     >
-      {headerMissing ? (
-        <MissingHeaderNotice onEdit={onEditHost} />
-      ) : <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />}
-      <Button title="New session" onPress={create} disabled={!open || creating} />
-      {createFailed && <Notice>The session could not be created. Try again.</Notice>}
-      {failed && <Notice>Xolo could not refresh the sessions.</Notice>}
-      {rows === undefined && !failed && <Text>Loading sessions…</Text>}
-      {rows?.length === 0 && <Text>No sessions yet.</Text>}
-      {rows?.map(row => (
-        <View key={row.sessionId} style={styles.row}>
-          <Button title={row.title ?? 'Untitled session'} onPress={() => onOpen(row.sessionId)} />
-          {row.preview && <Text numberOfLines={2}>{row.preview}</Text>}
+      <Button title="New session" icon="plus" block onPress={sessions.create} disabled={sessions.createDisabled} />
+      <SessionNotices {...props} sessions={sessions} />
+      {sessions.loading && <Text tone="tertiary">Loading sessions…</Text>}
+      {sessions.rows?.length === 0 && <EmptyState message="No sessions yet." />}
+      {!!sessions.rows?.length && (
+        <View>
+          {sessions.rows.map(row => (
+            <ListRow
+              key={row.sessionId}
+              title={titleOf(row)}
+              meta={formatAge(row.updatedAt, now)}
+              subtitle={row.preview}
+              onPress={() => onOpen(row.sessionId)}
+            />
+          ))}
         </View>
-      ))}
-      <Button title="Refresh" onPress={() => { void sessionList.refresh() }} disabled={!open || refreshing} />
-      <Button title="Back to hosts" onPress={onBack} />
+      )}
     </Screen>
   )
 }
 
-const styles = StyleSheet.create({
-  row: { borderBottomColor: '#ccc', borderBottomWidth: 1, gap: 4, paddingBottom: 12 }
-})
+export function SessionsSidebar(props: SessionsProps) {
+  const { host, onOpen, onBack } = props
+  const sessions = useHostSessions(props)
+  const now = useNow()
+  const { session } = useStores()
+  // The row to mark is the session the store has open, which follows the route.
+  const selectedId = useSyncExternalStore(session.subscribe, () => {
+    const shown = session.getState()
+    return shown.hostId === host.id ? shown.sessionId : undefined
+  })
+  const entry = (row: SessionRow) => ({ id: row.sessionId, title: titleOf(row), age: formatAge(row.updatedAt, now) })
+  const rows = sessions.rows ?? []
+
+  return (
+    <Sidebar
+      hostName={host.displayName}
+      connected={sessions.open}
+      today={rows.filter(row => isToday(row.updatedAt, now)).map(entry)}
+      earlier={rows.filter(row => !isToday(row.updatedAt, now)).map(entry)}
+      selectedId={selectedId}
+      onSwitchHost={onBack}
+      onNewSession={sessions.create}
+      newSessionDisabled={sessions.createDisabled}
+      onSelectSession={onOpen}
+      refresh={sessions.refresh}
+      message={sessions.loading ? 'Loading sessions…' : sessions.rows?.length === 0 ? 'No sessions yet.' : undefined}
+    >
+      <SessionNotices {...props} sessions={sessions} />
+    </Sidebar>
+  )
+}
