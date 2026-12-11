@@ -1,12 +1,12 @@
 # Design 0005: Transcript
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Feature issue:** [#17](https://github.com/AzaelCC/hermes-xolo/issues/17)
 - **PRD:** [0001](../prd/0001-chat.md), requirements R22–R39, R61–R62
 - **Decisions:** [ADR 0005](../adr/0005-one-typescript-app-expo-and-electron.md) (the transcript is
   one Expo DOM component), [ADR 0007](../adr/0007-styling-approach.md) (Tailwind on the tokens),
   [ADR 0011](../adr/0011-sandbox-preview-pages-and-load-host-files-through-the-trusted-runtime.md)
-  (Proposed: `::preview` pages and host files)
+  (`::preview` pages and host files)
 - **Mockups:** [`0005-transcript/`](0005-transcript/), chosen in two rounds with the maintainer and
   recorded on [#24](https://github.com/AzaelCC/hermes-xolo/issues/24)
 

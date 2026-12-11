@@ -1,6 +1,6 @@
 # ADR 0011: Sandbox `::preview` pages in an opaque origin, and load host files through the trusted runtime
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-10
 
 ## Context
