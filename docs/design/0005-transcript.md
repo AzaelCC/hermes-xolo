@@ -5,7 +5,7 @@
 - **PRD:** [0001](../prd/0001-chat.md), requirements R22–R39, R61–R62
 - **Decisions:** [ADR 0005](../adr/0005-one-typescript-app-expo-and-electron.md) (the transcript is
   one Expo DOM component), [ADR 0007](../adr/0007-styling-approach.md) (Tailwind on the tokens),
-  [ADR 0011](../adr/0011-sandbox-preview-pages-and-load-host-files-in-the-trusted-runtime.md)
+  [ADR 0011](../adr/0011-sandbox-preview-pages-and-load-host-files-through-the-trusted-runtime.md)
   (Proposed: `::preview` pages and host files)
 - **Mockups:** [`0005-transcript/`](0005-transcript/), chosen in two rounds with the maintainer and
   recorded on [#24](https://github.com/AzaelCC/hermes-xolo/issues/24)
@@ -559,13 +559,11 @@ never navigates: its navigation handler refuses every URL but its own document.
    cannot navigate, open windows or submit forms. On mobile the document comes from `srcdoc`. On
    desktop it cannot: a `srcdoc` frame inherits the app's Content-Security-Policy, whose
    `script-src 'self'` would stop the page's scripts. So main serves it instead, from a protocol of
-   its own, `xolo-preview://frame/<random id>`, once, with the policy below as its header. The
-   renderer registers the page with main through the IPC bridge and receives the URL.
-3. Before the page's own markup, Xolo injects:
-   - a Content-Security-Policy (a `meta` element on mobile, the response header on desktop) that
-     blocks every connection (`connect-src 'none'`, no forms, no
-     frames), while scripts, styles, images and fonts may load from `https:`, `data:` and inline,
-     so a page that uses a CDN library still works;
+   its own, `xolo-preview://frame/<random id>`, once and with no policy, as Hermes Desktop's frame
+   has none. The renderer registers the page with main through the IPC bridge and receives the
+   URL.
+3. The page has network access, as in Hermes Desktop: it can load libraries and data from the
+   internet. Before its own markup, Xolo injects:
    - the theme prelude Hermes Desktop injects (its colours under friendly names, the scheme, the
      font, a transparent background);
    - a script that posts the content's height to the parent, tagged with a per-frame token;
@@ -864,9 +862,11 @@ Down in the transcript and Escape in the edit field.
 - **Host files** load through `HostFiles` in the trusted runtime with the host's own rules: the
   host's managed-file policy, sensitive-path denylist and size caps apply (`hermes_cli/web_routers/files.py`).
   The DOM component receives data URLs, never a URL with a token in it.
-- **`::preview` pages** (R28) run in an opaque-origin sandbox with no network connections (§6.7,
-  ADR 0011). A page can still load public scripts and images, which reveals the device's address to
-  those servers; so does a Markdown image from an `https:` URL. Hermes Desktop does the same.
+- **`::preview` pages** (R28) run in an opaque-origin sandbox (§6.7, ADR 0011). They have network
+  access, as in Hermes Desktop: a page can load scripts and data from the internet and send
+  requests on the device's network, the host included, but never with the user's sign-in, which
+  stays in the trusted runtime and is not a cookie the page could ride on. Loading from a server
+  reveals the device's address to it; so does a Markdown image from an `https:` URL.
 - **Desktop CSP.** The app's Content-Security-Policy (`apps/desktop/src/app-protocol.ts`) gains
   `https:` in `img-src` and `frame-src xolo-preview:`. Nothing else changes: preview pages carry
   their own policy on their own protocol (§6.7).
@@ -891,8 +891,9 @@ Down in the transcript and Escape in the edit field.
 5. **HostFiles:** each endpoint, the fallback from `image` to `file`, relative paths, each error
    reason, the cache's limit; and that no token reaches a result.
 6. **The `::preview` sandbox,** in Electron and in the iOS and Android WebViews, with a hostile page:
-   it cannot read the parent document, storage or cookies, cannot `fetch` or open a WebSocket,
-   cannot navigate the top window or open one, and gets the refusal from `window.hermes.send`.
+   it cannot read the parent document, storage or cookies, cannot call the bridge, cannot navigate
+   the top window or open one, gets the refusal from `window.hermes.send`, and a request it sends
+   to the host is refused as unauthenticated.
 7. **Rendering:** the DOM component's tests check what renders on screen, not only the markup, as
    ADR 0005's spike learned (a list 0 px wide passed every DOM check): highlighted code, math with its
    font, a Mermaid SVG and its failure, an image, a file card, a preview frame's height.
@@ -927,7 +928,7 @@ Down in the transcript and Escape in the edit field.
   turn's last events. Disabled until the turn ends; design 0007's Stop is one tap away.
 - **Show the older versions of a reply after a retry,** as Hermes Desktop's picker does: the host has
   deleted them, so they exist only in one client's memory and vanish on reload.
-- **A `::preview` page with network access,** as Hermes Desktop allows: see ADR 0011.
+- **A `::preview` page with no network access:** see ADR 0011.
 
 ## 15. Open questions and task map
 
