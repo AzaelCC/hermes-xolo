@@ -62,6 +62,7 @@ it('continues one turn across assistant rows, one text segment each', () => {
 })
 
 it('makes a stored tool row a done part with context, args and labels, and no output', () => {
+  const inlineDiff = '-old line\n+new line'
   const items = itemsFromHistory(
     [
       { role: 'user', text: 'Read it', row_id: 1 },
@@ -81,6 +82,7 @@ it('makes a stored tool row a done part with context, args and labels, and no ou
             name: 'read_file'
           }
         ],
+        display_metadata: { tool_result_metadata: { inline_diff: inlineDiff } },
         row_id: 2
       }
     ],
@@ -101,6 +103,7 @@ it('makes a stored tool row a done part with context, args and labels, and no ou
         context: 'package.json',
         args: { path: 'package.json' },
         label: 'Read package.json',
+        diff: inlineDiff,
         state: 'done'
       }
     ]

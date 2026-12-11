@@ -101,6 +101,12 @@ function retryableOf(metadata: Record<string, unknown> | undefined): boolean | u
   return isRecord(surface) && typeof surface.retryable === 'boolean' ? surface.retryable : undefined
 }
 
+/** The rendered diff the host keeps beside a stored edit call (§4.1, §6.8). */
+function inlineDiffOf(metadata: Record<string, unknown> | undefined): string | undefined {
+  const result = metadata?.tool_result_metadata
+  return isRecord(result) ? stringField(result, 'inline_diff') : undefined
+}
+
 /**
  * The items one page of stored rows holds, oldest first. `start.firstOrdinal` numbers the user
  * messages when the page does not begin at the session's start (§11.1).
@@ -273,6 +279,9 @@ export function itemsFromHistory(
         if (isRecord(row.args)) part.args = row.args
         const label = firstLabelText(row.labels)
         if (label !== undefined) part.label = label
+        // A stored edit's diff is the one result the projection keeps beside the call (§4.1).
+        const diff = inlineDiffOf(metadata)
+        if (diff !== undefined) part.diff = diff
         turn.parts.push(part)
         continue
       }
