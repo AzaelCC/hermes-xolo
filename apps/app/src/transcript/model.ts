@@ -146,6 +146,8 @@ export interface OpenTurn {
   turnId?: string
   /** The host's segment the last delta or interim named; a delta below it is out of order. */
   segment?: number
+  /** An interim sealed the segment: the next text starts a new part (R33). */
+  sealed?: boolean
   /** How many text parts the turn has had, for the next one's id. */
   textParts: number
   /** How many reasoning parts the turn has had, for the next one's id. */
