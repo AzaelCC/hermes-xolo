@@ -11,8 +11,8 @@ Changes to this file go through a PR the maintainer merges.
 |---|---|---|
 | [0. Foundation](#phase-0-foundation) | Done | [Phase 0: Foundation, in the archive](https://github.com/AzaelCC/xolo-archive/milestone/1) |
 | [1. Chat](#phase-1-chat) | In progress | [Phase 1: Chat](https://github.com/AzaelCC/hermes-xolo/issues?q=milestone%3A%22Phase%201%3A%20Chat%22) |
-| [2. Live voice](#phase-2-live-voice) | Not started | (not yet created) |
-| [3. Push](#phase-3-push) | Not started | [Phase 2: Push](https://github.com/AzaelCC/hermes-xolo/issues?q=milestone%3A%22Phase%202%3A%20Push%22), to be renamed |
+| [2. Live voice](#phase-2-live-voice) | Not started | [Phase 2: Live voice](https://github.com/AzaelCC/hermes-xolo/issues?q=milestone%3A%22Phase%202%3A%20Live%20voice%22) |
+| [3. Push](#phase-3-push) | Not started | [Phase 3: Push](https://github.com/AzaelCC/hermes-xolo/issues?q=milestone%3A%22Phase%203%3A%20Push%22) |
 | [4. Platform strengths](#phase-4-platform-strengths) | Not started | (not yet created) |
 
 ## Phase 0: Foundation
