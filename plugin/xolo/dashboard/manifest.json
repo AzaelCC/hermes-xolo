@@ -1,0 +1,8 @@
+{
+  "name": "xolo",
+  "label": "Xolo",
+  "description": "Live voice providers for the Xolo app (spike prototype).",
+  "tab": { "path": "/xolo", "hidden": true },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}
