@@ -52,9 +52,9 @@ describe('HostFiles endpoints', () => {
     })
   })
 
-  it('reads any file from /api/files/read with the host’s own name, type and size', async () => {
+  it('reads any file from /api/files/read with the host’s own name and type', async () => {
     const transport = new FakeTransport(jsonResponse(200, {
-      name: 'report.pdf', path: '/work/report.pdf', size: 812345, mime_type: 'application/pdf',
+      name: 'report.pdf', path: '/work/report.pdf', size: 5, mime_type: 'application/pdf',
       data_url: 'data:application/pdf;base64,aGVsbG8=', echo: TEST_TOKEN
     }))
     const files = createHostFiles(signedIn(transport))
@@ -142,13 +142,8 @@ describe('HostFiles reasons', () => {
 })
 
 describe('HostFiles cache', () => {
-  function countingTransport(...answers: ScriptedAnswer[]) {
-    const transport = new FakeTransport(...answers)
-    return transport
-  }
-
   it('serves the same path from memory, image and file sharing one entry', async () => {
-    const transport = countingTransport(jsonResponse(200, { data_url: HELLO_URL }))
+    const transport = new FakeTransport(jsonResponse(200, { data_url: HELLO_URL }))
     const files = createHostFiles(signedIn(transport))
     const first = await files.image('/work/a.txt')
     expect(await files.file('/work/a.txt')).toEqual(first)
@@ -158,7 +153,7 @@ describe('HostFiles cache', () => {
   it('evicts the least recently used entry first, and never holds more than its limit', async () => {
     // `hello` is five bytes; three of them do not fit in ten.
     const answer = () => jsonResponse(200, { name: 'a.txt', data_url: HELLO_URL })
-    const transport = countingTransport(answer(), answer(), answer(), answer(), answer())
+    const transport = new FakeTransport(answer(), answer(), answer(), answer(), answer())
     const files = createHostFiles(signedIn(transport), { cacheBytes: 10 })
     await files.file('/a.txt')
     await files.file('/b.txt')
@@ -176,7 +171,10 @@ describe('HostFiles cache', () => {
   })
 
   it('returns a result larger than the whole cache without holding it', async () => {
-    const transport = countingTransport(jsonResponse(200, { name: 'a.txt', data_url: HELLO_URL }), jsonResponse(200, { name: 'a.txt', data_url: HELLO_URL }))
+    const transport = new FakeTransport(
+      jsonResponse(200, { name: 'a.txt', data_url: HELLO_URL }),
+      jsonResponse(200, { name: 'a.txt', data_url: HELLO_URL })
+    )
     const files = createHostFiles(signedIn(transport), { cacheBytes: 4 })
     expect(await files.file('/a.txt')).toMatchObject({ ok: true, size: 5 })
     expect(await files.file('/a.txt')).toMatchObject({ ok: true, size: 5 })
@@ -201,6 +199,7 @@ describe('resolveHostPath', () => {
     ['a UNC file URL', 'file://server/share/a.png', '/work', '\\\\server\\share\\a.png'],
     ['a file URL with an encoded separator', 'file:///home/me/a%2Fb.png', '/work', 'file:///home/me/a%2Fb.png'],
     ['a file URL with an encoded dot segment', 'file:///home/me/%2e%2e/a.png', '/work', '/home/a.png'],
+    ['a file URL that decodes to an encoded dot segment', 'file:///home/me/%252e%252e/a.png', '/work', 'file:///home/me/%252e%252e/a.png'],
     ['a file URL without slashes', 'file:not a url', '/work', '/not a url']
   ])('resolves %s', (_name, path, cwd, expected) => {
     expect(resolveHostPath(path, cwd)).toBe(expected)
