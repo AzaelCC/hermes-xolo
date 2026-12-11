@@ -215,13 +215,20 @@ export type ToolKind = 'read' | 'search' | 'edit' | 'write' | 'run' | 'web' | 'd
 ### 3.3 Identity
 
 Ids stay the same when the same thing is drawn again, so a repaint after a reconnect changes only
-what changed and the list keeps its scroll position (§4.4, §5.3).
+what changed, the list keeps its scroll position, and an opened row or fold stays open (§4.4,
+§5.3). Stored rows carry no `turn_id`, and a message sent from this device has no row id until the
+host answers, so ids cannot come from the rows alone:
 
-- A stored user message is `u:<rowId>`; one sent from this device is `u:local:<n>` until the
-  host's answer gives it a row id, then it keeps its local id and gains `rowId`.
-- A turn is `t:<turnId>` when the host stamps one, else `t:<first rowId>`, else `t:local:<n>`.
-- A tool part is `tool:<tool_id>`. A text part is `<turn id>:text:<segment>`.
-- A plugin card is `card:<card_id>`.
+- **A user message** gets its id once: `u:<rowId>` when it first appears from stored rows,
+  `u:local:<n>` when it is sent from this device. `repaint` matches each rebuilt user message to the
+  drawn one with the same `ordinal` (and the same text) and keeps the drawn id. A truncation keeps
+  the ordinals of the messages before the cut, so their ids survive a retry or an edit.
+- **A turn** is named after the user message it follows: `<user id>/turn/<n>`, counting from 0
+  the turns between that message and the next (an automation turn can follow the user's). A turn
+  before any user message is `start/turn/<n>`. A live turn and its stored rows get the same id.
+- **A part** is named inside its turn: `<turn id>/text/<segment>`, `<turn id>/reasoning/<n>`, and a
+  tool part `tool:<tool_id>`.
+- **A plugin card** is `card:<card_id>`. A notice is `notice:<n>`, kept across repaints as in Phase 0.
 
 ### 3.4 How designs 0006 and 0007 extend it
 
@@ -337,8 +344,9 @@ export function repaint(state: TranscriptState, snapshot: SessionSnapshot): Tran
    if their `seq` is newer than the snapshot's.
 4. **Unadmitted prompts stay.** Messages still `sending` or `failed` are kept after the stored
    rows, matched as in Phase 0 (`apps/app/src/state/session.ts`, `repaint`).
-5. **Ids keep their values** (§3.3), so the DOM sees only changed items and the scroll position
-   holds.
+5. **Ids keep their values:** `repaint` carries the drawn ids over by the rules of §3.3, matching
+   user messages by ordinal and turns by the message they follow, so the DOM sees only changed
+   items and the scroll position holds.
 
 Why this gives R62:
 
@@ -385,7 +393,6 @@ WebView on iOS and Android, rendered in the page on desktop (ADR 0005, Spike res
   vars={cssVariables(theme)}   // design 0003 §5.4
   scheme={theme.scheme}
   native={Platform.OS !== 'web'}
-  touch={isTouchDevice}        // a phone or tablet without a pointer: long press, no hover (§7.1)
   connected={connected}        // false: retry and edit are disabled, with the reason (R19)
   host={transcriptHost}        // TranscriptHost (§5.2)
 />
@@ -559,9 +566,10 @@ never navigates: its navigation handler refuses every URL but its own document.
    cannot navigate, open windows or submit forms. On mobile the document comes from `srcdoc`. On
    desktop it cannot: a `srcdoc` frame inherits the app's Content-Security-Policy, whose
    `script-src 'self'` would stop the page's scripts. So main serves it instead, from a protocol of
-   its own, `xolo-preview://frame/<random id>`, once and with no policy, as Hermes Desktop's frame
-   has none. The renderer registers the page with main through the IPC bridge and receives the
-   URL.
+   its own, `xolo-preview://frame/<random id>`, with no policy, as Hermes Desktop's frame has none.
+   The renderer registers the page with main through the IPC bridge and receives the URL, which
+   serves the page for as long as its frame or its full-screen view is open (a page may reload
+   itself) and is released when both close.
 3. The page has network access, as in Hermes Desktop: it can load libraries and data from the
    internet. Before its own markup, Xolo injects:
    - the theme prelude Hermes Desktop injects (its colours under friendly names, the scheme, the
@@ -572,7 +580,8 @@ never navigates: its navigation handler refuses every URL but its own document.
 4. The frame spans the column, at most 960 px wide. Its height follows the page between 120 and
    1,200 px, starting at 280 (Hermes Desktop's values, `inline-preview-directive.tsx`).
 5. A title strip above it shows the file's name, "Preview, sandboxed", and Full screen, which opens
-   the page in a full-screen modal with the same sandbox.
+   the page in a full-screen modal with the same sandbox, from the same `srcdoc` or the same
+   registered URL.
 
 The parent accepts only height messages with the frame's token and ignores everything else. A file
 that is missing, too large or not HTML renders as a file card (§6.5). The decision and its
@@ -685,6 +694,10 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
   message · 12:43" or "Reply · 12:45 · 19 s": Copy and Edit, or Copy and Retry. The message is
   lifted above the scrim while the sheet is open. A long press on selected text keeps the platform's
   selection menu.
+- **Which applies** is read inside the DOM component from the `(hover: hover)` media query, kept
+  live with its change listener, never from the user agent (AGENTS.md): an iPad with a trackpad
+  shows the hover row, a desktop with a touch screen still shows it, and a long press opens the
+  sheet wherever a touch arrives.
 - **Screen readers** get the same actions without a long press: each message ends with a visually
   hidden "Message actions" button that opens the sheet, and on desktop the row's buttons are in the
   tab order (§10).
@@ -705,12 +718,22 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
     session_id, text,
     truncate_before_row_id: user.rowId,          // else truncate_before_user_ordinal: user.ordinal
     confirm_truncate: true,
-    confirm_deep_truncate: turnsAfter > 1 || undefined,
+    confirm_empty_truncate: true,                // with a row id, or when the ordinal is 0
+    confirm_deep_truncate: turnsAfter > 0 || undefined,
+    rebind_survivor_row_ids: drawnRowIds,        // every row id the transcript holds
   }
   ```
 
   The host drops that user message and everything after it, then runs the new prompt
-  (`PromptSubmitParams` in the vendored contract).
+  (`PromptSubmitParams` in the vendored contract). The flags are Hermes Desktop's
+  (`truncateSubmitParams` and `runRewindSubmit` in `rewind.ts`):
+  - `turnsAfter` is the number of the session's user messages after the target. A cut that drops
+    any of them needs `confirm_deep_truncate`, the same condition that shows the dialog below.
+  - A cut back to the session's first message leaves an empty history, which the host also gates
+    behind `confirm_empty_truncate`. With a row id the host ignores the flag when the history
+    before the cut is not empty, so Xolo sends it whenever it targets a row id, as Desktop does.
+  - `rebind_survivor_row_ids` makes the host answer with `survivor_row_id_map`, old row id to new
+    (`tui_gateway/methods_prompt.py`); without it the host answers only the user rows' new ids.
 - **On every turn**, as in Hermes Desktop. When more than one turn would go, Send or Retry first
   asks, in design 0003 §6.8's dialog: "Replace 3 turns?", "Sending this edit removes this turn and
   the 2 after it from the session, on Studio Mac too. This can't be undone.", Cancel and "Replace
@@ -727,8 +750,10 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
 1. The replaced items are marked `replacing` and drawn at reduced opacity. The edited message shows
    its new text, marked as sending.
 2. When `prompt.submit` answers, the replaced items are removed and `survivor_row_id_map` rebinds
-   the row ids of the messages that stay, so the next retry or edit targets the right rows. The new
-   turn streams in as usual.
+   the `rowId` of each item that stays, so the next retry or edit targets the right rows; an entry
+   of `null` drops that item's row id. Item ids do not change (§3.3). The host usually keeps the
+   rows before the cut as they were, but rewrites them when the history diverged, so the map is
+   always applied. The new turn streams in as usual.
 3. When it fails, everything returns as it was and the reason shows in a danger banner under the
    message. Two refusals are handled: a deep truncation the host counts differently asks the
    confirmation, then sends once more with `confirm_deep_truncate`; a stale row id (the session
@@ -882,12 +907,15 @@ Down in the transcript and Escape in the edit field.
    `tool.start` and `tool.complete`, during a delegation, with an approval waiting, and longer than
    the host's grace), the scripted gateway of `@xolo/hermes-client/testing` plays a turn, drops the
    socket at that point, reconnects and resyncs. The test asserts the items equal those of the same
-   turn played with no drop, after `repaint` from the final snapshot. No item is missing or doubled.
+   turn played with no drop, after `repaint` from the final snapshot: the same items under the same
+   ids. No item is missing or doubled.
 3. **The feed:** a sequence of states produces batches that rebuild the same items; a skipped `seq`
    triggers a reset; streaming sends one item per batch.
-4. **Actions:** retry and edit send the right `prompt.submit` (row id, else ordinal; deep
-   confirmation by the turn count); a failed submit restores the items; `survivor_row_id_map`
-   rebinds row ids; the stale-row and deep-truncation refusals.
+4. **Actions:** retry and edit send the right `prompt.submit` (row id, else ordinal; the deep
+   confirmation when any later user message goes; `confirm_empty_truncate`), including retry and
+   edit of a session's first turn; a failed submit restores the items; `survivor_row_id_map`
+   rebinds row ids, `null` entries included, and item ids stay; the stale-row and
+   deep-truncation refusals.
 5. **HostFiles:** each endpoint, the fallback from `image` to `file`, relative paths, each error
    reason, the cache's limit; and that no token reaches a result.
 6. **The `::preview` sandbox,** in Electron and in the iOS and Android WebViews, with a hostile page:
