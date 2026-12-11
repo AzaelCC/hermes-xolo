@@ -64,6 +64,20 @@ it('names a live turn after the user message it follows, and numbers the next on
   expect(lastTurn(second).id).toBe('u:7/turn/1')
 })
 
+it('gives a new turn an id no replaced item holds (§7.3)', () => {
+  // A retry of u:2 while its answer is in flight: everything after u:1 was re-keyed.
+  const replaced: TranscriptState = {
+    items: [
+      { kind: 'user', id: 'u:1', text: 'First', ordinal: 0, rowId: 1 },
+      { kind: 'turn', id: 'replaced:u:1/turn/0', state: 'complete', parts: [], rowIds: [] },
+      { kind: 'user', id: 'replaced:u:2', text: 'Second', ordinal: 1, rowId: 2 },
+      { kind: 'turn', id: 'replaced:u:2/turn/0', state: 'complete', parts: [], rowIds: [] }
+    ]
+  }
+
+  expect(lastTurn(apply(replaced, start('t9'))).id).toBe('u:1/turn/0')
+})
+
 it('appends message.delta text, dropping a chunk the turn already holds', () => {
   const started = apply(empty, start())
   const held = apply(started, delta('Hel', { segment: 0, offset: 0 }))
@@ -146,6 +160,16 @@ it('appends reasoning deltas to one part, before the turn’s text (R32)', () =>
     { kind: 'reasoning', id: 'start/turn/0/reasoning/0', text: 'Look at the file', streaming: true, startedAt: at }
   ])
   expect(lastTurn(text).parts.map(kinds)).toEqual(['reasoning', 'text'])
+  // The Thinking block folds when the reply starts, and keeps its own length (§6.10).
+  expect(lastTurn(text).parts[0]).toMatchObject({ streaming: false, endedAt: at })
+})
+
+it('closes the thinking when a tool row follows it', () => {
+  const started = apply(empty, start())
+  const thinking = apply(started, frame('reasoning.delta', { text: 'Look' }))
+  const withTool = apply(thinking, frame('tool.start', { tool_id: 'call_1', name: 'terminal' }))
+
+  expect(lastTurn(withTool).parts[0]).toMatchObject({ streaming: false, endedAt: at })
 })
 
 it('sets reasoning.available as the turn’s reasoning when no delta streamed it', () => {
@@ -315,15 +339,28 @@ it('puts a subagent event on the latest running part when no delegation is runni
   ])
 })
 
-it('fails a subagent.complete that names no outcome', () => {
+it('completes a subagent.complete that names no outcome', () => {
   const started = apply(empty, start())
   const withTool = apply(started, frame('tool.start', { tool_id: 'call_1', name: 'delegate_task' }))
-  const state = apply(
+  const running = apply(
     withTool,
-    frame('subagent.complete', { goal: 'Work', task_index: 0, task_count: 1, subagent_id: 'sub_1' })
+    frame('subagent.start', {
+      goal: 'Work',
+      task_index: 0,
+      task_count: 1,
+      subagent_id: 'sub_1',
+      status: 'running',
+      tool_preview: 'Reading'
+    })
+  )
+  const done = apply(
+    running,
+    frame('subagent.complete', { goal: 'Work', task_index: 0, task_count: 1, subagent_id: 'sub_1', summary: '4 files' })
   )
 
-  expect((lastTurn(state).parts[0] as { tasks?: unknown }).tasks).toMatchObject([{ status: 'failed' }])
+  expect((lastTurn(done).parts[0] as { tasks?: unknown }).tasks).toEqual([
+    { key: 'sub_1', goal: 'Work', status: 'completed', summary: '4 files' }
+  ])
 })
 
 it('takes a child’s tool call and thinking as the task’s current activity', () => {

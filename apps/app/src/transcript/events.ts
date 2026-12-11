@@ -92,13 +92,14 @@ function nextTurnId(items: readonly TranscriptItem[]): ItemId {
   let userId: ItemId | undefined
   let turns = 0
   for (const item of items) {
+    // A replaced item gave its id up (§7.3), so the new turn can take it.
+    if (item.id.startsWith('replaced:')) continue
     if (item.kind === 'user') {
       userId = item.id
       turns = 0
       continue
     }
-    // A replaced item gave its id up (§7.3), so the new turn can take it.
-    if (item.kind === 'turn' && !item.id.startsWith('replaced:')) turns++
+    if (item.kind === 'turn') turns++
   }
   return `${userId ?? 'start'}/turn/${turns}`
 }
@@ -121,6 +122,17 @@ function sealedText(parts: TurnPart[]): TurnPart[] {
     if (part.kind !== 'text' || !part.streaming) return part
     changed = true
     return { ...part, streaming: false }
+  })
+  return changed ? next : parts
+}
+
+/** Closes every reasoning part still streaming: the reply text or a tool row ended the thinking. */
+function sealedReasoning(parts: TurnPart[], now: number): TurnPart[] {
+  let changed = false
+  const next = parts.map((part): TurnPart => {
+    if (part.kind !== 'reasoning' || !part.streaming) return part
+    changed = true
+    return { ...part, streaming: false, endedAt: now }
   })
   return changed ? next : parts
 }
@@ -156,9 +168,19 @@ function segmentLength(turn: TurnItem, segment: number): number {
   return length
 }
 
-/** The index of the tool part for `toolId`, or -1. */
-function toolIndex(turn: TurnItem, toolId: string): number {
-  return turn.parts.findIndex(part => part.kind === 'tool' && part.id === `tool:${toolId}`)
+/** A tool part with its place in the turn's parts. */
+interface PartAt {
+  index: number
+  part: ToolPart
+}
+
+/** The turn's tool part for `toolId`. */
+function findTool(turn: TurnItem, toolId: string): PartAt | undefined {
+  for (let index = 0; index < turn.parts.length; index++) {
+    const part = turn.parts[index]
+    if (part?.kind === 'tool' && part.id === `tool:${toolId}`) return { index, part }
+  }
+  return undefined
 }
 
 function replacePart(turn: TurnItem, index: number, part: TurnPart): TurnItem {
@@ -207,7 +229,11 @@ function onMessageStart(state: TranscriptState, payload: unknown, now: number): 
  * `message.delta`: appends to the text part for its segment, dropping what `offset` says the turn
  * already holds. A segment after a tool row or an interim starts a new part (R33).
  */
-function onMessageDelta(state: TranscriptState, payload: unknown): TranscriptState {
+function onMessageDelta(
+  state: TranscriptState,
+  payload: unknown,
+  now: number
+): TranscriptState {
   const fields = fieldsOf(payload)
   const chunk = textOf(fields.text)
   // An empty chunk is the host's segment boundary; the text it closes was already streamed.
@@ -242,7 +268,7 @@ function onMessageDelta(state: TranscriptState, payload: unknown): TranscriptSta
       text: appended,
       streaming: true
     }
-    parts = [...sealedText(turn.parts), part]
+    parts = [...sealedReasoning(sealedText(turn.parts), now), part]
   }
 
   return withTurn(state, turn, { ...turn, parts }, { ...open, segment, textParts, sealed: false })
@@ -336,16 +362,17 @@ function onToolStart(state: TranscriptState, payload: unknown, now: number): Tra
   const argsText = textOf(fields.args_text)
   const label = firstLabelText(fields.labels)
 
-  const index = toolIndex(turn, toolId)
-  if (index >= 0) {
-    const part = turn.parts[index] as ToolPart
-    let next = part
+  const at = findTool(turn, toolId)
+  if (at !== undefined) {
+    let next = at.part
     if (name !== undefined && name !== next.name) next = { ...next, name }
     if (context !== undefined && context !== next.context) next = { ...next, context }
     if (args !== undefined && !sameValue(args, next.args)) next = { ...next, args }
     if (argsText !== undefined && argsText !== next.argsText) next = { ...next, argsText }
     if (label !== undefined && label !== next.label) next = { ...next, label }
-    return next === part ? state : withTurn(state, turn, replacePart(turn, index, next), live.open)
+    return next === at.part
+      ? state
+      : withTurn(state, turn, replacePart(turn, at.index, next), live.open)
   }
 
   const toolName = name ?? 'tool'
@@ -361,8 +388,9 @@ function onToolStart(state: TranscriptState, payload: unknown, now: number): Tra
   if (args !== undefined) part.args = args
   if (argsText !== undefined) part.argsText = argsText
   if (label !== undefined) part.label = label
-  // A row ends the reply text above it; the host may keep streaming into the same segment.
-  return withTurn(state, turn, { ...turn, parts: [...sealedText(turn.parts), part] }, live.open)
+  // A row ends the reply text and the thinking above it; the host may keep the same segment.
+  const parts = [...sealedReasoning(sealedText(turn.parts), now), part]
+  return withTurn(state, turn, { ...turn, parts }, live.open)
 }
 
 /** The first bridged call's label text; a ToolPart carries one label (§3.2). */
@@ -383,22 +411,21 @@ function onToolProgress(state: TranscriptState, payload: unknown): TranscriptSta
   const live = liveTurn(state)
   if (live === undefined) return state
   const { item: turn } = live
-  const index = toolIndex(turn, toolId)
-  if (index < 0) return state
+  const at = findTool(turn, toolId)
+  if (at === undefined) return state
 
   const message = textOf(fields.message)
   const percent = countOf(fields.percent) ?? percentOf(fields.progress, fields.total)
   if (message === undefined && percent === undefined) return state
 
-  const part = turn.parts[index] as ToolPart
-  const previous = part.progress
+  const previous = at.part.progress
   if (previous !== undefined && previous.message === message && previous.percent === percent) {
     return state
   }
   const progress: { message?: string; percent?: number } = {}
   if (message !== undefined) progress.message = message
   if (percent !== undefined) progress.percent = percent
-  return withTurn(state, turn, replacePart(turn, index, { ...part, progress }), live.open)
+  return withTurn(state, turn, replacePart(turn, at.index, { ...at.part, progress }), live.open)
 }
 
 /** An MCP progress pair as a percentage, when the host sent no `percent`. */
@@ -413,7 +440,11 @@ function percentOf(progress: unknown, total: unknown): number | undefined {
  * `tool.complete`: settles the call. It failed when the payload carries a non-empty `error`, as
  * Hermes Desktop reads it (`lib/chat-messages/tool-parts.ts`), else it is done (§4.2).
  */
-function onToolComplete(state: TranscriptState, payload: unknown): TranscriptState {
+function onToolComplete(
+  state: TranscriptState,
+  payload: unknown,
+  now: number
+): TranscriptState {
   const fields = fieldsOf(payload)
   const toolId = textOf(fields.tool_id)
   if (toolId === undefined) return state
@@ -432,8 +463,8 @@ function onToolComplete(state: TranscriptState, payload: unknown): TranscriptSta
   const args = isRecord(fields.args) ? fields.args : undefined
   const label = firstLabelText(fields.labels)
 
-  const index = toolIndex(turn, toolId)
-  if (index < 0) {
+  const at = findTool(turn, toolId)
+  if (at === undefined) {
     // A completion can be the first frame of a call this client saw start (a reconnect, §4.4).
     const toolName = name ?? 'tool'
     const part: ToolPart = {
@@ -450,11 +481,11 @@ function onToolComplete(state: TranscriptState, payload: unknown): TranscriptSta
     if (durationS !== undefined) part.durationS = durationS
     if (args !== undefined) part.args = args
     if (label !== undefined) part.label = label
-    return withTurn(state, turn, { ...turn, parts: [...sealedText(turn.parts), part] }, live.open)
+    const parts = [...sealedReasoning(sealedText(turn.parts), now), part]
+    return withTurn(state, turn, { ...turn, parts }, live.open)
   }
 
-  const part = turn.parts[index] as ToolPart
-  let next = part
+  let next = at.part
   if (name !== undefined && name !== next.name) next = { ...next, name }
   if (summary !== undefined && summary !== next.summary) next = { ...next, summary }
   if (output !== undefined && output !== next.output) next = { ...next, output }
@@ -464,7 +495,9 @@ function onToolComplete(state: TranscriptState, payload: unknown): TranscriptSta
   if (args !== undefined && !sameValue(args, next.args)) next = { ...next, args }
   if (label !== undefined && label !== next.label) next = { ...next, label }
   if (next.state !== outcome) next = { ...next, state: outcome }
-  return next === part ? state : withTurn(state, turn, replacePart(turn, index, next), live.open)
+  return next === at.part
+    ? state
+    : withTurn(state, turn, replacePart(turn, at.index, next), live.open)
 }
 
 /**
@@ -475,8 +508,8 @@ function onSubagent(state: TranscriptState, payload: unknown, terminal: boolean)
   const live = liveTurn(state)
   if (live === undefined) return state
   const { item: turn } = live
-  const index = delegationIndex(turn)
-  if (index < 0) return state
+  const at = delegationAt(turn)
+  if (at === undefined) return state
 
   const fields = fieldsOf(payload)
   const taskIndex = countOf(fields.task_index) ?? 0
@@ -488,11 +521,12 @@ function onSubagent(state: TranscriptState, payload: unknown, terminal: boolean)
   const doing = textOf(fields.tool_preview) ?? textOf(fields.text)
   const durationS = finiteOf(fields.duration_seconds)
 
-  const part = turn.parts[index] as ToolPart
+  const part = at.part
   const tasks = part.tasks ?? []
   const previous = tasks.find(task => task.key === key)
+  // A completion with no status still finished the task; a progress frame keeps what was known.
   const status =
-    delegatedStatus(fields.status) ?? previous?.status ?? (terminal ? 'failed' : 'running')
+    delegatedStatus(fields.status) ?? (terminal ? 'completed' : (previous?.status ?? 'running'))
 
   const task: DelegatedTask = { key, goal: goal ?? previous?.goal ?? '', status }
   const keptSummary = summary ?? previous?.summary
@@ -509,7 +543,7 @@ function onSubagent(state: TranscriptState, payload: unknown, terminal: boolean)
     previous === undefined
       ? [...tasks, task]
       : tasks.map(item => (item === previous ? task : item))
-  return withTurn(state, turn, replacePart(turn, index, { ...part, tasks: nextTasks }), live.open)
+  return withTurn(state, turn, replacePart(turn, at.index, { ...part, tasks: nextTasks }), live.open)
 }
 
 /** The task status a subagent frame names, or undefined when it names none. */
@@ -533,16 +567,16 @@ function delegatedStatus(value: unknown): DelegatedTask['status'] | undefined {
 }
 
 /** The turn's running delegation call, else its latest running part (§4.2). */
-function delegationIndex(turn: TurnItem): number {
-  let delegate = -1
-  let running = -1
+function delegationAt(turn: TurnItem): PartAt | undefined {
+  let delegate: PartAt | undefined
+  let running: PartAt | undefined
   for (let index = 0; index < turn.parts.length; index++) {
     const part = turn.parts[index]
     if (part?.kind !== 'tool' || part.state !== 'running') continue
-    running = index
-    if (part.toolKind === 'delegate') delegate = index
+    running = { index, part }
+    if (part.toolKind === 'delegate') delegate = { index, part }
   }
-  return delegate >= 0 ? delegate : running
+  return delegate ?? running
 }
 
 /** `status.update`: the latest status line while the turn runs (R34). */
@@ -603,22 +637,15 @@ function turnErrorOf(fields: Record<string, unknown>): TurnError {
  * carries the whole last reply). Earlier text stays where the host put it, between tool rows.
  */
 function finalText(turn: TurnItem, body: string, open: OpenTurn): TurnPart[] {
-  let index = -1
-  for (let at = turn.parts.length - 1; at >= 0; at--) {
-    if (turn.parts[at]?.kind === 'text') {
-      index = at
-      break
-    }
-  }
+  const lastText = turn.parts.findLastIndex(part => part.kind === 'text')
   const lastTool = turn.parts.findLastIndex(part => part.kind === 'tool')
-  if (index > lastTool) {
-    const part = turn.parts[index] as TextPart
-    if (part.text === body) return turn.parts
-    return [
-      ...turn.parts.slice(0, index),
-      { ...part, text: body, streaming: false },
-      ...turn.parts.slice(index + 1)
-    ]
+  if (lastText > lastTool) {
+    const parts = turn.parts.slice()
+    const part = parts[lastText]
+    // The stream already holds exactly this reply: nothing to replace.
+    if (part === undefined || part.kind !== 'text' || part.text === body) return turn.parts
+    parts[lastText] = { ...part, text: body, streaming: false }
+    return parts
   }
   // No text arrived for the last reply (the stream was lost): it still gets drawn.
   const part: TextPart = {
@@ -679,7 +706,7 @@ export function applyEvent(
     case 'message.start':
       return onMessageStart(state, payload, now)
     case 'message.delta':
-      return onMessageDelta(state, payload)
+      return onMessageDelta(state, payload, now)
     case 'message.interim':
       return onMessageInterim(state, payload)
     case 'reasoning.delta':
@@ -692,7 +719,7 @@ export function applyEvent(
     case 'tool.progress':
       return onToolProgress(state, payload)
     case 'tool.complete':
-      return onToolComplete(state, payload)
+      return onToolComplete(state, payload, now)
     case 'subagent.start':
     case 'subagent.progress':
     case 'subagent.tool':
