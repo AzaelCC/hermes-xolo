@@ -917,7 +917,8 @@ Down in the transcript and Escape in the edit field.
 ## 13. Testing
 
 1. **The model** (Vitest, `apps/app/src/transcript/`): `itemsFromHistory` for every row kind of
-   §4.1, from rows recorded on the live host; `applyEvent` for every event of §4.2, including
+   §4.1, from rows in `_history_to_messages`'s shape and, once the live task has recorded them,
+   from rows recorded on the live host; `applyEvent` for every event of §4.2, including
    duplicates, out-of-order deltas and a lost `message.complete`; `repaint`'s merge rules.
 2. **R62, a run with a drop equals a run without.** For each case (a drop mid-reply, between
    `tool.start` and `tool.complete`, during a delegation, with an approval waiting, and longer than
@@ -981,13 +982,45 @@ Down in the transcript and Escape in the edit field.
 ### 15.1 Open questions
 
 1. **`tool_id` and `tool_call_id`.** §4.4's merge assumes a live call's `tool_id` equals its stored
-   row's `tool_call_id`. Hermes Desktop relies on the same, but the first model task checks it on
-   the live host (§13 item 11) and reports on its PR; if they differ, the merge matches by position
-   within the turn instead.
+   row's `tool_call_id`. Hermes Desktop relies on the same, but the live task checks it on the
+   live host (§13 item 11) and reports on its PR; if they differ, the merge matches by position
+   within the turn instead. The live task, not the first model task, so that no task on the
+   critical path needs a live host (the maintainer's decision on 2026-12-11, recorded on
+   [#17](https://github.com/AzaelCC/hermes-xolo/issues/17)).
 2. **File sizes on a card.** The host's file read returns the size with the content. A card shows
    the size once the file was read for Open or Save, or from `GET /api/files` on its folder; the
    media task measures that listing's cost on a large folder and picks one, recording it in its PR.
 
 ### 15.2 Task map
 
-Filled in when this design is sliced.
+Sliced into tasks under [#17](https://github.com/AzaelCC/hermes-xolo/issues/17):
+
+| Task | Sections |
+|---|---|
+| [#84](https://github.com/AzaelCC/hermes-xolo/issues/84) The item model, built from stored rows | §3, §4.1, §4.3, §6.8 (kinds), §13.1 |
+| [#85](https://github.com/AzaelCC/hermes-xolo/issues/85) Live events | §4.2, §4.3, §13.1 |
+| [#86](https://github.com/AzaelCC/hermes-xolo/issues/86) Repaint after a reconnect | §4.4 (rules 1–4, 6) |
+| [#87](https://github.com/AzaelCC/hermes-xolo/issues/87) The session store on the model, and the R62 drop tests | §4.4, §13.2 |
+| [#33](https://github.com/AzaelCC/hermes-xolo/issues/33) Running turns for the stall probe | §4.5 |
+| [#88](https://github.com/AzaelCC/hermes-xolo/issues/88) The feed | §5.1, §13.3 |
+| [#89](https://github.com/AzaelCC/hermes-xolo/issues/89) The demo host's every-kind and 2,000-message sessions | §13.9, §13.10 |
+| [#90](https://github.com/AzaelCC/hermes-xolo/issues/90) The DOM component, its stylesheet and its list | §5, §6.1, §6.15, §10, §12 |
+| [#91](https://github.com/AzaelCC/hermes-xolo/issues/91) Following output, Jump to latest, announcements | §6.13, §10 |
+| [#92](https://github.com/AzaelCC/hermes-xolo/issues/92) Reply text: Markdown, math, links | §6.2, §6.6 |
+| [#93](https://github.com/AzaelCC/hermes-xolo/issues/93) Code blocks | §6.3 |
+| [#94](https://github.com/AzaelCC/hermes-xolo/issues/94) Tool rows and the fold | §6.8 |
+| [#95](https://github.com/AzaelCC/hermes-xolo/issues/95) Delegated work | §6.9 |
+| [#96](https://github.com/AzaelCC/hermes-xolo/issues/96) Thinking, the status line, failed turns, plugin cards | §6.10–§6.12, §6.14 |
+| [#97](https://github.com/AzaelCC/hermes-xolo/issues/97) HostFiles | §8.1, §13.5 |
+| [#98](https://github.com/AzaelCC/hermes-xolo/issues/98) Images and the viewer | §6.5 |
+| [#99](https://github.com/AzaelCC/hermes-xolo/issues/99) File cards, Open and Save | §6.5, §8.2 |
+| [#100](https://github.com/AzaelCC/hermes-xolo/issues/100) Mermaid | §6.4 |
+| [#101](https://github.com/AzaelCC/hermes-xolo/issues/101) The desktop preview protocol | §6.7 |
+| [#102](https://github.com/AzaelCC/hermes-xolo/issues/102) `::preview` pages | §6.7, §13.6 |
+| [#103](https://github.com/AzaelCC/hermes-xolo/issues/103) Retry and edit in the store | §7.2, §7.3, §13.4 |
+| [#104](https://github.com/AzaelCC/hermes-xolo/issues/104) The action row, the sheet and Copy | §7.1 |
+| [#105](https://github.com/AzaelCC/hermes-xolo/issues/105) Retry and edit in the transcript | §7.2, §7.3 |
+| [#106](https://github.com/AzaelCC/hermes-xolo/issues/106) The connection bar | §9, §13.8 |
+| [#107](https://github.com/AzaelCC/hermes-xolo/issues/107) R17 on real devices | §5.3, §13.10 |
+| [#108](https://github.com/AzaelCC/hermes-xolo/issues/108) The live check | §13.11, §15.1 |
+| [#109](https://github.com/AzaelCC/hermes-xolo/issues/109) Wrap-up | |
