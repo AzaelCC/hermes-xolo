@@ -137,7 +137,7 @@ for a while and came back; and the model's answers felt a little worse on the ph
 Mac. Spanish worked for listening and speaking on the harness and on the phone (Qwen's voices
 include two Spanish ones, `Sonrisa` and `Bodega`). A Qwen session lasts at most 120 minutes.
 
-**5. One call client: pass.** One client in TypeScript, with the provider behind an interface:
+**5. One call client: pass, with Qwen only run; GPT-Live type-checked only.** One client in TypeScript, with the provider behind an interface:
 
 ```ts
 interface LiveProvider {
@@ -176,13 +176,13 @@ so each cost below runs from "all text" to "all audio":
 |---|---|---|---|---|---|
 | macOS, the maintainer's call | 374 s | 60,526 | 4,018 | $0.017–0.064 | $0.003–0.010 |
 | Android, the maintainer's call | 162 s | 10,156 | 1,931 | $0.004–0.013 | $0.001–0.005 |
-| Harness, four calls | 41–51 s each | 2,304–2,591 | 129–215 | about $0.001 each | $0.001–0.004 |
+| Harness, four calls | 41–51 s each | 2,304–2,591 | 129–215 | $0.0006–0.003 each | $0.001–0.004 |
 
 GPT-Live is $0.05 a minute of session time, whatever is said (the rate Hermes Agent's
 `speech/voice/live.py` quotes from OpenAI's live guide, not checked against a bill in this spike).
-At these lengths **Qwen costs a fifth to a twentieth of GPT-Live per minute**. The re-billed history
-narrows the gap on long calls: the six-minute call already used six times the tokens of the
-two-and-a-half-minute one. Two session attempts that sent their configuration on the wrong channel
+At these lengths **Qwen costs a fifth to a fiftieth of GPT-Live per minute**, from the top of the
+macOS call's range to the bottom of the others'. The re-billed history narrows the gap on long
+calls: the six-minute call already used six times the tokens of the two-and-a-half-minute one. Two session attempts that sent their configuration on the wrong channel
 closed with HTTP 400 after 25 s and were not billed.
 
 **8. Gemini, on paper.** From Google's Live API docs ([overview](https://ai.google.dev/gemini-api/docs/live),
