@@ -21,4 +21,6 @@ it('maps the tools Hermes Agent registers to their kind', () => {
 it('falls back to other for a name it does not know', () => {
   expect(toolKindOf('a_tool_from_the_future')).toBe('other')
   expect(toolKindOf('')).toBe('other')
+  expect(toolKindOf('constructor')).toBe('other')
+  expect(toolKindOf('__proto__')).toBe('other')
 })

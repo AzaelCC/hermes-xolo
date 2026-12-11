@@ -86,5 +86,6 @@ const TOOL_KINDS: Readonly<Record<string, ToolKind>> = {
 
 /** The kind of *name*, else `other` for a tool this build does not know. */
 export function toolKindOf(name: string): ToolKind {
-  return TOOL_KINDS[name] ?? 'other'
+  // A plain index would answer inherited keys such as `constructor`; only the table's own names count.
+  return Object.hasOwn(TOOL_KINDS, name) ? (TOOL_KINDS[name] ?? 'other') : 'other'
 }
