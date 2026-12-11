@@ -122,7 +122,7 @@ export function SignInScreen({ host, onOpenSessions, onEditHost, onBack }: SignI
     >
       <Text variant="small" tone="tertiary">{host.baseUrl}</Text>
       {headerMissing ? (
-        <MissingHeaderBanner variant="primary" onEdit={onEditHost} />
+        <MissingHeaderBanner primaryAction onEdit={onEditHost} />
       ) : signedIn ? (
         <>
           <Text>{`Signed in as ${state.identity.displayName || state.identity.userId}.`}</Text>
