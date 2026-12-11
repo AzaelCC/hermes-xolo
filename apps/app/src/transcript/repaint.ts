@@ -251,8 +251,8 @@ const textOfParts = (parts: readonly TurnPart[]): string =>
  * The turn's text brought up to `assistant`, the host's accumulation of every delta of the turn
  * (rule 3). When the turn already holds a prefix of it, only the rest is added: to the last part
  * when that is text, else as a new text part after it. When the turn holds something else, which
- * a lost stretch of deltas leaves, a turn of a single text part takes `assistant` whole; a turn of
- * several keeps what it has, and `message.complete` replaces the last reply (§4.4).
+ * a lost stretch of deltas leaves, a turn whose only text part is its last part takes `assistant`
+ * whole; any other keeps what it has, and `message.complete` replaces the last reply (§4.4).
  */
 function withInflightText(
   turn: TurnItem,
@@ -267,7 +267,8 @@ function withInflightText(
   const last = turn.parts[turn.parts.length - 1]
   if (assistant.startsWith(held)) {
     const rest = assistant.slice(held.length)
-    if (last?.kind === 'text') {
+    // An interim sealed the last part: the rest is the next one (R33).
+    if (last?.kind === 'text' && open?.sealed !== true) {
       return { ...turn, parts: [...turn.parts.slice(0, -1), { ...last, text: last.text + rest, streaming }] }
     }
     const previous = textParts[textParts.length - 1]
@@ -281,9 +282,9 @@ function withInflightText(
     return { ...turn, parts: [...turn.parts, part] }
   }
 
-  const only = textParts.length === 1 ? textParts[0] : undefined
-  if (only === undefined) return turn
-  return { ...turn, parts: turn.parts.map(part => (part === only ? { ...only, text: assistant, streaming } : part)) }
+  // Only when nothing follows it: text put before a tool row would be out of its place.
+  if (textParts.length !== 1 || last?.kind !== 'text') return turn
+  return { ...turn, parts: [...turn.parts.slice(0, -1), { ...last, text: assistant, streaming }] }
 }
 
 /** The turn a failure leaves: nothing in it is still streaming or running. */
@@ -319,8 +320,8 @@ function nextTurnId(items: readonly TranscriptItem[]): ItemId {
   return `${userId ?? 'start'}/turn/${turns}`
 }
 
-/** The bookkeeping live events need to carry on with `turn`. */
-function openTurnFor(turn: TurnItem, previous: OpenTurn | undefined): OpenTurn {
+/** The bookkeeping live events need to carry on with `turn`; `added` is that a text part was just added to it. */
+function openTurnFor(turn: TurnItem, previous: OpenTurn | undefined, added: boolean): OpenTurn {
   const textParts = turn.parts.filter((part): part is TextPart => part.kind === 'text')
   const reasoningParts = turn.parts.filter(part => part.kind === 'reasoning').length
   const same = previous?.id === turn.id ? previous : undefined
@@ -332,7 +333,8 @@ function openTurnFor(turn: TurnItem, previous: OpenTurn | undefined): OpenTurn {
   if (turn.turnId !== undefined) open.turnId = turn.turnId
   const segment = same?.segment ?? textParts[textParts.length - 1]?.segment
   if (segment !== undefined) open.segment = segment
-  if (same?.sealed !== undefined) open.sealed = same.sealed
+  // A text part started after the interim: the next text continues it.
+  if (same?.sealed !== undefined) open.sealed = same.sealed && !added
   return open
 }
 
@@ -362,8 +364,14 @@ function withInflightTurn(
   if (base === undefined) {
     const trailing = trailingTurnAt(stored)
     const candidate = stored[trailing]
-    // The rows hold the turn in part when what they have of its text is what the host streamed.
-    if (candidate?.kind === 'turn' && assistant.startsWith(textOfParts(candidate.parts))) {
+    // The rows hold the turn in part when what they have of its text is what the host streamed, or
+    // when it ends on a call: a finished turn ends on its reply, and a stored row's text can differ
+    // from the deltas it was streamed as.
+    if (
+      candidate?.kind === 'turn' &&
+      (assistant.startsWith(textOfParts(candidate.parts)) ||
+        candidate.parts[candidate.parts.length - 1]?.kind === 'tool')
+    ) {
       base = candidate
       at = trailing
     }
@@ -387,7 +395,8 @@ function withInflightTurn(
   }
 
   const items = at >= 0 ? stored.map((item, index) => (index === at ? turn : item)) : [...stored, turn]
-  return running ? { items, openTurn: openTurnFor(turn, open) } : { items }
+  const added = turn.parts.length > base.parts.length
+  return running ? { items, openTurn: openTurnFor(turn, open, added) } : { items }
 }
 
 // --- Rule 4: prompts the host has not admitted --------------------------------------------------

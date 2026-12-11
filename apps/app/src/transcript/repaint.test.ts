@@ -305,6 +305,25 @@ it('keeps a turn of several text parts as it is when the inflight text is not an
   expect(turns(state)[0]!.parts.map(part => part.kind === 'text' && part.text)).toEqual(['One, ', 'two'])
 })
 
+it('starts a new part for the rest of the inflight text after an interim, and the next delta continues it', () => {
+  const drawn = withEvents(partway(), [frame('message.interim', { segment: 0 })])
+  const state = repaint(drawn, snapshotOf(runningRows, { running: true, inflight: { assistant: 'One, two' } }))
+  expect(turns(state)[0]!.parts.map(part => part.kind === 'text' && [part.id, part.text])).toEqual([
+    ['u:1/turn/0/text/0', 'One, '],
+    ['u:1/turn/0/text/1', 'two']
+  ])
+  expect(state.openTurn).toMatchObject({ sealed: false, textParts: 2 })
+
+  const next = withEvents(state, [delta('!', 8)])
+  expect(turns(next)[0]!.parts.map(part => part.kind === 'text' && part.text)).toEqual(['One, ', 'two!'])
+})
+
+it('does not put inflight text before a call it does not extend', () => {
+  const drawn = withEvents(partway(), [frame('tool.start', { tool_id: 'call-1', name: 'terminal' })])
+  const state = repaint(drawn, snapshotOf(runningRows, { running: true, inflight: { assistant: 'Zero, one, two' } }))
+  expect(state).toBe(drawn)
+})
+
 it('takes the running turn’s start from the snapshot', () => {
   const state = repaint(
     partway(),
@@ -369,6 +388,21 @@ it('adopts the turn the rows hold in part, and adds the text they lack', () => {
     ['tool:call-1', ''],
     ['u:1/turn/0/text/1', 'There are']
   ])
+})
+
+it('adopts a turn the rows hold in part when its stored text differs from what was streamed', () => {
+  const rows: TranscriptMessage[] = [
+    { role: 'user', text: 'List the files', row_id: 1 },
+    { role: 'assistant', text: 'Let me look.', row_id: 2 },
+    { role: 'tool', name: 'terminal', tool_call_id: 'call-1', row_id: 3 }
+  ]
+  // The host streamed the text with a line break the stored row does not keep.
+  const state = repaint(
+    { items: [] },
+    snapshotOf(rows, { running: true, inflight: { assistant: 'Let me look.\n\n' } })
+  )
+  expect(turns(state)).toHaveLength(1)
+  expect(turns(state)[0]).toMatchObject({ id: 'u:1/turn/0', state: 'running' })
 })
 
 it('does not take a finished reply for the running turn', () => {
