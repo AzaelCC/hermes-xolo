@@ -22,6 +22,7 @@ export default function VoiceRoute() {
   const t0 = useRef(Date.now())
   const log = (line: string) => {
     const stamp = ((Date.now() - t0.current) / 1000).toFixed(1).padStart(6)
+    console.info(`[voice] ${stamp} ${line}`)
     setLines(previous => [...previous.slice(-300), `${stamp} ${line}`])
   }
 

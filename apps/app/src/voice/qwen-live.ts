@@ -24,13 +24,22 @@ export function qwenLiveProvider(): LiveProvider {
   let opened: () => void = () => undefined
   const ready = new Promise<void>(resolve => { opened = resolve })
   const send = (event: Record<string, unknown>) => {
-    if (events?.readyState === 'open') events.send(JSON.stringify({ event_id: `xolo_${++counter}`, ...event }))
+    if (events?.readyState !== 'open') { console.warn('qwen-live: not sent', event.type); return }
+    events.send(JSON.stringify({ event_id: `xolo_${++counter}`, ...event }))
   }
   const results = new Map<string, string>()
 
+  const logged = new Set<string>()
   function onEvent(raw: unknown, sink: ProviderSink): void {
     let event: LiveEvent
-    try { event = JSON.parse(String(raw)) as LiveEvent } catch { return }
+    try { event = JSON.parse(String(raw)) as LiveEvent } catch {
+      sink.log(`qwen-live: unparsed ${typeof raw} ${Object.prototype.toString.call(raw)}`)
+      return
+    }
+    if (event.type && !event.type.startsWith('session.usage') && (event.type !== 'response.event' || !logged.has(event.type))) {
+      logged.add(event.type)
+      sink.log(`qwen-live << ${event.type} ${JSON.stringify(event).slice(0, 200)}`)
+    }
     if (event.event_id) {
       if (seen.has(event.event_id)) return
       seen.add(event.event_id)
@@ -52,11 +61,18 @@ export function qwenLiveProvider(): LiveProvider {
   return {
     id: 'qwen-live',
     prepare(peer: RTCPeerConnection, sink: ProviderSink) {
-      peer.createDataChannel('oai-events')
+      // Qwen may deliver its events on this channel rather than on the one it opens: listen to both.
+      const own = peer.createDataChannel('oai-events')
+      own.addEventListener('message', (message: MessageEvent) => {
+        if (!logged.has('own-channel')) { logged.add('own-channel'); sink.log('qwen-live: events arrive on oai-events') }
+        onEvent(message.data, sink)
+      })
       peer.addEventListener('datachannel', (event: RTCDataChannelEvent) => {
+        sink.log(`qwen-live: server channel "${event.channel.label}" ${event.channel.readyState} binaryType=${event.channel.binaryType}`)
         if (event.channel.label !== 'txt') return
         events = event.channel
         events.addEventListener('message', (message: MessageEvent) => onEvent(message.data, sink))
+        events.addEventListener('close', () => sink.log('qwen-live: txt channel closed'))
         if (events.readyState === 'open') opened()
         else events.addEventListener('open', () => opened())
       })
