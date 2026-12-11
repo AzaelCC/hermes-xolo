@@ -68,6 +68,12 @@ never reaches the app. No rule in `AGENTS.md` changes: the signalling is traffic
 goes through `@xolo/hermes-client`; the media goes to the provider, never to a host, and WebRTC
 encrypts it, as it already does for GPT-Live. The offer posted through the host took 0.7–1.0 s.
 
+The model was `qwen3.8-omni-flash-realtime`, the realtime model Qwen's docs say to use first: the
+newest, with function calling, WebRTC and the most voices. The other realtime models the key can use
+are `qwen3.5-omni-flash-realtime` and `qwen3.5-omni-plus-realtime`. The plus model's audio costs
+about 18 and 33 times more, in and out, than 3.8 Flash's. Neither was tried in a call, so whether
+plus transcribes or answers better is not known. The model is a host setting of the plugin.
+
 Differences from GPT-Live, all handled in the provider's implementation:
 
 - Qwen takes no session configuration with the offer. The client sends `session.update` (persona,
@@ -114,13 +120,21 @@ flight, as the persona asks. On the two devices, the delegations' Hermes turns t
 end-to-end times were not kept, because the prototype's log lived only on the call screen.
 
 One difference matters. GPT-Live speaks a delegation's reply while Hermes is still writing it, and
-takes quiet progress (`session.thinking.append`) meanwhile. Qwen takes one result per call, so it
-speaks only once Hermes has finished, and stays quiet between "let me check" and the answer. A long
-Hermes turn is a longer silence on Qwen than on GPT-Live.
+takes quiet progress (`session.thinking.append`) meanwhile. Qwen takes one result per function call.
+Answered that way, Qwen speaks only once Hermes has finished, and stays quiet between "let me check"
+and the answer. A second pattern, tried on the harness, avoids the silence. The tool is answered at
+once ("Hermes has started on this; keep chatting, the result will come later"), so the conversation
+goes on while Hermes works. When Hermes finishes, the client waits until Qwen is not responding,
+adds the result as a `user` message item and asks for a response. In the test, the user asked
+something else while Hermes worked, Qwen answered that, then brought up Hermes' result unprompted
+("The clock shows Friday, December 11th…"), 6.5 s after it arrived, because it first finished the
+reply under way. The same result added as a `system` item was ignored. Conduit's calls work the same
+way, by its plugin's documentation: a job starts at once, and its outcome comes back as a user item
+once the call is quiet. Hermes Desktop's GPT-Live calls do not need it, because they stream.
 
 **4. Audio and echo cancellation: pass on macOS and Android.** Calls of two to six minutes on each
-device's own speaker: in English on the Mac, in Spanish on the phone. Talking over the reply interrupted it on both, and
-none of the reply's words showed up in the transcript of the user's speech on either. What each
+device's own speaker: in English on the Mac, in Spanish on the phone. Talking over the reply
+interrupted it on both, and none of the reply's words showed up in the transcript of the user's speech on either. What each
 platform needed:
 
 - macOS: nothing beyond Chromium's WebRTC with `getUserMedia({ echoCancellation: true, … })`, as for
@@ -251,8 +265,9 @@ Harder, or newly required:
   Qwen, and the app must say plainly when a provider's route or key is missing.
 - Each provider's quirks live in its implementation (Qwen's own `txt` channel, its `session.update`
   after connecting, its one-piece replies), and each needs tests against recorded events.
-- On Qwen, a long Hermes turn is a silence after "let me check". The design has to settle how the
-  call fills it.
+- On Qwen, a delegation should be answered at once and its result added later as a user item
+  (item 3), or a long Hermes turn is a silence after "let me check". The design settles when a late
+  result may interrupt and how a result the call has moved past is phrased.
 - Qwen's transcript of the user's speech is weaker than GPT-Live's; what the app shows from it is
   approximate.
 - The locked-screen check (item 6) is still open, for every provider.
