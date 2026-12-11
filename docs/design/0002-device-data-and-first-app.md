@@ -344,7 +344,7 @@ connection goes through `@xolo/hermes-client`: that is a rule in `AGENTS.md`.
   and the renderer's `online` and `visibilitychange` call `wake()`.
 - On `signedOut` or `expired` from `AppApi.onAuthState`, the app closes the host's connection at
   once and holds its replacement in `signInRequired` until the host signs in again.
-- Background work and notifications are Phase 2.
+- Background work and notifications are Phase 3.
 
 ### 7.6 Screens
 

@@ -12,7 +12,7 @@ that supersedes the old one. Start from [TEMPLATE.md](TEMPLATE.md). Add a line h
 | [0005](0005-one-typescript-app-expo-and-electron.md) | One TypeScript app: Expo React Native on mobile, Electron on desktop | Accepted |
 | [0006](0006-vendor-hermes-typescript.md) | Vendor Hermes' TypeScript client code unchanged, pinned to a commit | Accepted |
 | [0007](0007-styling-approach.md) | Style screens with `StyleSheet` and a typed theme, and the transcript with Tailwind on the same tokens | Accepted |
-| [0008](0008-live-voice-providers.md) | Host live voice providers in core and Xolo's plugin, behind one WebRTC call client | Proposed |
+| [0008](0008-live-voice-providers.md) | Live voice providers are WebRTC sessions the host creates, behind one call client | Proposed |
 | [0009](0009-package-desktop-pre-releases.md) | Package desktop pre-releases as DMG, NSIS and DEB | Accepted |
 | [0010](0010-keep-one-android-release-key.md) | Keep one Android release signing key for Xolo | Accepted |
 | [0011](0011-sandbox-preview-pages-and-load-host-files-through-the-trusted-runtime.md) | Sandbox `::preview` pages in an opaque origin, and load host files through the trusted runtime | Accepted |

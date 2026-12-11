@@ -11,8 +11,9 @@ Changes to this file go through a PR the maintainer merges.
 |---|---|---|
 | [0. Foundation](#phase-0-foundation) | Done | [Phase 0: Foundation, in the archive](https://github.com/AzaelCC/xolo-archive/milestone/1) |
 | [1. Chat](#phase-1-chat) | In progress | [Phase 1: Chat](https://github.com/AzaelCC/hermes-xolo/issues?q=milestone%3A%22Phase%201%3A%20Chat%22) |
-| [2. Push](#phase-2-push) | Not started | [Phase 2: Push](https://github.com/AzaelCC/hermes-xolo/issues?q=milestone%3A%22Phase%202%3A%20Push%22) |
-| [3. Platform strengths](#phase-3-platform-strengths) | Not started | (not yet created) |
+| [2. Live voice](#phase-2-live-voice) | Not started | (not yet created) |
+| [3. Push](#phase-3-push) | Not started | [Phase 2: Push](https://github.com/AzaelCC/hermes-xolo/issues?q=milestone%3A%22Phase%202%3A%20Push%22), to be renamed |
+| [4. Platform strengths](#phase-4-platform-strengths) | Not started | (not yet created) |
 
 ## Phase 0: Foundation
 
@@ -78,14 +79,31 @@ The first row's issues are in the private archive `AzaelCC/xolo-archive`, the re
 before the move. They close there and do not move to this repository.
 
 The designs follow the PRD and the re-pin to Hermes Agent v1.0.0. Deferred from Phase 1 by the
-PRD: several desktop windows (Phase 3), slash commands, a subagent panel and branching (Later).
+PRD: several desktop windows (Phase 4), slash commands, a subagent panel and branching (Later).
 
-## Phase 2: Push
+## Phase 2: Live voice
+
+**Goal.** Talk with Hermes Agent hands-free on every platform, with the provider the host offers.
+
+**Candidate features:** Xolo's Hermes Agent plugin (v0), whose first route creates Qwen Live
+sessions, and one call client for GPT-Live (Hermes Agent's core) and Qwen Live (the plugin), as
+[ADR 0008](adr/0008-live-voice-providers.md) decides:
+
+- Everywhere: a call on the device's own speaker, with interrupting, a microphone picker and a
+  level meter, and Hermes doing the work the live model hands it.
+- iPhone and iPad: the call goes on with the screen locked, which no spike has run yet.
+- Gemini Live waits until it offers WebRTC or a design takes on its audio (ADR 0008).
+
+Spike [#1](https://github.com/AzaelCC/hermes-xolo/issues/1) moved live voice ahead of push: Qwen
+needs one small plugin route and none of the native audio work feared, and push still waits on the
+open question below.
+
+## Phase 3: Push
 
 **Goal.** Know when Hermes Agent needs you without keeping the app open, and answer from the
 notification.
 
-**Candidate features:** Xolo's Hermes Agent plugin (v0), Xolo's push relay (v0), and notifications
+**Candidate features:** push in Xolo's Hermes Agent plugin, Xolo's push relay (v0), and notifications
 with actions on each platform:
 
 - iPhone and iPad: APNs through the relay (needs the Apple Developer Program).
@@ -93,25 +111,22 @@ with actions on each platform:
 - Desktop: notifications from the running app, which stays in the menu bar or tray.
 - Everywhere: approve or answer from the notification, and a badge counting what waits on you.
 
-The shape is in [ARCHITECTURE.md › Push](ARCHITECTURE.md#push-phase-2). Open before this phase is
+The shape is in [ARCHITECTURE.md › Push](ARCHITECTURE.md#push-phase-3). Open before this phase is
 shaped ([PRD 0001, open question 1](prd/0001-chat.md#open-questions)): Hermes Agent v1.0.0
 installs the official `hermes-mobile-app-connector` plugin by default, which already pushes
 through a relay the app pairs it with. The question is whether Xolo uses it, with a relay of its
 own instead of a plugin of its own, and how that sits with
 [ADR 0002](adr/0002-depend-on-hermes-only.md).
 
-## Phase 3: Platform strengths
+## Phase 4: Platform strengths
 
 **Goal.** Do what each platform does best.
 
 **Candidate features:**
 
-- Everywhere: live voice. GPT-Live through Hermes Agent's core, which the spike proved on every
-  device, and Qwen Live and Gemini Live through Xolo's plugin. Spike [archive #51](https://github.com/AzaelCC/xolo-archive/issues/51) settles how the other
-  providers connect (and whether one call client covers them all), what their audio costs on
-  mobile, and whether live voice moves ahead of push as the plugin's first feature.
+- iPhone and Android: CallKit and its Android equivalent for live voice calls.
 - Everywhere: reading replies aloud.
-- iPhone and iPad: share extension, widgets, Live Activities, Shortcuts, CallKit for calls.
+- iPhone and iPad: share extension, widgets, Live Activities, Shortcuts.
 - iPad and Android with a keyboard: the desktop's shortcuts; two chats side by side.
 - Android: share target, Quick Settings tile, widgets, Material You, foldables, progress
   notifications.
@@ -131,6 +146,6 @@ From the survey of reference clients in [PRD 0001](prd/0001-chat.md#appendix-ref
 - The workspace: projects and worktrees, files, a terminal, review, and the agent's own screen and
   browser.
 - Device data for the agent (calendar, reminders, health, contacts, location), which waits on
-  Phase 2's question about the official connector.
+  Phase 3's question about the official connector.
 
 Each becomes a phase or joins one when it is shaped.

@@ -37,12 +37,12 @@ how a screen uses them.
   - keyboard use with a visible focus ring on desktop (R6);
   - reduce motion is honoured (R7).
 - A component set that covers the PRD's screens, with each component's states.
-- Room for Material You in Phase 3 without restyling screens.
+- Room for Material You in Phase 4 without restyling screens.
 
 **Non-goals.**
 
 - A theme or accent picker. Phase 1 follows the system's light or dark setting.
-- Material You's dynamic colour (Phase 3; §3.5 says where it plugs in).
+- Material You's dynamic colour (Phase 4; §3.5 says where it plugs in).
 - Custom fonts. System fonts read as native on every platform (§3.4).
 - The app icon and launch screen. They use the mark (§3.3), in a task of their own.
 
@@ -138,8 +138,8 @@ nothing reads the user agent (AGENTS.md).
 
 ### 3.5 Room for Material You
 
-In Phase 3 Material You may take the accent, and perhaps the surfaces, from Android's system palette.
-The seam is the colour roles (§4.2): components read roles, never the palette, so Phase 3 swaps the
+In Phase 4 Material You may take the accent, and perhaps the surfaces, from Android's system palette.
+The seam is the colour roles (§4.2): components read roles, never the palette, so Phase 4 swaps the
 Android role values for ones derived from the system's dynamic colours. Two constraints follow:
 the DOM transcript needs concrete colour strings (a `PlatformColor` cannot cross into the WebView),
 and the derived roles must pass the contrast test (§10.1).

@@ -45,7 +45,7 @@ borrow is borrowed deliberately and credited in `NOTICE`.
 ## Rule: Hermes Agent core first, plugin for the gaps
 
 If Hermes Agent's core can do it, Xolo uses core. The plugin exists only for what core cannot do:
-push notifications first; voice providers, calls, cards and artifacts may follow (ADR 0005). Its
+live voice providers first (ADR 0008), then push; calls, cards and artifacts may follow (ADR 0005). Its
 HTTP routes are described in OpenAPI under `spec/`, and the client's types come from that spec.
 
 ## Repository layout
@@ -54,7 +54,7 @@ HTTP routes are described in OpenAPI under `spec/`, and the client's types come 
 apps/        the app: apps/app (Expo, every screen) and apps/desktop (Electron)
 packages/    platform-free TypeScript: the vendored Hermes Agent files, hermes-client, data
 plugin/      Xolo's Hermes Agent plugin (Python), from Phase 2
-relay/       Xolo's push relay, from Phase 2
+relay/       Xolo's push relay, from Phase 3
 spec/        contracts: hermes/ (the pin) and our own OpenAPI specs
 scripts/     repo tooling
 docs/        roadmap, workflow, architecture, PRDs, designs, ADRs
@@ -293,12 +293,25 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
 
 ## Live voice
 
-Proven in spike [archive #22](https://github.com/AzaelCC/xolo-archive/issues/22); not built yet, and not on the roadmap before Phase 3. Hermes Agent's GPT-Live
-runs over WebRTC: one call client, with Chromium's WebRTC on desktop and `react-native-webrtc` on
-mobile passed in. The client must run the live model's delegations through the gateway, or calls
-stall. Each host needs an OpenAI API key, billed per second of call.
+Not built yet; Phase 2, as [ADR 0008](adr/0008-live-voice-providers.md) decides. Proven in spikes
+[archive #22](https://github.com/AzaelCC/xolo-archive/issues/22) (GPT-Live) and
+[#1](https://github.com/AzaelCC/hermes-xolo/issues/1) (Qwen Live).
 
-## Push (Phase 2)
+- Every provider is a WebRTC session that the host creates: GPT-Live from Hermes Agent's core
+  (`/api/audio/voice-live/session`), others from a route in Xolo's plugin (Qwen Live first). The
+  app posts its SDP offer through `@xolo/hermes-client`; the host exchanges it with the provider
+  using the key it holds, which never reaches the app. The media then flows between the device and
+  the provider over DTLS-SRTP, not through the host.
+- One call client in `apps/app`, with the provider behind an interface; Chromium's WebRTC on
+  desktop and `react-native-webrtc` on mobile are passed in. Echo cancellation comes from each
+  platform's WebRTC stack. Android needs a speakerphone switch (a small Expo module).
+- The live model hands questions to Hermes Agent, and the client runs each one as a `prompt.submit`
+  with the `voice-live` surface, then hands the reply back the provider's way (GPT-Live:
+  streamed commentary; Qwen: one function result). Without that the call stalls.
+- GPT-Live needs an OpenAI key on the host and costs $0.05 a minute; Qwen Live needs a Qwen Cloud
+  key and the plugin, and is billed by tokens, a fraction of that.
+
+## Push (Phase 3)
 
 Not built yet; the shape below is the plan.
 
