@@ -134,8 +134,8 @@ once the call is quiet. Hermes Desktop's GPT-Live calls do not need it, because 
 
 **4. Audio and echo cancellation: pass on macOS and Android.** Calls of two to six minutes on each
 device's own speaker: in English on the Mac, in Spanish on the phone. Talking over the reply
-interrupted it on both, and none of the reply's words showed up in the transcript of the user's speech on either. What each
-platform needed:
+interrupted it on both, and none of the reply's words showed up in the transcript of the user's
+speech on either. What each platform needed:
 
 - macOS: nothing beyond Chromium's WebRTC with `getUserMedia({ echoCancellation: true, … })`, as for
   GPT-Live. No AudioWorklet, because the app handles no raw audio.
@@ -151,7 +151,8 @@ for a while and came back; and the model's answers felt a little worse on the ph
 Mac. Spanish worked for listening and speaking on the harness and on the phone (Qwen's voices
 include two Spanish ones, `Sonrisa` and `Bodega`). A Qwen session lasts at most 120 minutes.
 
-**5. One call client: pass, with Qwen only run; GPT-Live type-checked only.** One client in TypeScript, with the provider behind an interface:
+**5. One call client: pass, with Qwen only run; GPT-Live type-checked only.** One client in
+TypeScript, with the provider behind an interface:
 
 ```ts
 interface LiveProvider {
@@ -170,8 +171,10 @@ the microphone and its level meter, speaker routing, the transcript and the `voi
 from it, the delegation loop over the gateway, and the call's lifecycle. Per provider: the route
 that creates the session, which data channel carries events and how they read, what is sent once
 the session exists, and how a reply goes back (GPT-Live: streamed `session.commentary.append` and
-`session.thinking.append`; Qwen: one `function_call_output`). The GPT-Live implementation was
-written and type-checked against Hermes Desktop's client, but not called in this spike, because the
+`session.thinking.append`; Qwen: a `function_call_output` at once, then the result as a user item
+once the call is quiet, item 3). The prototype's Qwen implementation still sends the result as
+the `function_call_output`; the async pattern was tried on the harness only. The GPT-Live
+implementation was written and type-checked against Hermes Desktop's client, but not called in this spike, because the
 test host had no OpenAI key. Spike archive #22 ran the same transport.
 
 **6. Locked screen: not run.** No iPhone, and the iPad was not run. The prototype declares the
@@ -196,8 +199,9 @@ GPT-Live is $0.05 a minute of session time, whatever is said (the rate Hermes Ag
 `speech/voice/live.py` quotes from OpenAI's live guide, not checked against a bill in this spike).
 At these lengths **Qwen costs a fifth to a fiftieth of GPT-Live per minute**, from the top of the
 macOS call's range to the bottom of the others'. The re-billed history narrows the gap on long
-calls: the six-minute call already used six times the tokens of the two-and-a-half-minute one. Two session attempts that sent their configuration on the wrong channel
-closed with HTTP 400 after 25 s and were not billed.
+calls: the six-minute call already used six times the tokens of the two-and-a-half-minute one.
+Two session attempts that sent their configuration on the wrong channel closed with HTTP 400 after
+25 s and were not billed.
 
 **8. Gemini, on paper.** From Google's Live API docs ([overview](https://ai.google.dev/gemini-api/docs/live),
 [ephemeral tokens](https://ai.google.dev/gemini-api/docs/ephemeral-tokens),

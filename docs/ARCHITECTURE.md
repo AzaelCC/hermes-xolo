@@ -306,8 +306,9 @@ Not built yet; Phase 2, as [ADR 0008](adr/0008-live-voice-providers.md) decides.
   desktop and `react-native-webrtc` on mobile are passed in. Echo cancellation comes from each
   platform's WebRTC stack. Android needs a speakerphone switch (a small Expo module).
 - The live model hands questions to Hermes Agent, and the client runs each one as a `prompt.submit`
-  with the `voice-live` surface, then hands the reply back the provider's way (GPT-Live:
-  streamed commentary; Qwen: one function result). Without that the call stalls.
+  with the `voice-live` surface, then hands the reply back the provider's way. GPT-Live takes
+  streamed commentary. Qwen's tool call is answered at once, so the conversation goes on, and the
+  result is added as a user message once the call is quiet. Without this the call stalls.
 - GPT-Live needs an OpenAI key on the host and costs $0.05 a minute; Qwen Live needs a Qwen Cloud
   key and the plugin, and is billed by tokens, a fraction of that.
 
