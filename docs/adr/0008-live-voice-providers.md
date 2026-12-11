@@ -277,6 +277,11 @@ the backend runs on the user's computer; and it retold the story in its own word
 reading what Hermes wrote. A persona that names the call's language and voice, and asks for text the
 user requested to be read as written, may fix those three; that is left to the design.
 
+Android was not run for item 9: the phone was not connected when the provider was added. It matters
+more than the iPad gap, because the desktop calls missed every event until the client read its own
+data channel, and `react-native-webrtc` may deliver a server's channels differently. The design
+runs it before Qwen-Audio Live ships on Android.
+
 ## Decision
 
 We serve live voice providers as WebRTC sessions that the host creates: GPT-Live from Hermes Agent's
