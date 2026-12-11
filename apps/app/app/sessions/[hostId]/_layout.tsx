@@ -1,16 +1,15 @@
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useEffect } from 'react'
 import { useWindowDimensions } from 'react-native'
-import { SessionsScreen } from '../../../src/screens/sessions'
+import { useTheme } from '../../../src/design'
+import { SessionsSidebar } from '../../../src/screens/sessions'
 import { SessionsLayout } from '../../../src/screens/sessions-layout'
 import { useHost } from '../../../src/screens/use-host'
 import { useStores } from '../../../src/state/provider'
 
-const WIDE_SESSIONS_WIDTH = 768
-
 export default function HostSessionsLayout() {
   const { width } = useWindowDimensions()
-  const wide = width >= WIDE_SESSIONS_WIDTH
+  const wide = width >= useTheme().layout.wideBreakpoint
   const router = useRouter()
   const navigation = useNavigation()
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
@@ -27,7 +26,7 @@ export default function HostSessionsLayout() {
     <SessionsLayout
       wide={wide}
       sidebar={wide && host && (
-        <SessionsScreen
+        <SessionsSidebar
           key={host.id}
           host={host}
           onOpen={sessionId => {

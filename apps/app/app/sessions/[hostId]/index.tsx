@@ -1,6 +1,5 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
-import { Text } from 'react-native'
-import { Screen } from '../../../src/screens/components'
+import { EmptyState, Screen, Text } from '../../../src/design'
 import { SessionsScreen } from '../../../src/screens/sessions'
 import { useWideSessions } from '../../../src/screens/sessions-layout'
 import { useHost } from '../../../src/screens/use-host'
@@ -10,9 +9,15 @@ export default function SessionsRoute() {
   const wide = useWideSessions()
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
   const host = useHost(hostId)
-  if (host === undefined) return <Screen title="Sessions"><Text>Loading host…</Text></Screen>
+  if (host === undefined) return <Screen title="Sessions"><Text tone="tertiary">Loading host…</Text></Screen>
   if (host === null) return <Redirect href="/" />
-  if (wide) return <Screen title="Pick a session" />
+  if (wide) {
+    return (
+      <Screen title="Pick a session" bar={false} scroll={false}>
+        <EmptyState message="Pick a session" />
+      </Screen>
+    )
+  }
   return (
     <SessionsScreen
       key={host.id}

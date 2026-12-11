@@ -1,8 +1,9 @@
-import { useEffect, type PropsWithChildren, type ReactNode } from 'react'
-import { Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode } from 'react'
+import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { useStyles, useTheme, type Theme } from './theme'
+import { useRefreshShortcut } from './useRefreshShortcut'
 
 interface ScreenProps {
   title: string
@@ -17,35 +18,32 @@ interface ScreenProps {
   refresh?: { refreshing: boolean; onRefresh(): void }
   surface?: 'canvas' | 'subtle'
   bar?: boolean
+  /** Docked under the content, and kept above the keyboard: the composer. */
+  footer?: ReactNode
 }
 
 const MAX_TITLE_SCALE = 2
 
 export function Screen({
   title, subtitle, largeTitle = false, back, actions, width = 'reading',
-  scroll = true, refresh, surface = 'canvas', bar = true, children
+  scroll = true, refresh, surface = 'canvas', bar = true, footer, children
 }: PropsWithChildren<ScreenProps>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const large = bar && largeTitle && Platform.OS === 'ios'
   const centred = !theme.desktop && !large
+  // Two equal rails keep the phone title centred. With no actions each is as wide as the back
+  // control and the title gets the rest; actions share the bar with it.
+  const shared = centred && actions !== undefined
+  const rail = centred && (shared ? styles.rail : styles.backRail)
   const column = [styles.column, width !== 'full' && styles[width]]
   const desktopRefresh = theme.desktop && bar ? refresh : undefined
-  const onRefresh = desktopRefresh?.onRefresh
-  const refreshing = desktopRefresh?.refreshing
+  const root = useRef<ComponentRef<typeof View>>(null)
+  // The keyboard reports window coordinates and KeyboardAvoidingView lays out in its parent's, so
+  // it needs to know how far down the window the screen starts.
+  const [top, setTop] = useState(0)
 
-  useEffect(() => {
-    if (!onRefresh) return
-    function handleKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.shiftKey ||
-          event.altKey || event.key.toLowerCase() !== 'r') return
-      event.preventDefault()
-      if (!event.repeat && !refreshing) onRefresh?.()
-    }
-    const hostWindow = window
-    hostWindow.addEventListener('keydown', handleKey)
-    return () => hostWindow.removeEventListener('keydown', handleKey)
-  }, [onRefresh, refreshing])
+  useRefreshShortcut(desktopRefresh)
 
   const content = (
     <>
@@ -58,14 +56,34 @@ export function Screen({
     </>
   )
 
+  const body = scroll ? (
+    <ScrollView
+      style={styles.content}
+      contentContainerStyle={[column, styles.padded]}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={!theme.desktop && refresh ? (
+        <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh}
+          tintColor={theme.colors.textTertiary} colors={[theme.colors.textTertiary]} />
+      ) : undefined}
+    >
+      {content}
+    </ScrollView>
+  ) : (
+    <View style={[styles.content, column, large && styles.padded]}>{content}</View>
+  )
+
   return (
-    <View style={[styles.screen, surface === 'subtle' && styles.subtle]}>
+    <View
+      ref={root}
+      onLayout={footer ? () => root.current?.measureInWindow?.((_x, y) => setTop(y)) : undefined}
+      style={[styles.screen, surface === 'subtle' && styles.subtle]}
+    >
       {bar && (
         <View style={[styles.bar, theme.desktop && styles.desktopBar]}>
-          <View style={[styles.controls, centred && styles.rail]}>
+          <View style={[styles.controls, rail]}>
             {back && <IconButton icon="back" {...back} />}
           </View>
-          <View style={[styles.heading, centred && styles.centredHeading]}>
+          <View style={[styles.heading, shared && styles.sharedHeading]}>
             {!large && (
               <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_TITLE_SCALE}
                 style={[styles.title, centred && styles.centredText]}>
@@ -78,7 +96,7 @@ export function Screen({
               </Text>
             )}
           </View>
-          <View style={[styles.controls, styles.end, centred && styles.rail]}>
+          <View style={[styles.controls, styles.end, rail]}>
             {desktopRefresh && (
               <Button title="Refresh" variant="quiet" disabled={desktopRefresh.refreshing} onPress={desktopRefresh.onRefresh} />
             )}
@@ -86,21 +104,12 @@ export function Screen({
           </View>
         </View>
       )}
-      {scroll ? (
-        <ScrollView
-          style={styles.content}
-          contentContainerStyle={[column, styles.padded]}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={!theme.desktop && refresh ? (
-            <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh}
-              tintColor={theme.colors.textTertiary} colors={[theme.colors.textTertiary]} />
-          ) : undefined}
-        >
-          {content}
-        </ScrollView>
-      ) : (
-        <View style={[styles.content, column, large && styles.padded]}>{content}</View>
-      )}
+      {footer ? (
+        <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} style={styles.content}>
+          {body}
+          {footer}
+        </KeyboardAvoidingView>
+      ) : body}
     </View>
   )
 }
@@ -115,10 +124,10 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   desktopBar: { paddingLeft: t.space.xl, paddingRight: t.space.md },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space.xs },
   end: { justifyContent: 'flex-end' },
-  // Equal space for the two sets of controls keeps the phone title centred.
   rail: { flex: 1, minWidth: t.hitTarget },
+  backRail: { width: t.hitTarget },
   heading: { flex: 1, minWidth: 0 },
-  centredHeading: { flex: 2, alignItems: 'stretch' },
+  sharedHeading: { flex: 2 },
   title: { ...t.type.bodyStrong, color: t.colors.textPrimary },
   centredText: { textAlign: 'center' },
   subtitle: { ...t.type.caption, color: t.colors.textTertiary, textAlign: 'center' },

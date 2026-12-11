@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { DataError } from '@xolo/data'
 import type { ReactElement } from 'react'
-import { Dimensions, View } from 'react-native'
+import { Dimensions, Platform, ScrollView, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import SessionRoute from '../../app/sessions/[hostId]/[sessionId]'
 import HostSessionsLayout from '../../app/sessions/[hostId]/_layout'
 import SessionsRoute from '../../app/sessions/[hostId]/index'
+import { ThemeProvider } from '../design/theme'
 import { StoresProvider } from '../state/provider'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { fakePlatform } from '../testing/fake-gateway'
@@ -38,8 +39,10 @@ vi.mock('expo-router', () => ({
 }))
 
 const originalDimensions = { window: Dimensions.get('window'), screen: Dimensions.get('screen') }
+const originalPlatform = Platform.OS
 
 afterEach(async () => {
+  Object.assign(Platform, { OS: originalPlatform })
   await act(() => Dimensions.set(originalDimensions))
   navigation.sessionId = undefined
   vi.clearAllMocks()
@@ -53,7 +56,11 @@ async function mount(ui: ReactElement) {
   const fake = fakeAppApi()
   const platform = fakePlatform()
   const view = await render(ui, {
-    wrapper: ({ children }) => <StoresProvider api={fake.api} platform={platform.platform}>{children}</StoresProvider>
+    wrapper: ({ children }) => (
+      <ThemeProvider>
+        <StoresProvider api={fake.api} platform={platform.platform}>{children}</StoresProvider>
+      </ThemeProvider>
+    )
   })
   return { ...fake, platform, view }
 }
@@ -75,6 +82,7 @@ it('lists the sessions, creates one and offers sign-in when the connection needs
   await act(() => fake.open())
   expect(await screen.findByText('One, two')).toBeOnTheScreen()
   expect(screen.queryByText('Connecting…')).toBeNull()
+  expect(button('Counting, One, two')).toBeOnTheScreen()
   await fireEvent.press(button('Untitled session'))
   expect(onOpen).toHaveBeenLastCalledWith('stored-2')
   await fireEvent.press(button('New session'))
@@ -91,14 +99,17 @@ it('says a header value is missing on the sessions screen and offers Edit host',
   const onEditHost = vi.fn()
   const platform = fakePlatform()
   const ui = (host: typeof testHost) => (
-    <StoresProvider api={fake.api} platform={platform.platform}>
-      <SessionsScreen host={host} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={onEditHost} onBack={vi.fn()} />
-    </StoresProvider>
+    <ThemeProvider>
+      <StoresProvider api={fake.api} platform={platform.platform}>
+        <SessionsScreen host={host} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={onEditHost} onBack={vi.fn()} />
+      </StoresProvider>
+    </ThemeProvider>
   )
   const view = await render(ui(testHost))
   const connection = platform.latest()
 
   expect(await screen.findByText(/A custom header value for this host is missing/)).toBeOnTheScreen()
+  expect(screen.queryByText('Loading sessions…')).toBeNull()
   await fireEvent.press(button('Edit host'))
   expect(onEditHost).toHaveBeenCalledOnce()
 
@@ -125,8 +136,17 @@ it('streams the reply, sends a message and shows a declined approval', async () 
   expect(await screen.findByText('Counting')).toBeOnTheScreen()
   expect(screen.getByText('One.')).toBeOnTheScreen()
 
+  const scrollToEnd = vi.spyOn(ScrollView.prototype, 'scrollToEnd')
+  const grow = () => fireEvent(screen.getByTestId('transcript'), 'contentSizeChange', 400, 900)
+  await grow()
+  expect(scrollToEnd).not.toHaveBeenCalled()
+
   await fireEvent.changeText(screen.getByLabelText('Message'), 'Again.')
   await fireEvent.press(button('Send'))
+  // What was sent is brought into view once; reading back up is not interrupted by the reply.
+  await grow()
+  await grow()
+  expect(scrollToEnd).toHaveBeenCalledOnce()
   expect(fake.request).toHaveBeenCalledWith('prompt.submit', { session_id: 'run-1', text: 'Again.', submission_id: 'id-1' })
   expect(screen.getByLabelText('Message').props.value).toBe('')
 
@@ -180,6 +200,7 @@ const sessionPath = (sessionId: string) => ({
 it('keeps the sessions list mounted while opening, switching and creating sessions at 768 dp', async () => {
   const { fake, platform, showSession } = await mountSessions(768)
   expect(screen.getByText('Pick a session')).toBeOnTheScreen()
+  expect(screen.queryByRole('button', { selected: true })).toBeNull()
 
   const created = Promise.withResolvers<unknown>()
   fake.answer('session.create', () => created.promise)
@@ -190,12 +211,18 @@ it('keeps the sessions list mounted while opening, switching and creating sessio
   await showSession('first')
   expect(screen.getByText('Transcript for first')).toBeOnTheScreen()
   expect(screen.queryByText('Pick a session')).toBeNull()
+  // The sidebar marks the open session, and is the only way between sessions: no back control.
+  expect(screen.getByRole('button', { name: 'First session', selected: true })).toBeOnTheScreen()
+  expect(screen.getByRole('button', { name: 'Second session', selected: false })).toBeOnTheScreen()
+  expect(screen.queryByRole('button', { name: 'Back to sessions' })).toBeNull()
 
   await fireEvent.press(button('Second session'))
   expect(navigation.router.replace).toHaveBeenLastCalledWith(sessionPath('second'))
   await showSession('second')
   expect(screen.getByText('Transcript for second')).toBeOnTheScreen()
   expect(screen.queryByText('Transcript for first')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Second session', selected: true })).toBeOnTheScreen()
+  expect(screen.getByRole('button', { name: 'First session', selected: false })).toBeOnTheScreen()
 
   const methods = fake.request.mock.calls.map(([method]) => method)
   expect(methods.filter(method => method === 'session.list')).toHaveLength(1)
@@ -251,4 +278,91 @@ it('keeps the gateway open through resizing the list with a session creation in 
   expect(screen.queryByText('Pick a session')).toBeNull()
   expect(button('First session')).toBeOnTheScreen()
   expect(platform.built).toHaveLength(1)
+})
+
+it('says when the list is loading, empty, stale or could not grow', async () => {
+  const { platform } = await mount(
+    <SessionsScreen host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+  )
+  const fake = platform.latest()
+  expect(screen.getByText('Loading sessions…')).toBeOnTheScreen()
+
+  fake.answer('session.list', () => ({ sessions: [] }))
+  fake.answer('session.create', () => Promise.reject(new Error('refused')))
+  await act(() => fake.open())
+  expect(await screen.findByText('No sessions yet.')).toBeOnTheScreen()
+  expect(screen.queryByText('Loading sessions…')).toBeNull()
+
+  await fireEvent.press(button('New session'))
+  expect(await screen.findByText('The session could not be created. Try again.')).toBeOnTheScreen()
+})
+
+it('groups the sidebar by day and keeps the connection and its actions there', async () => {
+  await act(() => setWidth(1280))
+  const { platform } = await mount(<HostSessionsLayout />)
+  const fake = platform.latest()
+  const seconds = (ms: number) => Math.floor(ms / 1000)
+  const lastWeek = Date.now() - 7 * 24 * 60 * 60 * 1000
+  fake.answer('session.list', () => ({ sessions: [
+    { id: 'new', title: 'Just now', last_active_at: seconds(Date.now()) },
+    { id: 'old', title: 'Last week', last_active_at: seconds(lastWeek) }
+  ] }))
+  expect(button('New session')).toBeDisabled()
+  expect(screen.getByText('Loading sessions…')).toBeOnTheScreen()
+  await act(() => fake.open())
+
+  expect(await screen.findByRole('header', { name: 'Today' })).toBeOnTheScreen()
+  expect(screen.queryByText('Loading sessions…')).toBeNull()
+  expect(screen.getByRole('header', { name: 'Earlier' })).toBeOnTheScreen()
+  expect(button('Just now, now')).toBeOnTheScreen()
+  expect(button('Last week, 7 d')).toBeOnTheScreen()
+  expect(button('Switch host, Test host, Connected')).toBeOnTheScreen()
+  await fireEvent.press(button('Switch host, Test host, Connected'))
+  expect(navigation.router.dismissTo).toHaveBeenLastCalledWith('/')
+
+  await act(() => fake.drop())
+  expect(button('Switch host, Test host, Offline')).toBeOnTheScreen()
+  expect(button('New session')).toBeDisabled()
+  await fireEvent.press(button('Retry now'))
+  expect(fake.gateway.wake).toHaveBeenCalledOnce()
+  await act(() => fake.setState({ kind: 'signInRequired' }))
+  await fireEvent.press(button('Sign in'))
+  expect(navigation.router.push).toHaveBeenLastCalledWith({ pathname: '/sign-in/[hostId]', params: { hostId: testHost.id } })
+})
+
+it('keeps the composer shut until the session loads, and a draft through a lost connection', async () => {
+  const onBack = vi.fn()
+  const { platform } = await mount(
+    <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={onBack} />
+  )
+  const fake = platform.latest()
+  const message = () => screen.getByLabelText('Message')
+  expect(message().props.editable).toBe(false)
+
+  let loads = 0
+  fake.answer('session.resume', () => (++loads === 1
+    ? Promise.reject(new Error('refused'))
+    : { session_id: 'run-1', stored_session_id: 'stored-1', running: false, messages: [] }))
+  await act(() => fake.open())
+  expect(await screen.findByText('Xolo could not load this session.')).toBeOnTheScreen()
+  expect(message().props.editable).toBe(false)
+
+  await fireEvent.press(button('Retry'))
+  expect(await screen.findByText('No messages yet.')).toBeOnTheScreen()
+  expect(message().props.editable).toBe(true)
+
+  await fireEvent.changeText(message(), 'Keep this.')
+  await act(() => fake.drop())
+  await fireEvent.press(button('Send'))
+  expect(message().props.value).toBe('Keep this.')
+  expect(fake.request).not.toHaveBeenCalledWith('prompt.submit', expect.anything())
+
+  await fireEvent.press(button('Back to sessions'))
+  expect(onBack).toHaveBeenCalledOnce()
+})
+
+it('names the desktop transcript, which the keyboard reaches when it scrolls', async () => {
+  Object.assign(Platform, { OS: 'web' })
+  await mount(<SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} />)
+  expect(screen.getByTestId('transcript').props['aria-label']).toBe('Conversation')
 })

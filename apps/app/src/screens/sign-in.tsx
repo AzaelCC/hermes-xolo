@@ -5,6 +5,7 @@ import { Banner, Button, Notice, Screen, Text, TextField } from '../design'
 import { browserSignInHost } from '../state/auth'
 import { isMissingSecret } from '../state/hosts'
 import { useStores } from '../state/provider'
+import { MissingHeaderBanner } from './missing-header-banner'
 
 type ProviderState =
   | { kind: 'loading' | 'failed' }
@@ -121,9 +122,7 @@ export function SignInScreen({ host, onOpenSessions, onEditHost, onBack }: SignI
     >
       <Text variant="small" tone="tertiary">{host.baseUrl}</Text>
       {headerMissing ? (
-        <Banner tone="danger" message="A custom header value for this host is missing. Edit the host and enter it again.">
-          <Button title="Edit host" variant="primary" onPress={onEditHost} />
-        </Banner>
+        <MissingHeaderBanner variant="primary" onEdit={onEditHost} />
       ) : signedIn ? (
         <>
           <Text>{`Signed in as ${state.identity.displayName || state.identity.userId}.`}</Text>

@@ -11,12 +11,14 @@ interface ComposerProps {
   onSend(): void
   canSend: boolean
   hostName: string
+  /** False while there is no session to write to. */
+  editable?: boolean
 }
 
 const MAX_LINES = 8
 const SEND_SIZE = 36
 
-export function Composer({ value, onChangeText, onSend, canSend, hostName }: ComposerProps) {
+export function Composer({ value, onChangeText, onSend, canSend, hostName, editable = true }: ComposerProps) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const [focused, setFocused] = useState(false)
@@ -29,6 +31,8 @@ export function Composer({ value, onChangeText, onSend, canSend, hostName }: Com
         <TextInput
           {...desktopInput}
           accessibilityLabel="Message"
+          accessibilityState={{ disabled: !editable }}
+          editable={editable}
           placeholder={theme.desktop && hostName ? `Message ${hostName}` : 'Message'}
           placeholderTextColor={theme.colors.textTertiary}
           selectionColor={theme.colors.accentFill}

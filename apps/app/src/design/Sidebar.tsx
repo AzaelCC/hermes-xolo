@@ -1,13 +1,15 @@
-import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useState, type PropsWithChildren } from 'react'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Button } from './Button'
 import { Icon } from './icons'
 import { Mark } from './Mark'
 import { useStyles, useTheme, type Theme } from './theme'
+import { useRefreshShortcut, type Refresh } from './useRefreshShortcut'
 
 export interface SidebarSession {
   id: string
   title: string
+  /** Empty when the host gave no time. */
   age: string
 }
 
@@ -19,18 +21,28 @@ interface SidebarProps {
   selectedId?: string
   onSwitchHost(): void
   onNewSession(): void
+  newSessionDisabled?: boolean
   onSelectSession(id: string): void
-  onSettings(): void
+  /** The Settings row shows only when there is somewhere for it to go. */
+  onSettings?(): void
+  /** A Refresh button and Mod+R on desktop, pull to refresh on a tablet (design 0003 §3.4). */
+  refresh?: Refresh
+  /** What the list says while it has no rows: loading, or none yet. */
+  message?: string
 }
 
+/** Its children sit above the sessions: the connection's banner and whatever failed. */
 export function Sidebar({
-  hostName, connected, today, earlier, selectedId, onSwitchHost, onNewSession, onSelectSession, onSettings
-}: SidebarProps) {
+  hostName, connected, today, earlier, selectedId, onSwitchHost, onNewSession, newSessionDisabled,
+  onSelectSession, onSettings, refresh, message, children
+}: PropsWithChildren<SidebarProps>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const [searchFocused, setSearchFocused] = useState(false)
   const status = connected ? 'Connected' : 'Offline'
   const desktopEdge = theme.desktop ? { dataSet: { xoloFocusEdge: true } } : {}
+  const desktopRefresh = theme.desktop ? refresh : undefined
+  useRefreshShortcut(desktopRefresh)
 
   return (
     <View style={styles.sidebar}>
@@ -51,7 +63,8 @@ export function Sidebar({
           </View>
           <Icon name="chevronDown" color="textTertiary" size={16} />
         </Pressable>
-        <Button title="New session" icon="plus" variant="secondary" block onPress={onNewSession} />
+        <Button title="New session" icon="plus" variant="secondary" block
+          disabled={newSessionDisabled} onPress={onNewSession} />
         <View {...desktopEdge} style={[styles.search, searchFocused && styles.focused]}>
           <Icon name="search" color="textTertiary" size={16} />
           <TextInput
@@ -65,21 +78,39 @@ export function Sidebar({
           />
         </View>
       </View>
-      <ScrollView style={styles.list} contentContainerStyle={styles.sections} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.list}
+        contentContainerStyle={styles.sections}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={!theme.desktop && refresh ? (
+          <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh}
+            tintColor={theme.colors.textTertiary} colors={[theme.colors.textTertiary]} />
+        ) : undefined}
+      >
+        {children}
+        {!!message && <Text style={styles.message}>{message}</Text>}
         <SessionSection title="Today" sessions={today} selectedId={selectedId} onSelect={onSelectSession} styles={styles} />
         <SessionSection title="Earlier" sessions={earlier} selectedId={selectedId} onSelect={onSelectSession} styles={styles} />
       </ScrollView>
-      <View style={styles.footer}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          onPress={onSettings}
-          style={({ pressed }) => [styles.settings, pressed && styles.pressed]}
-        >
-          <Icon name="settings" color="textSecondary" size={16} />
-          <Text style={styles.settingsText}>Settings</Text>
-        </Pressable>
-      </View>
+      {(onSettings || desktopRefresh) && (
+        <View style={styles.footer}>
+          {onSettings && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              onPress={onSettings}
+              style={({ pressed }) => [styles.settings, pressed && styles.pressed]}
+            >
+              <Icon name="settings" color="textSecondary" size={16} />
+              <Text style={styles.settingsText}>Settings</Text>
+            </Pressable>
+          )}
+          {desktopRefresh && (
+            <Button title="Refresh" variant="quiet"
+              disabled={desktopRefresh.refreshing} onPress={desktopRefresh.onRefresh} />
+          )}
+        </View>
+      )}
     </View>
   )
 }
@@ -112,12 +143,16 @@ function SessionRow({ session, selected, onSelect, styles }: {
   styles: ReturnType<typeof makeStyles>
 }) {
   const [hovered, setHovered] = useState(false)
+  const { desktop } = useTheme()
   const { id, title, age } = session
+  // react-native-web drops `accessibilityState.selected`; the open session is the current page.
+  const current = desktop && selected ? { 'aria-current': 'page' as const } : {}
 
   return (
     <Pressable
+      {...current}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${age}`}
+      accessibilityLabel={[title, age].filter(Boolean).join(', ')}
       accessibilityState={{ selected }}
       onPress={() => onSelect(id)}
       onHoverIn={() => setHovered(true)}
@@ -127,7 +162,7 @@ function SessionRow({ session, selected, onSelect, styles }: {
       ]}
     >
       <Text numberOfLines={1} style={[styles.rowTitle, selected && styles.rowTitleSelected]}>{title}</Text>
-      <Text style={styles.secondaryText}>{age}</Text>
+      {!!age && <Text style={styles.secondaryText}>{age}</Text>}
     </Pressable>
   )
 }
@@ -145,7 +180,7 @@ const makeStyles = (t: Theme) => {
     },
     host: {
       flexDirection: 'row', alignItems: 'center', gap: t.space.sm + t.space.xxs,
-      minHeight: 40, paddingHorizontal: t.space.sm, borderRadius: t.radius.md,
+      minHeight: Math.max(40, t.hitTarget), paddingHorizontal: t.space.sm, borderRadius: t.radius.md,
       backgroundColor: t.colors.surfaceSubtle
     },
     hostText: { flex: 1, minWidth: 0 },
@@ -155,7 +190,7 @@ const makeStyles = (t: Theme) => {
     connected: { backgroundColor: t.colors.accentFill },
     secondaryText: { ...t.type.caption, color: t.colors.textTertiary, flexShrink: 0 },
     search: {
-      flexDirection: 'row', alignItems: 'center', gap: t.space.sm, minHeight: 34,
+      flexDirection: 'row', alignItems: 'center', gap: t.space.sm, minHeight: Math.max(34, t.hitTarget),
       backgroundColor: t.colors.surfacePressed, paddingHorizontal: t.space.md,
       borderWidth: 1, borderColor: t.colors.borderControl, borderRadius: t.radius.full
     },
@@ -168,6 +203,7 @@ const makeStyles = (t: Theme) => {
     sections: {
       paddingHorizontal: t.space.md, paddingVertical: t.space.xs, gap: t.space.xs + t.space.xxs
     },
+    message: { ...t.type.small, color: t.colors.textTertiary, padding: t.space.sm },
     section: { gap: t.space.xxs },
     sectionTitle: {
       ...t.type.caption, fontWeight: '600', color: t.colors.textTertiary,
@@ -175,7 +211,7 @@ const makeStyles = (t: Theme) => {
     },
     row: {
       flexDirection: 'row', alignItems: 'center', gap: t.space.sm,
-      padding: t.space.sm, borderRadius: t.radius.md, minHeight: 36
+      padding: t.space.sm, borderRadius: t.radius.md, minHeight: Math.max(36, t.hitTarget)
     },
     rowTitle: { ...t.type.small, color: t.colors.textPrimary, flex: 1 },
     rowTitleSelected: { fontWeight: '600' },
@@ -186,7 +222,7 @@ const makeStyles = (t: Theme) => {
     },
     settings: {
       flexDirection: 'row', alignItems: 'center', gap: t.space.sm + t.space.xxs,
-      minHeight: 36, paddingHorizontal: t.space.sm, borderRadius: t.radius.md
+      minHeight: Math.max(36, t.hitTarget), paddingHorizontal: t.space.sm, borderRadius: t.radius.md
     },
     settingsText: { ...t.type.small, color: t.colors.textSecondary }
   })

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, userEvent, within } from '@testing-library/r
 import { Dimensions, Platform, useColorScheme } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as fontScale from './font-scale'
-import { Composer, Sidebar } from './index'
+import { Composer, EmptyState, Sidebar, Text } from './index'
 import { markPath } from './mark-path'
 import { ThemeProvider } from './theme'
 import { colorRoles } from './tokens'
@@ -49,7 +49,9 @@ it.each(['light', 'dark'] as const)('renders the %s sidebar with focus, selectio
   expect(screen.getByRole('header', { name: 'Earlier' })).toBeOnTheScreen()
   const selected = screen.getByRole('button', { name: 'Flaky upload test in CI, 3 min', selected: true })
   expect(selected).toHaveStyle({ backgroundColor: colors.surfaceSelected })
+  expect(selected).toHaveProp('aria-current', 'page')
   const earlier = screen.getByRole('button', { name: 'Rust lifetimes question, 1 d', selected: false })
+  expect(earlier).not.toHaveProp('aria-current')
   await fireEvent(selected, 'hoverIn')
   expect(selected).toHaveStyle({ backgroundColor: colors.surfaceSelected })
   await fireEvent(earlier, 'hoverIn')
@@ -132,4 +134,83 @@ it.each([
   expect(enabled).toHaveStyle({ backgroundColor: accentFill })
   await user.press(enabled)
   expect(onSend).toHaveBeenCalledOnce()
+})
+
+const bare = {
+  hostName: 'Studio Mac', connected: true, today: [{ id: 'a', title: 'Untitled session', age: '' }], earlier: [],
+  onSwitchHost: vi.fn(), onNewSession: vi.fn(), onSelectSession: vi.fn()
+}
+
+it('refreshes from a button and Mod+R in the desktop sidebar, with no Settings to offer', async () => {
+  Object.assign(Platform, { OS: 'web' })
+  const host = new EventTarget()
+  vi.stubGlobal('window', host)
+  const onRefresh = vi.fn()
+  const onNewSession = vi.fn()
+  const page = (refreshing: boolean) => (
+    <ThemeProvider>
+      <Sidebar {...bare} onNewSession={onNewSession} newSessionDisabled refresh={{ refreshing, onRefresh }}>
+        <Text>Connecting…</Text>
+      </Sidebar>
+    </ThemeProvider>
+  )
+  const { rerender, unmount } = await render(page(false))
+  const pressR = () => {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), {
+      key: 'r', metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, repeat: false
+    })
+    host.dispatchEvent(event)
+    return event
+  }
+
+  expect(screen.getByText('Connecting…')).toBeOnTheScreen()
+  expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull()
+  // A session with no time reads as its title alone.
+  expect(screen.getByRole('button', { name: 'Untitled session' })).toBeOnTheScreen()
+  const user = userEvent.setup()
+  await user.press(screen.getByRole('button', { name: 'New session', disabled: true }))
+  expect(onNewSession).not.toHaveBeenCalled()
+
+  await user.press(screen.getByRole('button', { name: 'Refresh' }))
+  expect(pressR().defaultPrevented).toBe(true)
+  expect(onRefresh).toHaveBeenCalledTimes(2)
+
+  await rerender(page(true))
+  expect(screen.getByRole('button', { name: 'Refresh', disabled: true })).toBeOnTheScreen()
+  pressR()
+  expect(onRefresh).toHaveBeenCalledTimes(2)
+  await unmount()
+  expect(pressR().defaultPrevented).toBe(false)
+})
+
+it.each([['ios', 44], ['android', 48]] as const)('pulls to refresh the %s tablet sidebar at the platform’s hit target', async (platform, target) => {
+  Object.assign(Platform, { OS: platform })
+  const onRefresh = vi.fn()
+  await render(<ThemeProvider><Sidebar {...bare} refresh={{ refreshing: false, onRefresh }} /></ThemeProvider>)
+
+  expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull()
+  const row = screen.getByRole('button', { name: 'Untitled session' })
+  expect(row).toHaveStyle({ minHeight: target })
+  let node = row.parent
+  while (node && !node.props.refreshControl) node = node.parent
+  node?.props.refreshControl.props.onRefresh()
+  expect(onRefresh).toHaveBeenCalledOnce()
+})
+
+it('takes no text while there is no session to write to', async () => {
+  await render(
+    <ThemeProvider>
+      <Composer hostName="Studio Mac" value="" canSend={false} editable={false} onSend={vi.fn()} onChangeText={vi.fn()} />
+    </ThemeProvider>
+  )
+  const input = screen.getByLabelText('Message')
+  expect(input).toHaveProp('editable', false)
+  expect(input).toHaveProp('accessibilityState', { disabled: true })
+})
+
+it('shows the mark over what an empty state says', async () => {
+  await render(<ThemeProvider><EmptyState message="No sessions yet." /></ThemeProvider>)
+  expect(screen.getByText('No sessions yet.')).toBeOnTheScreen()
+  const marks = screen.getAllByTestId('path', { includeHiddenElements: true })
+  expect(marks.map(path => path.props.d)).toContain(markPath)
 })

@@ -1,6 +1,7 @@
 export { Banner } from './Banner'
 export { Button } from './Button'
 export { Composer } from './Composer'
+export { EmptyState } from './EmptyState'
 export { IconButton } from './IconButton'
 export { Fret, Icon, type IconName } from './icons'
 export { ListRow } from './ListRow'

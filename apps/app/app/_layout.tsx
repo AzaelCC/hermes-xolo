@@ -5,11 +5,11 @@ import { setBackgroundColorAsync } from 'expo-system-ui'
 import { useEffect, useState } from 'react'
 import { Platform } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { Notice, Screen } from '../src/design'
 import { demoApi, demoMode, demoPlatform } from '../src/demo'
 import { ThemeProvider, useTheme } from '../src/design/theme'
 import { createRuntimeApi } from '../src/runtime/app-api'
 import * as platform from '../src/runtime/platform'
-import { Notice, Screen } from '../src/screens/components'
 import { StoresProvider, type StoresPlatform } from '../src/state/provider'
 
 interface Root {

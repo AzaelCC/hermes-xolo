@@ -2,38 +2,36 @@
 import type { ConnectionState } from '@xolo/hermes-client/gateway'
 import type { HostId } from '@xolo/hermes-client/host'
 import { useSyncExternalStore } from 'react'
-import { Button, StyleSheet, Text, View } from 'react-native'
+import { Banner, Button } from '../design'
 import { useStores } from '../state/provider'
 
-function describe(state: ConnectionState | undefined): string | undefined {
+function describe(state: ConnectionState | undefined): { tone: 'info' | 'warning'; message: string } | undefined {
   switch (state?.kind) {
     case 'open': return undefined
-    case 'connecting': return state.attempt > 1 ? 'Reconnecting…' : 'Connecting…'
+    case 'connecting': return { tone: 'info', message: state.attempt > 1 ? 'Reconnecting…' : 'Connecting…' }
     case 'waiting':
-      return state.last.kind === 'unavailable'
-        ? 'The host’s gateway is unavailable. Xolo will keep trying.'
-        : 'Connection lost. Reconnecting…'
-    case 'signInRequired': return 'Sign in again to connect to this host.'
-    default: return 'Not connected.'
+      return {
+        tone: 'warning',
+        message: state.last.kind === 'unavailable'
+          ? 'The host’s gateway is unavailable. Xolo will keep trying.'
+          : 'Connection lost. Reconnecting…'
+      }
+    case 'signInRequired': return { tone: 'warning', message: 'Sign in again to connect to this host.' }
+    default: return { tone: 'info', message: 'Not connected.' }
   }
 }
 
 export function ConnectionBanner({ hostId, onSignIn }: { hostId: HostId; onSignIn(): void }) {
   const { connections } = useStores()
   const state = useSyncExternalStore(connections.subscribe, () => connections.getState().byHost.get(hostId))
-  const message = describe(state)
-  if (!message) return null
+  const shown = describe(state)
+  if (!shown) return null
   return (
-    <View style={styles.banner} accessibilityLiveRegion="polite">
-      <Text>{message}</Text>
+    <Banner tone={shown.tone} message={shown.message}>
       {state?.kind === 'waiting' && (
         <Button title="Retry now" onPress={() => connections.current(hostId)?.wake()} />
       )}
       {state?.kind === 'signInRequired' && <Button title="Sign in" onPress={onSignIn} />}
-    </View>
+    </Banner>
   )
 }
-
-const styles = StyleSheet.create({
-  banner: { backgroundColor: '#f4f4f4', borderRadius: 4, gap: 8, padding: 12 }
-})
