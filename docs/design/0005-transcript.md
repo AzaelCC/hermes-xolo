@@ -350,7 +350,10 @@ export function repaint(state: TranscriptState, snapshot: SessionSnapshot): Tran
    if their `seq` is newer than the snapshot's.
 4. **Unadmitted prompts stay.** Messages still `sending` or `failed` are kept after the stored
    rows, matched as in Phase 0 (`apps/app/src/state/session.ts`, `repaint`).
-5. **Ids keep their values:** `repaint` carries the drawn ids over by the rules of §3.3, matching
+5. **A retry or edit in flight stays as it is.** While `prompt.submit` has not answered, `repaint`
+   keeps the `replaced:` ids and the `replacing` mark of §7.3, even when the snapshot predates the
+   truncation and still holds those rows, so no two items share an id.
+6. **Ids keep their values:** `repaint` carries the drawn ids over by the rules of §3.3, matching
    user messages by ordinal and turns by the message they follow, so the DOM sees only changed
    items and the scroll position holds.
 
@@ -864,9 +867,12 @@ export interface HistorySource {
 }
 ```
 
-Each page starts at a user row, or at the session's first row: a page cut between a user row and
-the rows after it would draw a turn before the message it follows, and rename it when the earlier
-page loads (§3.3). The offline copy stores rows, not items: items are rebuilt from it with `itemsFromHistory`, so a
+Each page it hands over starts at a user row, or at the session's first row: a page cut between a
+user row and the rows after it would draw a turn before the message it follows, and rename it when
+the earlier page loads (§3.3). The host does not page that way: `session.transcript` pages by
+`cursor` and `limit`, so a page can start anywhere, and one long turn can fill a page with no user
+row. So the source holds back the rows above a page's first user row until the earlier page
+arrives, and keeps loading while a page has no user row at all. The offline copy stores rows, not items: items are rebuilt from it with `itemsFromHistory`, so a
 change to the item model needs no migration of stored data. Live-only details (§4.4) are not in the
 offline copy.
 
