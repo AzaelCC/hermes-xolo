@@ -1,6 +1,7 @@
 // @xolo/hermes-client/gateway: the UI runtime's entry point (design 0001 §2, §6). It reaches the
 // trusted runtime only through a HostApi: the HostSession itself on mobile, the IPC proxy on desktop.
 
+export type { TranscriptMessage } from '@xolo/hermes-vendored/gateway-contract.generated'
 export type { ServerRequest, ServerRequestHandler } from '@xolo/hermes-vendored/json-rpc-channel'
 export type { GatewayEvent, GatewayEventName } from '@xolo/hermes-vendored/json-rpc-gateway'
 export { APPROVAL_RESPOND_TIMEOUT_MS } from '@xolo/hermes-vendored/json-rpc-gateway'

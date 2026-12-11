@@ -18,6 +18,10 @@ export { isLocalHostName, isTransportAllowed } from './cleartext'
 export type { CustomHeader, HostConfig, HostId } from './config'
 export { HermesError, type HermesErrorDetail } from './errors'
 export type { GatewayTicket, HostApi, SocketPrep } from './host-api'
+export {
+  HOST_FILE_CACHE_BYTES, createHostFiles, isHostFileReason, resolveHostPath,
+  type HostFileData, type HostFileReason, type HostFiles, type HostFilesOptions, type HostFileResult
+} from './host-files'
 export { HostSession, type HostSessionAdapters } from './host-session'
 export type { HostStatus, Provider } from './public-endpoints'
 export { CONNECT_TIMEOUT_MS, MANAGED_HEADERS, RESPONSE_TIMEOUT_MS, checkPath, hostUrl } from './request'
