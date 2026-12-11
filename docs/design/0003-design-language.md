@@ -570,6 +570,10 @@ control; every other text field keeps `borderControl`.
 - **No fixed heights on text:** `minHeight` and padding only. `numberOfLines` only where an ellipsis
   means something (a row's title and preview, the bar).
 - **Single-line inputs set no `lineHeight`:** on iOS it pushes the text to the bottom of the box.
+- **A list row stacks its age at large text sizes.** From `fontScale` 1.5 up (iOS's first
+  accessibility size, Android's 150%) the age takes its own line under the title, before the
+  preview, so the title keeps the row's full width. Below 1.5 it shares the title's line, as
+  before. Desktop's font scale stays 1, so desktop rows never stack.
 - **Body text has no cap.** Bar titles and the large title stop at 2×.
 - **Icons do not scale.**
 - **The DOM transcript sizes in `rem`.** On iOS, WKWebView ignores the system text size, so the root
