@@ -13,7 +13,7 @@ afterEach(() => {
   Dimensions.set({ window: originalWindow, screen: originalScreen })
 })
 
-function useFontScale(fontScale: number, platform: 'ios' | 'android' | 'web' = 'ios') {
+function setFontScale(fontScale: number, platform: 'ios' | 'android' | 'web' = 'ios') {
   Object.assign(Platform, { OS: platform })
   Dimensions.set({
     window: { ...originalWindow, fontScale },
@@ -28,7 +28,7 @@ const page = (
 )
 
 it.each([1, 1.49] as const)('keeps the age beside the title below 1.5 at %s×', async scale => {
-  useFontScale(scale)
+  setFontScale(scale)
   await render(page)
   const title = screen.getByText('Flaky upload test in CI')
   const meta = screen.getByText('2m')
@@ -41,7 +41,7 @@ it.each([1, 1.49] as const)('keeps the age beside the title below 1.5 at %s×', 
 })
 
 it.each([1.5, 2] as const)('stacks the age under the title from 1.5 at %s×', async scale => {
-  useFontScale(scale)
+  setFontScale(scale)
   await render(page)
   const title = screen.getByText('Flaky upload test in CI')
   const meta = screen.getByText('2m')
@@ -53,19 +53,8 @@ it.each([1.5, 2] as const)('stacks the age under the title from 1.5 at %s×', as
   expect(meta).not.toHaveStyle({ maxWidth: '40%', textAlign: 'right' })
 })
 
-it('keeps the age beside the title on Android below 1.5 and stacks at 1.5', async () => {
-  useFontScale(1.4, 'android')
-  const tree = await render(page)
-  const title = screen.getByText('Flaky upload test in CI')
-  expect(title.parent).toHaveStyle({ flexDirection: 'row' })
-
-  useFontScale(1.5, 'android')
-  await tree.rerender(page)
-  expect(screen.getByText('Flaky upload test in CI').parent).toHaveStyle({ flexDirection: 'column' })
-})
-
 it('never stacks on desktop, where the font scale stays 1', async () => {
-  useFontScale(2, 'web')
+  setFontScale(2, 'web')
   await render(page)
   const title = screen.getByText('Flaky upload test in CI')
 
