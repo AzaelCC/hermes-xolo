@@ -9,7 +9,10 @@ import type { HostDraft } from './hosts'
 import { sessionListSchema, type SessionListDocument } from './model'
 import { isRecord } from './schema'
 
-/** Every AppApi call that crosses. `host` carries one HostApi call: `[hostId, method, args]`. */
+/**
+ * Every call that crosses. `host` carries one HostApi call: `[hostId, method, args]`; `files`
+ * carries one HostFiles call the same way (design 0005 §8.1).
+ */
 export type AppApiMethod =
   | 'hosts.list'
   | 'hosts.add'
@@ -21,6 +24,7 @@ export type AppApiMethod =
   | 'secretsPersist'
   | 'reset'
   | 'host'
+  | 'files'
 
 /** What the renderer needs to rebuild an AppApi; the events are those main sends. */
 export interface AppApiBridge {

@@ -10,6 +10,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createAppApi, IndexedSecretStore } from '@xolo/data'
 import { serveAppApi, type AppApiHandler } from '@xolo/data/ipc'
+import { createHostFiles, type HostFiles, type HostId } from '@xolo/hermes-client/host'
+import { serveHostFiles, type HostFilesHandler } from '@xolo/hermes-client/ipc'
 import windowIcon from '../assets/icon.png'
 import { createDesktopAdapters } from './adapters'
 import { APP_ORIGIN, CONTENT_SECURITY_POLICY, isAppUrl, resolveAppFile } from './app-protocol'
@@ -73,9 +75,30 @@ async function serveTrustedHalf(): Promise<void> {
     change: () => broadcast(CHANGE_CHANNEL),
     authState: (hostId, state) => broadcast(AUTH_STATE_CHANNEL, hostId, state)
   })
+  // Host files run in main beside the sessions: the bearer stays here, and every argument of a
+  // renderer's call is checked by serveHostFiles before a HostFiles sees it (design 0005 §8.1).
+  const filesByHost = new Map<HostId, HostFiles>()
+  let filesHandler: HostFilesHandler | undefined
+  serveHostFiles(registered => { filesHandler = registered }, {
+    get: hostId => {
+      let files = filesByHost.get(hostId)
+      if (!files) {
+        files = createHostFiles(api.host(hostId))
+        filesByHost.set(hostId, files)
+      }
+      return files
+    }
+  })
   ipcMain.handle(INVOKE_CHANNEL, (event, method: unknown, args: unknown) => {
     // The proxy turns any rejection into a fixed error, so this message never reaches a screen.
-    if (!fromApp(event) || !handler) throw new Error('Refused')
+    if (!fromApp(event)) throw new Error('Refused')
+    // `files` carries one HostFiles call: `[hostId, method, args]`.
+    if (method === 'files') {
+      if (!filesHandler) throw new Error('Refused')
+      const [hostId, filesMethod, filesArgs] = Array.isArray(args) && args.length === 3 ? args : []
+      return filesHandler(hostId, filesMethod, filesArgs)
+    }
+    if (!handler) throw new Error('Refused')
     return handler(method, args)
   })
 

@@ -2,6 +2,7 @@
 import type { HostId } from './config'
 import { HermesError, type HermesErrorDetail } from './errors'
 import type { HostApi } from './host-api'
+import { type HostFileResult, type HostFiles, isHostFileReason } from './host-files'
 
 export type { HostApi } from './host-api'
 export { HermesError, type HermesErrorDetail } from './errors'
@@ -187,4 +188,93 @@ export function createHostApiProxy(
     request: (method, path, body) => call('request', body === undefined ? [method, path] : [method, path, body]),
     socketPrep: () => call('socketPrep', [])
   }
+}
+
+/** One HostFiles answer; the same plain shape as a HostApi call (design 0005 §8.1). */
+export type HostFilesReply = HostApiReply
+/** Main's adapter validates the sender before calling this handler, as `serveHostApi` does. */
+export type HostFilesHandler = (hostId: unknown, method: unknown, args: unknown) => Promise<HostFilesReply>
+export type HostFilesHandle = (handler: HostFilesHandler) => void
+export type HostFilesInvoke = (hostId: HostId, method: keyof HostFiles, args: unknown[]) => Promise<unknown>
+/** The HostFiles served, by host id: a Map, or a lookup that builds them on demand. */
+export type HostFilesSessions = Pick<ReadonlyMap<HostId, HostFiles>, 'get'>
+
+/**
+ * Registers one handler that answers HostFiles calls by host id. Every argument is checked here,
+ * as on HostApi's route: the renderer is agent-written content's neighbour, not trusted input.
+ */
+export function serveHostFiles(handle: HostFilesHandle, files: HostFilesSessions): void {
+  handle(async (hostId, method, args) => {
+    try {
+      if (typeof hostId !== 'string' || !Array.isArray(args)) throw invalidHostFilesCall()
+      const target = files.get(hostId)
+      if (!target) throw new HermesError({ kind: 'notConnected' })
+      return { ok: true, value: await dispatchHostFiles(target, method, args) }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof HermesError
+          ? error.detail
+          : { kind: 'unreachable', cause: 'Host files call failed' }
+      }
+    }
+  })
+}
+
+async function dispatchHostFiles(files: HostFiles, method: unknown, args: unknown[]): Promise<HostFileResult> {
+  // Explicit dispatch keeps anything but these methods, and Object's prototype, off IPC.
+  switch (method) {
+    case 'image':
+    case 'file':
+    case 'proxiedImage': {
+      const [value] = args
+      if (args.length !== 1 || typeof value !== 'string' || value === '') throw invalidHostFilesCall()
+      return files[method](value)
+    }
+    default:
+      throw invalidHostFilesCall()
+  }
+}
+
+function invalidHostFilesCall(): HermesError {
+  return new HermesError({ kind: 'malformed', detail: 'Invalid HostFiles call' })
+}
+
+/** The renderer's HostFiles: every call goes to main through the bridge. */
+export function createHostFilesProxy(invoke: HostFilesInvoke, hostId: HostId): HostFiles {
+  async function call(method: keyof HostFiles, args: unknown[]): Promise<HostFileResult> {
+    let received: unknown
+    try {
+      received = await invoke(hostId, method, args)
+    } catch {
+      // Channel failures are untrusted too; never propagate an Electron error or stack.
+      throw new HermesError({ kind: 'unreachable', cause: 'Host files IPC failed' })
+    }
+    const reply = readReply(received)
+    if (!reply.ok) throw new HermesError(reply.error)
+    return readHostFileResult(reply.value)
+  }
+
+  return {
+    image: path => call('image', [path]),
+    file: path => call('file', [path]),
+    proxiedImage: url => call('proxiedImage', [url])
+  }
+}
+
+/** Rebuilds a result field by field, so nothing but HostFileData can ride in from the channel. */
+function readHostFileResult(value: unknown): HostFileResult {
+  if (!isRecord(value)) throw invalidReply()
+  if (value.ok === true) {
+    if (typeof value.dataUrl === 'string' && typeof value.name === 'string' &&
+        typeof value.mimeType === 'string' && typeof value.size === 'number' &&
+        Number.isFinite(value.size) && value.size >= 0) {
+      return {
+        ok: true, dataUrl: value.dataUrl, name: value.name, mimeType: value.mimeType, size: value.size
+      }
+    }
+    throw invalidReply()
+  }
+  if (value.ok === false && isHostFileReason(value.reason)) return { ok: false, reason: value.reason }
+  throw invalidReply()
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { desktopAppApi, readDesktopBridge } from './bridge'
+import { desktopAppApi, desktopHostFiles, readDesktopBridge } from './bridge'
 
 function bridge() {
   return {
@@ -41,5 +41,21 @@ describe('desktopAppApi', () => {
 
   it('is undefined outside the desktop app', () => {
     expect(desktopAppApi({})).toBeUndefined()
+  })
+})
+
+describe('desktopHostFiles', () => {
+  it('reaches main through the files route and checks the reply', async () => {
+    const value = {
+      ok: true, dataUrl: 'data:image/png;base64,aGVsbG8=', name: 'a.png', mimeType: 'image/png', size: 5
+    }
+    const exposed = { ...bridge(), invoke: vi.fn(async () => ({ ok: true, value })) }
+    const files = desktopHostFiles('host-1', { xoloDesktop: exposed })
+    expect(await files?.image('/work/a.png')).toEqual(value)
+    expect(exposed.invoke).toHaveBeenCalledWith('files', ['host-1', 'image', ['/work/a.png']])
+  })
+
+  it('is undefined outside the desktop app', () => {
+    expect(desktopHostFiles('host-1', {})).toBeUndefined()
   })
 })
