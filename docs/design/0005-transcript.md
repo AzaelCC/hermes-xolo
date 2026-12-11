@@ -931,8 +931,9 @@ Down in the transcript and Escape in the edit field.
    confirmation when any later user message goes; `confirm_empty_truncate`), including retry and
    edit of a session's first turn; a failed submit restores the items; `survivor_row_id_map`
    rebinds row ids, `null` entries included, and item ids stay; the new turn's events arriving
-   before `prompt.submit` answers leave one item per id; the stale-row and deep-truncation
-   refusals.
+   before `prompt.submit` answers leave one item per id; so does a repaint while a retry or edit is
+   in flight, from a snapshot that still holds the replaced rows, which also keeps the `replacing`
+   mark; the stale-row and deep-truncation refusals.
 5. **HostFiles:** each endpoint, the fallback from `image` to `file`, relative paths, each error
    reason, the cache's limit; and that no token reaches a result.
 6. **The `::preview` sandbox,** in Electron and in the iOS and Android WebViews, with a hostile page:
