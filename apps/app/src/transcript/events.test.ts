@@ -514,3 +514,75 @@ it('shares every item a delta does not touch', () => {
   expect(streamed.items[1]).toBe(running.items[1])
   expect(streamed.items[2]).not.toBe(running.items[2])
 })
+
+// A repaint adds the host's text without its segment boundaries and marks the open turn `guessed`
+// (design 0005 §4.4); the first delta says where the boundary is.
+
+/** A running turn whose last text part holds what a snapshot said, and the guess open. */
+const guessed = (text: string, ...rest: TurnItem['parts']): TranscriptState => ({
+  items: [
+    { kind: 'user', id: 'u:7', text: 'Please', ordinal: 0, rowId: 7 },
+    {
+      kind: 'turn',
+      id: 'u:7/turn/0',
+      turnId: 't1',
+      state: 'running',
+      rowIds: [],
+      parts: [{ kind: 'text', id: 'u:7/turn/0/text/0', segment: 0, text, streaming: true }, ...rest]
+    }
+  ],
+  openTurn: { id: 'u:7/turn/0', turnId: 't1', textParts: 1, reasoningParts: 0, segment: 0, guessed: true }
+})
+
+const textsOf = (state: TranscriptState): string[] =>
+  lastTurn(state).parts.flatMap(part => (part.kind === 'text' ? [part.text] : []))
+
+it('splits the snapshot’s text where the first delta’s offset says its segment began', () => {
+  const state = apply(guessed('Checking. Two files'), delta(' here.', { segment: 1, offset: 9 }))
+
+  expect(lastTurn(state).parts).toEqual([
+    { kind: 'text', id: 'u:7/turn/0/text/0', segment: 0, text: 'Checking. ', streaming: false },
+    { kind: 'text', id: 'u:7/turn/0/text/1', segment: 1, text: 'Two files here.', streaming: true }
+  ])
+  expect(state.openTurn).toEqual({
+    id: 'u:7/turn/0',
+    turnId: 't1',
+    textParts: 2,
+    reasoningParts: 0,
+    segment: 1,
+    sealed: false
+  })
+})
+
+it('relabels the part when the first delta has no offset, or names an offset beyond what is held', () => {
+  const unstamped = apply(guessed('One two'), frame('message.delta', { text: '!', turn_id: 't1', segment: 2 }))
+  expect(lastTurn(unstamped).parts).toMatchObject([{ segment: 2, text: 'One two!' }])
+  expect(unstamped.openTurn!.guessed).toBeUndefined()
+
+  // The host is further into the segment than the client holds: a gap, appended as it is (§4.2).
+  const gap = apply(guessed('ab'), delta('ef', { segment: 1, offset: 4 }))
+  expect(lastTurn(gap).parts).toMatchObject([{ segment: 1, text: 'abef' }])
+})
+
+it('starts a new part for a delta that opens a segment, and keeps the text before it whole', () => {
+  const state = apply(guessed('One, two'), delta('Next', { segment: 1, offset: 0 }))
+  expect(textsOf(state)).toEqual(['One, two', 'Next'])
+  expect(state.openTurn).toMatchObject({ textParts: 2, segment: 1 })
+})
+
+it('ends the guess at a delta that follows a call, and at an interim', () => {
+  const tool: TurnItem['parts'][number] = {
+    kind: 'tool',
+    id: 'tool:c1',
+    name: 'terminal',
+    toolKind: 'run',
+    state: 'done'
+  }
+  const afterCall = apply(guessed('One, ', tool), delta('two', { segment: 1, offset: 0 }))
+  expect(textsOf(afterCall)).toEqual(['One, ', 'two'])
+  expect(afterCall.openTurn!.guessed).toBeUndefined()
+
+  const sealed = apply(guessed('One, '), frame('message.interim', { turn_id: 't1', segment: 0 }))
+  expect(sealed.openTurn!.guessed).toBeUndefined()
+  expect(sealed.openTurn!.sealed).toBe(true)
+})

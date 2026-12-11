@@ -29,6 +29,14 @@ const drawnFrom = (rows: TranscriptMessage[]): TranscriptState => ({
   items: itemsFromHistory(rows, { firstOrdinal: 0 })
 })
 
+/** A delta as the host stamps it: its segment counts the interims before it, its offset is into the segment. */
+const segmentDelta = (text: string, segment: number, offset: number): GatewayEvent =>
+  frame('message.delta', { text, turn_id: 't1', segment, offset })
+
+/** The texts of a turn's text parts, in order. */
+const texts = (state: TranscriptState): string[] =>
+  turns(state).at(-1)!.parts.flatMap(part => (part.kind === 'text' ? [part.text] : []))
+
 const withEvents = (state: TranscriptState, events: GatewayEvent[]): TranscriptState =>
   events.reduce((next, event) => applyEvent(next, event, at), state)
 
@@ -305,17 +313,87 @@ it('keeps a turn of several text parts as it is when the inflight text is not an
   expect(turns(state)[0]!.parts.map(part => part.kind === 'text' && part.text)).toEqual(['One, ', 'two'])
 })
 
-it('starts a new part for the rest of the inflight text after an interim, and the next delta continues it', () => {
-  const drawn = withEvents(partway(), [frame('message.interim', { segment: 0 })])
-  const state = repaint(drawn, snapshotOf(runningRows, { running: true, inflight: { assistant: 'One, two' } }))
-  expect(turns(state)[0]!.parts.map(part => part.kind === 'text' && [part.id, part.text])).toEqual([
-    ['u:1/turn/0/text/0', 'One, '],
-    ['u:1/turn/0/text/1', 'two']
-  ])
-  expect(state.openTurn).toMatchObject({ sealed: false, textParts: 2 })
+// The host's segment counts the interims before a delta, and its offset is into that segment. The
+// snapshot's text is every segment joined, so where the live deltas continue is for them to say.
 
-  const next = withEvents(state, [delta('!', 8)])
-  expect(turns(next)[0]!.parts.map(part => part.kind === 'text' && part.text)).toEqual(['One, ', 'two!'])
+it('puts the rest of the inflight text in the segment after an interim, and the reply is not doubled', () => {
+  const drawn = withEvents(
+    { items: [{ kind: 'user', id: 'u:1', text: 'Count', ordinal: 0, rowId: 1 }] },
+    [
+      frame('message.start', { turn_id: 't1' }),
+      segmentDelta('Checking. ', 0, 0),
+      frame('message.interim', { turn_id: 't1', segment: 0 }),
+      frame('tool.start', { tool_id: 'c1', name: 'terminal' }),
+      frame('tool.complete', { tool_id: 'c1', result_text: 'ok' })
+    ]
+  )
+  const repainted = repaint(
+    drawn,
+    snapshotOf(runningRows, { running: true, inflight: { assistant: 'Checking. Two files' } })
+  )
+  expect(turns(repainted)[0]!.parts.map(part => [part.id, part.kind === 'text' ? part.segment : '-'])).toEqual([
+    ['u:1/turn/0/text/0', 0],
+    ['tool:c1', '-'],
+    ['u:1/turn/0/text/1', 1]
+  ])
+  expect(repainted.openTurn).toMatchObject({ segment: 1, sealed: false, textParts: 2, guessed: true })
+
+  const streaming = withEvents(repainted, [segmentDelta(' here.', 1, 9)])
+  expect(texts(streaming)).toEqual(['Checking. ', 'Two files here.'])
+  expect(streaming.openTurn!.guessed).toBeUndefined()
+
+  const done = withEvents(streaming, [frame('message.complete', { text: 'Two files here.', status: 'complete' })])
+  expect(texts(done)).toEqual(['Checking. ', 'Two files here.'])
+})
+
+it('places the segment boundary on a cold open, from the first delta’s offset', () => {
+  const cold = repaint(
+    { items: [] },
+    snapshotOf(runningRows, { running: true, inflight: { assistant: 'Checking. Two files' } })
+  )
+  expect(texts(cold)).toEqual(['Checking. Two files'])
+  expect(cold.openTurn).toMatchObject({ segment: 0, guessed: true })
+
+  const streaming = withEvents(cold, [segmentDelta(' here.', 1, 9)])
+  expect(turns(streaming)[0]!.parts.map(part => part.kind === 'text' && [part.id, part.segment, part.text])).toEqual([
+    ['u:1/turn/0/text/0', 0, 'Checking. '],
+    ['u:1/turn/0/text/1', 1, 'Two files here.']
+  ])
+  expect(streaming.openTurn).toMatchObject({ segment: 1, textParts: 2 })
+
+  const done = withEvents(streaming, [frame('message.complete', { text: 'Two files here.', status: 'complete' })])
+  expect(texts(done)).toEqual(['Checking. ', 'Two files here.'])
+})
+
+it('places the boundary when the interim was lost, and when the next delta opens a segment', () => {
+  // The host sealed segment 0 while the client was away: the snapshot's text spans two.
+  const lost = repaint(partway(), snapshotOf(runningRows, { running: true, inflight: { assistant: 'One, two' } }))
+  expect(texts(lost)).toEqual(['One, two'])
+  expect(texts(withEvents(lost, [segmentDelta('!', 1, 3)]))).toEqual(['One, ', 'two!'])
+
+  // The next delta is the first of segment 1: everything the snapshot holds is before it.
+  expect(texts(withEvents(lost, [segmentDelta('Next', 1, 0)]))).toEqual(['One, two', 'Next'])
+})
+
+it('relabels the snapshot’s text for a delta in segment 0, and keeps a delta it already holds out', () => {
+  const cold = repaint({ items: [] }, snapshotOf(runningRows, { running: true, inflight: { assistant: 'One, two' } }))
+  const state = withEvents(cold, [segmentDelta('two', 0, 5), segmentDelta(', three', 0, 8)])
+  expect(texts(state)).toEqual(['One, two, three'])
+  expect(state.openTurn!.guessed).toBeUndefined()
+})
+
+it('ends the guess at an interim', () => {
+  const cold = repaint({ items: [] }, snapshotOf(runningRows, { running: true, inflight: { assistant: 'A' } }))
+  const state = withEvents(cold, [frame('message.interim', { turn_id: 't1', segment: 0 }), segmentDelta('B', 1, 0)])
+  expect(texts(state)).toEqual(['A', 'B'])
+  expect(state.openTurn!.guessed).toBeUndefined()
+})
+
+it('keeps the guess open across a repaint that adds nothing', () => {
+  const once = repaint({ items: [] }, snapshotOf(runningRows, { running: true, inflight: { assistant: 'One' } }))
+  const again = repaint(once, snapshotOf(runningRows, { running: true, inflight: { assistant: 'One' } }))
+  expect(again).toBe(once)
+  expect(again.openTurn!.guessed).toBe(true)
 })
 
 it('does not put inflight text before a call it does not extend', () => {
@@ -355,7 +433,7 @@ it('continues a running turn the client never saw: a cold open of a session mid-
     rowIds: [],
     startedAt: 1_700_000_100_000
   })
-  expect(state.openTurn).toEqual({ id: 'u:1/turn/0', textParts: 1, reasoningParts: 0, segment: 0 })
+  expect(state.openTurn).toEqual({ id: 'u:1/turn/0', textParts: 1, reasoningParts: 0, segment: 0, guessed: true })
 
   // The next deltas carry on, and one the snapshot holds is not doubled.
   const next = withEvents(state, [
@@ -445,6 +523,40 @@ it('fails the turn the client was building, settling what was running', () => {
     'done'
   ])
   expect(state.openTurn).toBeUndefined()
+})
+
+it('keeps what a turn this device saw fail held, when the rows lack the turn and the host kept it', () => {
+  const drawn = withEvents({ items: [{ kind: 'user', id: 'u:1', text: 'Count', ordinal: 0, rowId: 1 }] }, [
+    frame('message.start', { turn_id: 't1' }),
+    segmentDelta('Checking.', 0, 0),
+    frame('tool.start', { tool_id: 'c1', name: 'terminal' }),
+    frame('tool.complete', { tool_id: 'c1', result_text: 'ok' }),
+    frame('message.complete', { status: 'error', error: 'Boom' })
+  ])
+  expect(drawn.openTurn).toBeUndefined()
+
+  const state = repaint(drawn, snapshotOf(runningRows, { inflight: { assistant: 'Checking.', error: 'Boom' } }))
+  expect(state).toBe(drawn)
+  const [turn] = turns(state)
+  expect(turn).toMatchObject({ id: 'u:1/turn/0', turnId: 't1', state: 'failed', startedAt: at, endedAt: at })
+  expect(tools(turn!)[0]).toMatchObject({ id: 'tool:c1', output: 'ok' })
+})
+
+it('keeps a turn this device saw fail when the rows hold part of it', () => {
+  const drawn = withEvents({ items: [{ kind: 'user', id: 'u:1', text: 'Go', ordinal: 0, rowId: 1 }] }, [
+    frame('message.start', { turn_id: 't1' }),
+    frame('tool.start', { tool_id: 'c1', name: 'terminal' }),
+    frame('tool.complete', { tool_id: 'c1', result_text: 'ok' }),
+    frame('message.complete', { status: 'error', error: 'Boom' })
+  ])
+  const rows: TranscriptMessage[] = [
+    { role: 'user', text: 'Go', row_id: 1 },
+    { role: 'tool', name: 'terminal', tool_call_id: 'c1', row_id: 2 }
+  ]
+  const state = repaint(drawn, snapshotOf(rows, { inflight: { assistant: '', error: 'Boom' } }))
+  expect(turns(state)).toHaveLength(1)
+  expect(turns(state)[0]).toMatchObject({ turnId: 't1', state: 'failed', error: { message: 'Boom' } })
+  expect(tools(turns(state)[0]!)[0]).toMatchObject({ output: 'ok' })
 })
 
 it('does not fail a turn twice: a stored failed_turn row has said it', () => {

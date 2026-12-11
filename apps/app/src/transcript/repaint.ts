@@ -7,7 +7,7 @@
 // Not here: the store's resync wiring (#87), and rule 5, a retry or edit in flight (#103).
 
 import type { GatewayEvent, TranscriptMessage } from '@xolo/hermes-client/gateway'
-import { applyEvent } from './events'
+import { applyEvent, nextNoticeNumber, nextTurnId } from './events'
 import { itemsFromHistory } from './history'
 import type {
   ItemId,
@@ -248,6 +248,16 @@ const textOfParts = (parts: readonly TurnPart[]): string =>
   parts.map(part => (part.kind === 'text' ? part.text : '')).join('')
 
 /**
+ * The host's segment the text after what the client holds is in, when the cursor says: the one
+ * being streamed, or the next one when an interim sealed it (the host counts the interims before a
+ * delta). A guess where a delta was lost; the first live delta settles it (`OpenTurn.guessed`).
+ */
+function segmentAfter(open: OpenTurn | undefined): number | undefined {
+  if (open?.segment === undefined) return undefined
+  return open.sealed === true ? open.segment + 1 : open.segment
+}
+
+/**
  * The turn's text brought up to `assistant`, the host's accumulation of every delta of the turn
  * (rule 3). When the turn already holds a prefix of it, only the rest is added: to the last part
  * when that is text, else as a new text part after it. When the turn holds something else, which
@@ -275,7 +285,7 @@ function withInflightText(
     const part: TextPart = {
       kind: 'text',
       id: `${turn.id}/text/${Math.max(open?.textParts ?? 0, textParts.length)}`,
-      segment: open?.segment ?? previous?.segment ?? 0,
+      segment: segmentAfter(open) ?? previous?.segment ?? 0,
       text: rest,
       streaming
     }
@@ -305,23 +315,16 @@ function trailingTurnAt(items: readonly TranscriptItem[]): number {
   return -1
 }
 
-/** The id a new turn gets from its place after the last user message (§3.3). */
-function nextTurnId(items: readonly TranscriptItem[]): ItemId {
-  let userId: ItemId | undefined
-  let turns = 0
-  for (const item of items) {
-    if (item.kind === 'user') {
-      userId = item.id
-      turns = 0
-    } else if (item.kind === 'turn') {
-      turns++
-    }
-  }
-  return `${userId ?? 'start'}/turn/${turns}`
-}
-
-/** The bookkeeping live events need to carry on with `turn`; `added` is that a text part was just added to it. */
-function openTurnFor(turn: TurnItem, previous: OpenTurn | undefined, added: boolean): OpenTurn {
+/**
+ * The bookkeeping live events need to carry on with `turn`. `added` is that a text part was just
+ * added to it, `guessed` that the snapshot's text was (`OpenTurn.guessed`).
+ */
+function openTurnFor(
+  turn: TurnItem,
+  previous: OpenTurn | undefined,
+  added: boolean,
+  guessed: boolean
+): OpenTurn {
   const textParts = turn.parts.filter((part): part is TextPart => part.kind === 'text')
   const reasoningParts = turn.parts.filter(part => part.kind === 'reasoning').length
   const same = previous?.id === turn.id ? previous : undefined
@@ -331,11 +334,62 @@ function openTurnFor(turn: TurnItem, previous: OpenTurn | undefined, added: bool
     reasoningParts: Math.max(same?.reasoningParts ?? 0, reasoningParts)
   }
   if (turn.turnId !== undefined) open.turnId = turn.turnId
-  const segment = same?.segment ?? textParts[textParts.length - 1]?.segment
+  const lastSegment = textParts[textParts.length - 1]?.segment
+  const segment = added ? lastSegment : (same?.segment ?? lastSegment)
   if (segment !== undefined) open.segment = segment
+  // Until a delta places the boundary, a repaint that adds nothing keeps the guess open.
+  if (guessed || same?.guessed === true) open.guessed = true
   // A text part started after the interim: the next text continues it.
   if (same?.sealed !== undefined) open.sealed = same.sealed && !added
   return open
+}
+
+/**
+ * The turn the snapshot's `inflight` continues, with its place in `stored` (-1 when it is not
+ * there): the one the client has been building; for a failure, a turn this device saw fail; else
+ * the turn the rows hold in part. None when there is no such turn.
+ */
+function turnToContinue(
+  stored: readonly TranscriptItem[],
+  state: TranscriptState,
+  failure: string | undefined,
+  assistant: string
+): { turn?: TurnItem; at: number } {
+  const placeOf = (turn: TurnItem): { turn: TurnItem; at: number } => ({
+    turn,
+    at: stored.findIndex(item => item.id === turn.id)
+  })
+
+  const open = state.openTurn
+  const drawnOpen = open === undefined
+    ? undefined
+    : state.items.find((item): item is TurnItem => item.kind === 'turn' && item.id === open.id)
+  if (drawnOpen !== undefined) return placeOf(drawnOpen)
+
+  const trailing = trailingTurnAt(stored)
+  const candidate = stored[trailing]
+  if (failure !== undefined) {
+    // A `message.complete` this device saw closed the turn, so none is open, but the host keeps a
+    // failed turn for a client that was away, and the rows may not hold it: what was drawn is more
+    // than the snapshot's text.
+    const newId = nextTurnId(stored)
+    const seen = state.items.find(
+      (item): item is TurnItem =>
+        item.kind === 'turn' && item.state === 'failed' && (item.id === candidate?.id || item.id === newId)
+    )
+    if (seen !== undefined) return placeOf(seen)
+  }
+  // The rows hold the turn in part when what they have of its text is what the host streamed, or
+  // when it ends on a call: a finished turn ends on its reply, and a stored row's text can differ
+  // from the deltas it was streamed as.
+  if (
+    candidate?.kind === 'turn' &&
+    (assistant.startsWith(textOfParts(candidate.parts)) ||
+      candidate.parts[candidate.parts.length - 1]?.kind === 'tool')
+  ) {
+    return { turn: candidate, at: trailing }
+  }
+  return { at: -1 }
 }
 
 /**
@@ -355,30 +409,13 @@ function withInflightTurn(
 
   const assistant = snapshot.inflight?.assistant ?? ''
   const open = state.openTurn
-  const drawnOpen = open === undefined
-    ? undefined
-    : state.items.find((item): item is TurnItem => item.kind === 'turn' && item.id === open.id)
-
-  let base: TurnItem | undefined = drawnOpen
-  let at = drawnOpen === undefined ? -1 : stored.findIndex(item => item.id === drawnOpen.id)
-  if (base === undefined) {
-    const trailing = trailingTurnAt(stored)
-    const candidate = stored[trailing]
-    // The rows hold the turn in part when what they have of its text is what the host streamed, or
-    // when it ends on a call: a finished turn ends on its reply, and a stored row's text can differ
-    // from the deltas it was streamed as.
-    if (
-      candidate?.kind === 'turn' &&
-      (assistant.startsWith(textOfParts(candidate.parts)) ||
-        candidate.parts[candidate.parts.length - 1]?.kind === 'tool')
-    ) {
-      base = candidate
-      at = trailing
-    }
-  }
-  base ??= { kind: 'turn', id: nextTurnId(stored), state: 'running', parts: [], rowIds: [] }
+  const found = turnToContinue(stored, state, failure, assistant)
+  const base: TurnItem =
+    found.turn ?? { kind: 'turn', id: nextTurnId(stored), state: 'running', parts: [], rowIds: [] }
+  const at = found.at
 
   let turn: TurnItem
+  let guessed = false
   if (failure !== undefined) {
     // What the host says is shown as it is; a turn already failed (a stored `failed_turn` row, or
     // a `message.complete` this device saw) has said it.
@@ -389,14 +426,16 @@ function withInflightTurn(
       turn = { ...turn, state: 'failed', error, parts: settledForFailure(turn.parts) }
     }
   } else {
-    turn = withInflightText({ ...base, state: 'running' }, assistant, open, true)
+    const resumed: TurnItem = { ...base, state: 'running' }
+    turn = withInflightText(resumed, assistant, open, true)
+    guessed = turn.parts !== resumed.parts
     // After a reconnect the clock is the host's (§6.11).
     if (snapshot.turnStartedAt !== undefined) turn = { ...turn, startedAt: snapshot.turnStartedAt }
   }
 
   const items = at >= 0 ? stored.map((item, index) => (index === at ? turn : item)) : [...stored, turn]
   const added = turn.parts.length > base.parts.length
-  return running ? { items, openTurn: openTurnFor(turn, open, added) } : { items }
+  return running ? { items, openTurn: openTurnFor(turn, open, added, guessed) } : { items }
 }
 
 // --- Rule 4: prompts the host has not admitted --------------------------------------------------
@@ -437,11 +476,7 @@ function withDrawnNoticeIds(
   drawn: readonly TranscriptItem[]
 ): { items: TranscriptItem[]; live: NoticeItem[] } {
   const drawnNotices = drawn.filter((item): item is NoticeItem => item.kind === 'notice')
-  let next = 0
-  for (const notice of drawnNotices) {
-    const match = /^notice:(\d+)$/.exec(notice.id)
-    if (match !== null) next = Math.max(next, Number(match[1]) + 1)
-  }
+  let next = nextNoticeNumber(drawnNotices)
   const unmatched = new Set(drawnNotices)
   const items = rebuilt.map((item): TranscriptItem => {
     if (item.kind !== 'notice') return item

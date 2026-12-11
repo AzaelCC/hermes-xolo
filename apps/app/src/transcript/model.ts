@@ -152,6 +152,12 @@ export interface OpenTurn {
   textParts: number
   /** How many reasoning parts the turn has had, for the next one's id. */
   reasoningParts: number
+  /**
+   * A repaint added the text the host streamed before its snapshot to the last text part, and the
+   * snapshot does not say which segments it spans (§4.4). The next delta names its segment and its
+   * offset into it, which places the boundary; an interim ends the guess.
+   */
+  guessed?: boolean
 }
 
 /** The default of an exhaustive switch over a transcript union (§3.4). */
