@@ -291,6 +291,101 @@ it('names an automation turn after the last real user message', () => {
   ])
 })
 
+it('keeps synthetic user rows out of the user ordinals', () => {
+  const refused =
+    'This message was refused by the model’s safety filter — try a different query.'
+  const items = itemsFromHistory(
+    [
+      { role: 'user', text: 'First', row_id: 1 },
+      {
+        role: 'user',
+        text: 'A refused message',
+        display_kind: 'content_refused',
+        display_metadata: { content_refused: { notice: refused } },
+        row_id: 2
+      },
+      { role: 'user', text: 'Second', row_id: 3 },
+      // A user-role kind this build has not met: synthetic, so it takes no ordinal.
+      { role: 'user', text: '[System: a pivot]', display_kind: 'a_future_kind', row_id: 4 },
+      { role: 'user', text: 'Third', row_id: 5 }
+    ],
+    atStart
+  )
+
+  expect(items.filter(item => item.kind === 'user')).toEqual([
+    { kind: 'user', id: 'u:1', text: 'First', rowId: 1, ordinal: 0 },
+    { kind: 'user', id: 'u:3', text: 'Second', rowId: 3, ordinal: 1 },
+    { kind: 'user', id: 'u:5', text: 'Third', rowId: 5, ordinal: 2 }
+  ])
+  expect(items[1]).toEqual({ kind: 'notice', id: 'notice:0', tone: 'info', text: refused })
+})
+
+it('uses fixed copy for an automation notice without display_text', () => {
+  const items = itemsFromHistory(
+    [
+      { role: 'user', text: 'Prompt', row_id: 1 },
+      { role: 'assistant', text: 'On it', row_id: 2 },
+      {
+        role: 'user',
+        text: '[IMPORTANT: model-facing scaffolding]',
+        display_kind: 'process_complete',
+        row_id: 3
+      },
+      { role: 'assistant', text: 'Automation reply', row_id: 4 }
+    ],
+    atStart
+  )
+
+  expect(items[2]).toEqual({
+    kind: 'notice',
+    id: 'notice:0',
+    tone: 'info',
+    text: 'Background process finished.'
+  })
+  expect(items[3]).toMatchObject({ kind: 'turn', id: 'u:1/turn/1' })
+})
+
+it('ends the open turn at a hidden row', () => {
+  const items = itemsFromHistory(
+    [
+      { role: 'user', text: 'Prompt', row_id: 1 },
+      { role: 'assistant', text: 'First', row_id: 2 },
+      { role: 'user', text: '[System: wake]', display_kind: 'hidden', row_id: 3 },
+      { role: 'assistant', text: 'Second', row_id: 4 }
+    ],
+    atStart
+  )
+
+  expect(items[1]).toMatchObject({
+    kind: 'turn',
+    id: 'u:1/turn/0',
+    parts: [{ kind: 'text', text: 'First' }]
+  })
+  expect(items[2]).toMatchObject({
+    kind: 'turn',
+    id: 'u:1/turn/1',
+    parts: [{ kind: 'text', text: 'Second' }]
+  })
+})
+
+it('reads a reasoning_content sidecar when reasoning is absent', () => {
+  const items = itemsFromHistory(
+    [
+      { role: 'user', text: 'Please', row_id: 1 },
+      { role: 'assistant', text: 'Answer', reasoning_content: 'Thinking', row_id: 2 }
+    ],
+    atStart
+  )
+
+  expect(items[1]).toMatchObject({
+    kind: 'turn',
+    parts: [
+      { kind: 'reasoning', text: 'Thinking' },
+      { kind: 'text', text: 'Answer' }
+    ]
+  })
+})
+
 it('names a turn before any user message start/turn/0', () => {
   const items = itemsFromHistory([{ role: 'assistant', text: 'Welcome', row_id: 1 }], atStart)
 

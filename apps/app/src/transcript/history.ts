@@ -24,21 +24,14 @@ export interface HistoryPosition {
 
 const COMPACTED_NOTICE = 'Earlier messages were compacted.'
 const RESUMED_NOTICE = 'Resumed the interrupted turn.'
+const AGENTS_FINISHED_NOTICE = 'Background agent work finished.'
+const PROCESS_FINISHED_NOTICE = 'Background process finished.'
 
-// User rows the host persists for an automation rather than for a person. Its own "is this human
-// input?" test (`session_rules/turns.py`, `user_originated_turn_view`) accepts only an untagged row
-// or a /steer row. These become notices, so they neither take a user ordinal nor anchor the
-// automation turn that follows: that turn still counts against the last real user message (§3.3).
-const AUTOMATION_NOTICE_KINDS = new Set([
-  'async_delegation_complete',
-  'auto_continue',
-  'internal_notification',
-  'process_complete'
-])
-
-// Model and personality switches are model-facing pivot markers, not transcript content. They break
-// a run of assistant rows, but draw nothing themselves.
-const PIVOT_KINDS = new Set(['model_switch', 'personality_switch'])
+// The host counts a user row as a human message only when it is untagged, or tagged /steer
+// (session_rules/turns.py, `user_originated_turn_view`); the projection tags a /skill turn
+// `skill_invocation`. Every other kind is synthetic: it takes no user ordinal and does not anchor a
+// turn.
+const HUMAN_USER_KINDS = new Set(['skill_invocation', 'steer'])
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
@@ -83,7 +76,37 @@ function displayMetadataOf(row: TranscriptMessage): Record<string, unknown> | un
 
 function reasoningOf(row: TranscriptMessage): string | undefined {
   const reasoning = row.reasoning
-  return typeof reasoning === 'string' && reasoning.trim() !== '' ? reasoning : undefined
+  if (typeof reasoning === 'string' && reasoning.trim() !== '') return reasoning
+  // The projection keeps every assistant detail sidecar, and some providers put it here.
+  const content = row.reasoning_content
+  return typeof content === 'string' && content.trim() !== '' ? content : undefined
+}
+
+/**
+ * A synthetic user row's reader-facing notice, or undefined for one that is only model-facing
+ * scaffolding. Never the row's own text: the host writes that for the model, not for a transcript.
+ */
+function machineUserNotice(
+  displayKind: string,
+  metadata: Record<string, unknown> | undefined
+): string | undefined {
+  const displayText = stringField(metadata, 'display_text')
+  switch (displayKind) {
+    case 'auto_continue':
+      return RESUMED_NOTICE
+    case 'async_delegation_complete':
+      return displayText ?? AGENTS_FINISHED_NOTICE
+    case 'process_complete':
+      return displayText ?? PROCESS_FINISHED_NOTICE
+    case 'internal_notification':
+      return displayText
+    case 'content_refused': {
+      const refused = metadata?.content_refused
+      return isRecord(refused) ? stringField(refused, 'notice') : undefined
+    }
+    default:
+      return undefined
+  }
 }
 
 /** The first bridged call's label text; a ToolPart carries one label (§3.2). */
@@ -175,7 +198,8 @@ export function itemsFromHistory(
         id: `card:${cardId}`,
         pluginId,
         cardId,
-        text: stringField(metadata, 'display_text') ?? textOf(row) ?? ''
+        // The row's own text is the model-facing line naming the card; only the card text is read.
+        text: stringField(metadata, 'display_text') ?? ''
       }
       const at = atOf(row)
       if (at !== undefined) item.at = at
@@ -186,18 +210,13 @@ export function itemsFromHistory(
 
     switch (row.role) {
       case 'user': {
-        // The host's projection already drops hidden rows; a reader that hands over raw rows does not.
-        if (displayKind === 'hidden') continue
-        if (displayKind !== undefined && PIVOT_KINDS.has(displayKind)) {
-          openTurn = undefined
-          continue
-        }
-        if (displayKind !== undefined && AUTOMATION_NOTICE_KINDS.has(displayKind)) {
-          const text =
-            displayKind === 'auto_continue'
-              ? RESUMED_NOTICE
-              : (stringField(metadata, 'display_text') ?? textOf(row))
-          if (text !== undefined) addNotice(text)
+        // Untagged, /steer and /skill rows are the human messages; every other display_kind is a
+        // synthetic row that takes no user ordinal (session_rules/turns.py, `user_originated_turn_view`).
+        const human = displayKind === undefined || HUMAN_USER_KINDS.has(displayKind)
+        if (!human) {
+          const notice = machineUserNotice(displayKind, metadata)
+          if (notice !== undefined) addNotice(notice)
+          // A synthetic row still ends whatever was above it: the host's next turn is new.
           else openTurn = undefined
           continue
         }
@@ -207,6 +226,9 @@ export function itemsFromHistory(
         const text = textOf(row)
         if (text === undefined) continue
         const rowId = rowIdOf(row)
+        // §3.3 names the stored form `u:<rowId>`. A hand-built row without one (not something the
+        // host projects) falls back to the ordinal, under a prefix that cannot clash with
+        // `u:local:<n>`, the id a message sent from this device gets.
         const id = rowId !== undefined ? `u:${rowId}` : `u:ordinal:${ordinal}`
         const item: UserItem = { kind: 'user', id, text, ordinal }
         if (rowId !== undefined) item.rowId = rowId
