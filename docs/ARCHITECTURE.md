@@ -295,10 +295,10 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
 
 Not built yet; Phase 2, as [ADR 0008](adr/0008-live-voice-providers.md) decides. Proven in spikes
 [archive #22](https://github.com/AzaelCC/xolo-archive/issues/22) (GPT-Live) and
-[#1](https://github.com/AzaelCC/hermes-xolo/issues/1) (Qwen Live).
+[#1](https://github.com/AzaelCC/hermes-xolo/issues/1) (Qwen Omni, Qwen-Audio Live).
 
 - Every provider is a WebRTC session that the host creates: GPT-Live from Hermes Agent's core
-  (`/api/audio/voice-live/session`), others from a route in Xolo's plugin (Qwen Live first). The
+  (`/api/audio/voice-live/session`), others from a route in Xolo's plugin (Qwen Omni first). The
   app posts its SDP offer through `@xolo/hermes-client`; the host exchanges it with the provider
   using the key it holds, which never reaches the app. The media then flows between the device and
   the provider over DTLS-SRTP, not through the host.
@@ -307,10 +307,13 @@ Not built yet; Phase 2, as [ADR 0008](adr/0008-live-voice-providers.md) decides.
   platform's WebRTC stack. Android needs a speakerphone switch (a small Expo module).
 - The live model hands questions to Hermes Agent, and the client runs each one as a `prompt.submit`
   with the `voice-live` surface, then hands the reply back the provider's way. GPT-Live takes
-  streamed commentary. Qwen's tool call is answered at once, so the conversation goes on, and the
+  streamed commentary. Qwen Omni's tool call is answered at once, so the conversation goes on, and the
   result is added as a user message once the call is quiet. Without this the call stalls.
-- GPT-Live needs an OpenAI key on the host and costs $0.05 a minute; Qwen Live needs a Qwen Cloud
+- GPT-Live needs an OpenAI key on the host and costs $0.05 a minute; Qwen Omni needs a Qwen Cloud
   key and the plugin, and is billed by tokens, a fraction of that.
+- Qwen-Audio Live, a second Qwen provider, takes GPT-Live's streamed commentary and bills about
+  $0.043 a minute. Its session lives on a connection from the host to Qwen, which the plugin keeps
+  open until the call ends.
 
 ## Push (Phase 3)
 

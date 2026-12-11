@@ -48,6 +48,7 @@ not run (below). "Harness" means the `aiortc` call on the Mac, which has no micr
 | 6 | Locked screen | n/a | n/a | n/a | not run |
 | 7 | Cost | see item 7 | see item 7 | see item 7 | n/a |
 | 8 | Gemini, on paper | see item 8 | n/a | n/a | n/a |
+| 9 | Qwen-Audio Live, added | **pass** | **pass** | not run | not run |
 
 The iPad was not run, by the maintainer's decision: its audio path is the same
 `react-native-webrtc` stack as Android's, and spike archive #22 already showed that it applies
@@ -200,6 +201,7 @@ GPT-Live is $0.05 a minute of session time, whatever is said (the rate Hermes Ag
 At these lengths **Qwen costs a fifth to a fiftieth of GPT-Live per minute**, from the top of the
 macOS call's range to the bottom of the others'. The re-billed history narrows the gap on long
 calls: the six-minute call already used six times the tokens of the two-and-a-half-minute one.
+Qwen-Audio Live, by contrast, bills by the second (item 9).
 Two session attempts that sent their configuration on the wrong channel closed with HTTP 400 after
 25 s and were not billed.
 
@@ -240,16 +242,54 @@ Against items 1–5:
 - **5 keeps the same interface**, with a second transport implementation (a socket and an audio
   pipeline instead of a peer).
 
+**9. Qwen-Audio Live, added at the maintainer's request: pass on the harness and macOS.** Qwen
+Cloud's `qwen-audio-3.1-live` is a different product from the Omni models of items 1–7, called
+"Qwen Omni" from here on. Its protocol is close to GPT-Live's
+([Qwen Cloud docs](https://docs.qwencloud.com/developer-guides/speech/qwen-audio-live.md)):
+`session.delegation.created` with a `summary` of the request, then `session.thinking.append` and
+`session.commentary.append` from the client, so it keeps talking while Hermes works without the
+user-item pattern of item 3. What differs from every other provider here:
+
+- **The host must hold a connection for the whole call.** The session is created over a control
+  WebSocket to `/api-ws/v1/live?model=qwen-audio-3.1-live` that carries the key: the client's offer
+  goes in `session.update` (`transport: {type: "rtc", sdp}`), and the answer comes back in
+  `session.updated`. Closing that socket ends the call (`connection_lost`), so the plugin's route
+  answers with the SDP and keeps the socket open in a background task until the call closes. It is
+  an outbound connection from the host, not a plugin WebSocket route, so item 2's credential helper
+  is not needed. Whether it survives `plugins.isolation: host` was not tried.
+- `session.update` must name a front model (`qwen-audio-3.1-realtime-flash` or
+  `qwen-audio-4.0-realtime-preview`) and `delegation: {type: "client"}`, and every client event
+  needs an `event_id`; otherwise Qwen answers `invalid_value`.
+- Events come on the data channel the client creates, not on Qwen Omni's `txt`, though Qwen also
+  opens `txt`; the first desktop calls missed every event for that reason. The same events also
+  reach the host's control socket. The client's events are accepted on the data channel.
+- Price: $0.000710 a second, about $0.043 a minute, billed for the whole session as GPT-Live is: no
+  cheaper than GPT-Live, and several times Qwen Omni's cost (item 7).
+
+On the harness, the request reached the client 1.5 s after the question. In the maintainer's
+Spanish call on macOS (162 s, 160 s billed), the question about the time reached Hermes 0.8 s after
+it was asked, and Hermes answered in 5.4 s. A request for a story took 17.4 s, during which Qwen
+kept talking with the user, then told the story. Recorded without pass or fail: the voice was
+acceptable, with GPT-Live slightly better; delays were on par with the others; two Spanish replies
+were transcribed as Chinese, and the voice changed oddly when the language changed (the default
+voices are Mandarin ones); Qwen at first said it could not check the time, until the persona said
+the backend runs on the user's computer; and it retold the story in its own words instead of
+reading what Hermes wrote. A persona that names the call's language and voice, and asks for text the
+user requested to be read as written, may fix those three; that is left to the design.
+
 ## Decision
 
-We serve live voice providers as WebRTC sessions that the host creates: GPT-Live from Hermes
-Agent's core, and every other provider from a route in Xolo's plugin that exchanges the device's
-offer for the provider's answer with the key the host holds, and returns the session configuration
-the client sends once connected. The client posts the offer through `@xolo/hermes-client`; the media
-flows between the device and the provider over WebRTC. One call client in `apps/app` drives every
-call, with the provider behind `LiveProvider`; the delegation loop, which runs each of the live
-model's requests as a `voice-live` turn on the gateway, is shared. A provider without WebRTC, Gemini
-today, is not added until it offers WebRTC or a design takes on its audio pipeline and transport.
+We serve live voice providers as WebRTC sessions that the host creates: GPT-Live from Hermes Agent's
+core, and every other provider from a route in Xolo's plugin that exchanges the device's offer for
+the provider's answer with the key the host holds, and returns the session configuration the client
+sends once connected. Where a provider ties the session to a connection of the host's, as Qwen-Audio
+Live does, the plugin holds that connection for the length of the call. Qwen Omni comes first, for
+its cost; Qwen-Audio Live is a second Qwen provider behind the same interface. The client posts the
+offer through `@xolo/hermes-client`; the media flows between the device and the provider over
+WebRTC. One call client in `apps/app` drives every call, with the provider behind `LiveProvider`;
+the delegation loop, which runs each of the live model's requests as a `voice-live` turn on the
+gateway, is shared. A provider without WebRTC, Gemini today, is not added until it offers WebRTC or
+a design takes on its audio pipeline and transport.
 
 ## Consequences
 
@@ -267,8 +307,11 @@ Harder, or newly required:
 
 - Xolo's plugin exists from live voice onwards, so installing it on the host becomes part of using
   Qwen, and the app must say plainly when a provider's route or key is missing.
-- Each provider's quirks live in its implementation (Qwen's own `txt` channel, its `session.update`
-  after connecting, its one-piece replies), and each needs tests against recorded events.
+- Each provider's quirks live in its implementation (Qwen Omni's own `txt` channel, its
+  `session.update` after connecting, its one-piece replies; Qwen-Audio Live's `event_id`s and its
+  events on the client's channel), and each needs tests against recorded events.
+- For Qwen-Audio Live the host keeps a connection open for each call, so a host restart ends the
+  call, and the plugin must close the connection when the call ends.
 - On Qwen, a delegation should be answered at once and its result added later as a user item
   (item 3), or a long Hermes turn is a silence after "let me check". The design settles when a late
   result may interrupt and how a result the call has moved past is phrased.

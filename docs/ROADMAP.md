@@ -85,8 +85,8 @@ PRD: several desktop windows (Phase 4), slash commands, a subagent panel and bra
 
 **Goal.** Talk with Hermes Agent hands-free on every platform, with the provider the host offers.
 
-**Candidate features:** Xolo's Hermes Agent plugin (v0), whose first route creates Qwen Live
-sessions, and one call client for GPT-Live (Hermes Agent's core) and Qwen Live (the plugin), as
+**Candidate features:** Xolo's Hermes Agent plugin (v0), whose first route creates Qwen Omni
+sessions, and one call client for GPT-Live (Hermes Agent's core) and Qwen Omni (the plugin), as
 [ADR 0008](adr/0008-live-voice-providers.md) decides:
 
 - Everywhere: a call on the device's own speaker, with interrupting, a microphone picker and a
