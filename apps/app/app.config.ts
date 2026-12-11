@@ -27,7 +27,9 @@ const developmentConfig = {
     infoPlist: {
       NSAppTransportSecurity: {
         NSAllowsArbitraryLoads: true
-      }
+      },
+      // Spike #1 prototype: a call keeps going with the screen locked (checklist item 6).
+      UIBackgroundModes: ['audio']
     }
   },
   android: {
@@ -65,7 +67,8 @@ const developmentConfig = {
     'expo-sqlite',
     './plugins/withLiveFontScale',
     './plugins/withNetworkSecurityConfig',
-    'expo-router'
+    'expo-router',
+    ['@config-plugins/react-native-webrtc', { microphonePermission: 'Xolo uses the microphone for live voice.' }]
   ]
 } satisfies ExpoConfig
 

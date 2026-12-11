@@ -19,6 +19,9 @@ export interface StoresPlatform {
 function createStores(api: AppApi, platform: StoresPlatform) {
   const connections = createConnectionsStore(api, platform.buildGateway)
   return {
+    // Spike #1 prototype: the voice screen calls host routes directly.
+    api,
+    randomId: () => platform.randomId(),
     auth: createAuthStore(api),
     connections,
     hosts: createHostsStore(api),

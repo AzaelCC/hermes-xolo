@@ -10,9 +10,9 @@ export default function HostsRoute() {
       onAdd={() => router.push('/add-host')}
       onEdit={host => router.push({ pathname: '/edit-host/[hostId]', params: { hostId: host.id } })}
       onOpen={host => {
-        // A signed-in host opens on its sessions; any other on sign-in.
+        // Spike #1 prototype: a signed-in host opens on the voice call screen; any other on sign-in.
         const signedIn = auth.getState().byHost.get(host.id)?.kind === 'signedIn'
-        router.push({ pathname: signedIn ? '/sessions/[hostId]' : '/sign-in/[hostId]', params: { hostId: host.id } })
+        router.push({ pathname: signedIn ? '/voice/[hostId]' : '/sign-in/[hostId]', params: { hostId: host.id } })
       }}
     />
   )
