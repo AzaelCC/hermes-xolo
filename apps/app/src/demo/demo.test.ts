@@ -9,6 +9,9 @@ import { createSessionStore } from '../state/session'
 import { readSessionList } from '../state/session-list'
 import { readSnapshot } from '../state/transcript'
 import { DEMO_HOST, demoApi, demoMode, demoPlatform } from './demo'
+import { DEMO_CWD } from './fixtures'
+import { everyKindRows, LARGE_SESSION_ROWS, LARGE_SESSION_TITLE } from './sessions'
+import { DEMO_TURN_REPLY } from './turn'
 
 function openDemo() {
   const api = demoApi()
@@ -39,7 +42,8 @@ it('lists one signed-in host and the mockups’ sessions', async () => {
     'Summarise the Q3 reading list',
     'Rust lifetimes question',
     'Draft a reply to the landlord',
-    'Compare two standing desks'
+    'Compare two standing desks',
+    LARGE_SESSION_TITLE
   ])
   expect(rows[0]).toMatchObject({
     sessionId: 's1',
@@ -47,14 +51,75 @@ it('lists one signed-in host and the mockups’ sessions', async () => {
   })
 })
 
-it('opens the mockups’ conversation and streams a scripted reply', async () => {
+it('opens the every-kind session with the host’s stored rows and the files’ cwd', async () => {
   const { gateway } = openDemo()
 
-  const snapshot = readSnapshot(await gateway.request('session.resume', { session_id: 's1' }))
+  const answer = (await gateway.request('session.resume', { session_id: 's1' })) as {
+    messages: unknown[]
+    info: { title?: string; cwd?: string }
+  }
+  const snapshot = readSnapshot(answer)
   expect(snapshot?.title).toBe('Flaky upload test in CI')
-  expect(snapshot?.messages.map(message => message.role)).toEqual(['user', 'assistant', 'user'])
-  expect(snapshot?.messages[0]).toEqual({ role: 'user', text: 'Why does the upload test only fail in CI?' })
-  expect(snapshot?.messages[2]).toEqual({ role: 'user', text: 'Fix it and run the test 50 times.' })
+  expect(answer.messages).toHaveLength(everyKindRows().length)
+  expect(answer.info.cwd).toBe(DEMO_CWD)
+  expect(snapshot?.messages[0]).toEqual({
+    role: 'user',
+    text: 'The upload test only fails in CI. Fix it, then chart how long the uploads take.'
+  })
+  expect(snapshot?.messages.at(-1)).toEqual({
+    role: 'user',
+    text: 'Now try it with 10 MB and 50 MB files.'
+  })
+})
+
+it('generates R17’s long session in the demo host', async () => {
+  const { gateway } = openDemo()
+
+  const answer = (await gateway.request('session.resume', { session_id: 's7' })) as {
+    messages: unknown[]
+  }
+  expect(readSnapshot(answer)?.title).toBe(LARGE_SESSION_TITLE)
+  expect(answer.messages).toHaveLength(LARGE_SESSION_ROWS)
+})
+
+it('plays the every-kind turn when a message is sent in that session', async () => {
+  const { gateway } = openDemo()
+  vi.useFakeTimers()
+  const events: GatewayEvent[] = []
+  gateway.onEvent(event => events.push(event))
+
+  await gateway.request('prompt.submit', { session_id: 'run-s1', text: 'Now try it with 10 MB and 50 MB files.' })
+  vi.advanceTimersByTime(1_000)
+  // A turn that is not over yet: the demo shows a tool being run and a status line.
+  expect(events.at(-1)).not.toMatchObject({ type: 'message.complete' })
+  expect(events.some(event => event.type === 'tool.start')).toBe(true)
+  expect(events.some(event => event.type === 'status.update')).toBe(true)
+
+  vi.advanceTimersByTime(20_000)
+  expect(events.map(event => event.type)).toContain('subagent.start')
+  expect(events.at(-1)).toMatchObject({
+    type: 'message.complete',
+    payload: { status: 'complete', text: DEMO_TURN_REPLY }
+  })
+})
+
+it('answers the host file routes from the demo’s fixtures', async () => {
+  const { api } = openDemo()
+  const host = api.host(DEMO_HOST.id)
+
+  expect(
+    await host.request('GET', `/api/media?path=${encodeURIComponent(`${DEMO_CWD}/timings.svg`)}`)
+  ).toMatchObject({ name: 'timings.svg', mime_type: 'image/svg+xml' })
+  expect(
+    await host.request('GET', `/api/files/read?path=${encodeURIComponent(`${DEMO_CWD}/timings.csv`)}`)
+  ).toMatchObject({ name: 'timings.csv', mime_type: 'text/csv' })
+})
+
+it('streams a brief scripted reply in every other session', async () => {
+  const { gateway } = openDemo()
+
+  const snapshot = readSnapshot(await gateway.request('session.resume', { session_id: 's2' }))
+  expect(snapshot?.messages).toEqual([])
 
   vi.useFakeTimers()
   const events: GatewayEvent[] = []
@@ -79,9 +144,9 @@ it('gives each turn its own id, so a prompt sent mid-reply starts a new reply', 
   const events: GatewayEvent[] = []
   gateway.onEvent(event => events.push(event))
 
-  await gateway.request('prompt.submit', { session_id: 'run-s1', text: 'One.' })
+  await gateway.request('prompt.submit', { session_id: 'run-s2', text: 'One.' })
   vi.advanceTimersByTime(120)
-  await gateway.request('prompt.submit', { session_id: 'run-s1', text: 'Two.' })
+  await gateway.request('prompt.submit', { session_id: 'run-s2', text: 'Two.' })
   vi.advanceTimersByTime(10_000)
 
   const turnIds = events
@@ -100,7 +165,7 @@ it('draws each scripted reply below the prompt it answers', async () => {
   vi.useFakeTimers()
   const connections = createConnectionsStore(demoApi(), demoPlatform.buildGateway)
   const session = createSessionStore(connections, { randomId: demoPlatform.randomId })
-  const close = session.open(DEMO_HOST.id, 's1')
+  const close = session.open(DEMO_HOST.id, 's2')
   await vi.advanceTimersByTimeAsync(0)
   expect(session.getState().status).toBe('ready')
 
@@ -122,7 +187,7 @@ it('draws each scripted reply below the prompt it answers', async () => {
   expect(first).toBeGreaterThan(one)
   expect(two).toBeGreaterThan(first)
   expect(last).toBeGreaterThan(two)
-  expect(replies).toHaveLength(3)
+  expect(replies).toHaveLength(2)
   expect(messages[first]).toMatchObject({ text: expect.not.stringMatching(/does\.$/) })
   expect(messages[last]).toMatchObject({ status: undefined, text: expect.stringMatching(/does\.$/) })
   close()
