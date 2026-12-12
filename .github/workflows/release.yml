@@ -180,8 +180,12 @@ jobs:
           SIGNED_DIR: ${{ runner.temp }}/android
         run: |
           set -euo pipefail
-          output=$(pnpm --filter @xolo/app run sign:android -- "$UNSIGNED_APK" "$METADATA" "$SIGNED_DIR")
-          echo "$output"
+          # Echo the signing script's output whether it passes or fails, then keep its min_sdk line.
+          if ! output=$(pnpm --filter @xolo/app run sign:android -- "$UNSIGNED_APK" "$METADATA" "$SIGNED_DIR" 2>&1); then
+            printf '%s\n' "$output"
+            exit 1
+          fi
+          printf '%s\n' "$output"
           min_sdk=$(printf '%s\n' "$output" | sed -n 's/^min_sdk=//p')
           test -n "$min_sdk"
           echo "min_sdk=$min_sdk" >> "$GITHUB_OUTPUT"
