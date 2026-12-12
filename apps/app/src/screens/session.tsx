@@ -1,29 +1,38 @@
 // Design 0002 §7.6 (Session): the transcript as plain text with the reply streaming in, a composer
-// that calls `prompt.submit`, and the connection state in a banner.
+// that calls `prompt.submit`, and design 0005 §9's connection bar under the top bar.
 import type { HostSummary } from '@xolo/data'
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
-import { Button, Composer, EmptyState, Notice, Screen, Text, useStyles, useTheme, type Theme } from '../design'
+import { ScrollView, StyleSheet } from 'react-native'
+import {
+  Button, Composer, ConnectionBar, EmptyState, Notice, Screen, Text, useStyles, useTheme, type Theme
+} from '../design'
+import { connectionBarUsesClock } from '../state/connection-bar'
 import { useStores } from '../state/provider'
-import { ConnectionBanner } from './connection-banner'
 import { Transcript } from './transcript'
+import { useSecondNow } from './use-second-now'
 
 interface SessionScreenProps {
   host: HostSummary
   sessionId: string
   onSignIn(): void
-  showConnection?: boolean
   /** Absent beside the sidebar, which is already the way to the other sessions. */
   onBack?(): void
 }
 
-export function SessionScreen({ host, sessionId, onSignIn, showConnection = true, onBack }: SessionScreenProps) {
+export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScreenProps) {
   const { connections, session } = useStores()
   const { status, items, title } = useSyncExternalStore(session.subscribe, session.getState)
-  const open = useSyncExternalStore(
-    connections.subscribe,
-    () => connections.getState().byHost.get(host.id)?.kind === 'open'
+  const connectionsState = useSyncExternalStore(connections.subscribe, connections.getState)
+  const open = connectionsState.byHost.get(host.id)?.kind === 'open'
+  // The bar hides until the session loaded once; after that a connecting attempt is a reconnect.
+  const loaded = status === 'ready'
+  const connection = connectionsState.byHost.get(host.id)
+  // Offline is a static row: it needs no clock even while the connection underneath waits.
+  const now = useSecondNow(
+    connectionsState.online !== false && connectionBarUsesClock(connection, loaded)
   )
+  const bar = connections.bar(host.id, host.displayName, loaded, now)
+  const reason = bar?.text
   const [text, setText] = useState('')
   const transcript = useRef<ComponentRef<typeof ScrollView>>(null)
   // The composer is docked, so a sent message would land below the fold. Following the reply as it
@@ -60,13 +69,22 @@ export function SessionScreen({ host, sessionId, onSignIn, showConnection = true
           canSend={canSend}
           editable={status === 'ready'}
           hostName={host.displayName}
+          reason={reason}
         />
       )}
     >
-      {showConnection && (
-        <View style={styles.connection}>
-          <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />
-        </View>
+      {bar && (
+        <ConnectionBar
+          tone={bar.tone}
+          message={bar.text}
+          announcement={bar.announcement}
+          busy={bar.kind === 'connecting'}
+        >
+          {bar.action === 'retry' && (
+            <Button title="Retry now" variant="quiet" onPress={() => connections.current(host.id)?.wake()} />
+          )}
+          {bar.action === 'signIn' && <Button title="Sign in" variant="primary" onPress={onSignIn} />}
+        </ConnectionBar>
       )}
       <ScrollView
         {...named}
@@ -85,7 +103,12 @@ export function SessionScreen({ host, sessionId, onSignIn, showConnection = true
         {status === 'failed' && (
           <>
             <Notice>Xolo could not load this session.</Notice>
-            <Button title="Retry" onPress={() => session.retry()} />
+            <Button
+              title="Retry"
+              disabled={reason !== undefined}
+              reason={reason}
+              onPress={() => session.retry()}
+            />
           </>
         )}
         {status === 'ready' && items.length === 0 && <EmptyState message="No messages yet." />}
@@ -102,7 +125,6 @@ const makeStyles = (t: Theme) => {
     alignSelf: 'center', paddingHorizontal: t.space.transcriptGutter
   } as const
   return StyleSheet.create({
-    connection: { ...column, paddingTop: t.space.md },
     scroll: { flex: 1, minHeight: 0 },
     // A short conversation sits on the composer, as in the mockups.
     column: {

@@ -90,14 +90,16 @@ function useHostSessions({ host, onOpen }: SessionsProps) {
 }
 
 /** What stands between the user and the list: the connection, and whatever failed. */
-function SessionNotices({ sessions, host, onSignIn, onEditHost }: SessionsProps & {
+function SessionNotices({ sessions, host, onSignIn, onEditHost, connection = true }: SessionsProps & {
   sessions: ReturnType<typeof useHostSessions>
+  /** False beside an open session, whose own bar says what the connection is doing (design 0005 §9). */
+  connection?: boolean
 }) {
   return (
     <>
       {sessions.headerMissing
         ? <MissingHeaderBanner onEdit={onEditHost} />
-        : <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />}
+        : connection && <ConnectionBanner hostId={host.id} onSignIn={onSignIn} />}
       {sessions.createFailed && <Notice>The session could not be created. Try again.</Notice>}
       {sessions.failed && <Notice>Xolo could not refresh the sessions.</Notice>}
     </>
@@ -164,7 +166,7 @@ export function SessionsSidebar(props: SessionsProps) {
       refresh={sessions.refresh}
       message={sessions.loading ? 'Loading sessions…' : sessions.rows?.length === 0 ? 'No sessions yet.' : undefined}
     >
-      <SessionNotices {...props} sessions={sessions} />
+      <SessionNotices {...props} sessions={sessions} connection={selectedId === undefined} />
     </Sidebar>
   )
 }

@@ -13,12 +13,14 @@ interface ComposerProps {
   hostName: string
   /** False while there is no session to write to. */
   editable?: boolean
+  /** Why sending is disabled, when the connection bar gives one (R19). */
+  reason?: string
 }
 
 const MAX_LINES = 8
 const SEND_SIZE = 36
 
-export function Composer({ value, onChangeText, onSend, canSend, hostName, editable = true }: ComposerProps) {
+export function Composer({ value, onChangeText, onSend, canSend, hostName, editable = true, reason }: ComposerProps) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const [focused, setFocused] = useState(false)
@@ -47,6 +49,7 @@ export function Composer({ value, onChangeText, onSend, canSend, hostName, edita
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Send"
+          accessibilityHint={!canSend ? reason : undefined}
           accessibilityState={{ disabled: !canSend }}
           disabled={!canSend}
           hitSlop={Math.max(0, (theme.hitTarget - SEND_SIZE) / 2)}

@@ -11,6 +11,35 @@ function setup() {
   return { ...fake, platform, connections, stop }
 }
 
+it('gives the bar its row, with the retry deadline it recorded', () => {
+  vi.useFakeTimers()
+  try {
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 0, 0))
+    const { connections, platform } = setup()
+    connections.acquire(testHost.id)
+    const fake = platform.latest()
+    expect(connections.bar(testHost.id, 'Test host', false, Date.now())).toBeUndefined()
+
+    vi.advanceTimersByTime(1_000)
+    expect(connections.bar(testHost.id, 'Test host', false, Date.now())?.kind).toBe('connecting')
+
+    fake.drop()
+    expect(connections.bar(testHost.id, 'Test host', false, Date.now())?.text)
+      .toBe('Can’t reach Test host. Retrying in 1\u00A0s.')
+    vi.advanceTimersByTime(1_000)
+    expect(connections.bar(testHost.id, 'Test host', false, Date.now())?.text)
+      .toBe('Can’t reach Test host. Retrying in 0\u00A0s.')
+
+    connections.network(false)
+    expect(connections.bar(testHost.id, 'Test host', false, Date.now())?.text).toBe('Offline.')
+
+    fake.open()
+    expect(connections.bar(testHost.id, 'Test host', true, Date.now())).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('builds one started connection per host and mirrors its state', () => {
   const { connections, platform, host, stop } = setup()
 
