@@ -6,12 +6,36 @@
 import type { AppApi, HostSummary } from '@xolo/data'
 import type { ConnectionState } from '@xolo/hermes-client/gateway'
 import type { HostId } from '@xolo/hermes-client/host'
+import { connectionBar, type ConnectionBarView } from './connection-bar'
 import type { Gateway, GatewayFactory } from './gateway'
 import { createPromptDecliner, type DeclinedPrompt, type PendingPrompt, type PromptDecliner } from './prompts'
 import { createStore } from './store'
 
 interface ConnectionsState {
   byHost: ReadonlyMap<HostId, ConnectionState>
+  /** When a waiting connection's retry timer fires, for the bar's countdown. */
+  retryAt: ReadonlyMap<HostId, number>
+  /** When a connection entered its current `connecting` attempt, for the bar's 1 s delay. */
+  connectingAt: ReadonlyMap<HostId, number>
+  /** The platform's last network report; false means no network. Undefined until it reports. */
+  online: boolean | undefined
+}
+
+const EMPTY: ConnectionsState = {
+  byHost: new Map(), retryAt: new Map(), connectingAt: new Map(), online: undefined
+}
+
+/** The state after `connection`: the bar's timing follows it. */
+function observed(current: ConnectionsState, hostId: HostId, connection: ConnectionState): ConnectionsState {
+  const retryAt = new Map(current.retryAt)
+  const connectingAt = new Map(current.connectingAt)
+  if (connection.kind === 'waiting') retryAt.set(hostId, Date.now() + connection.retryInMs)
+  else retryAt.delete(hostId)
+  if (connection.kind === 'connecting') {
+    // Keep the first moment of the attempt: a repeated report is not a new one.
+    if (current.byHost.get(hostId)?.kind !== 'connecting') connectingAt.set(hostId, Date.now())
+  } else connectingAt.delete(hostId)
+  return { ...current, byHost: new Map(current.byHost).set(hostId, connection), retryAt, connectingAt }
 }
 
 interface Live {
@@ -40,7 +64,7 @@ const settingsOf = (host: HostSummary) =>
   JSON.stringify([host.baseUrl, host.allowCleartext, host.profile ?? null, host.headerNames])
 
 export function createConnectionsStore(api: AppApi, build: GatewayFactory) {
-  const { getState, setState, subscribe } = createStore<ConnectionsState>({ byHost: new Map() })
+  const { getState, setState, subscribe } = createStore<ConnectionsState>(EMPTY)
   const live = new Map<HostId, Live>()
   const replacedHandlers = new Set<(hostId: HostId, gateway: Gateway) => void>()
   const declinedHandlers = new Set<(hostId: HostId, declined: DeclinedPrompt) => void>()
@@ -67,7 +91,7 @@ export function createConnectionsStore(api: AppApi, build: GatewayFactory) {
     // onState reports the current state at once, so the entry must be live first.
     entry.offState = gateway.onState(state => {
       // A replaced connection's last states must not overwrite its successor's.
-      if (live.get(hostId) === entry) setState({ byHost: new Map(getState().byHost).set(hostId, state) })
+      if (live.get(hostId) === entry) setState(observed(getState(), hostId, state))
     })
     return entry
   }
@@ -89,9 +113,9 @@ export function createConnectionsStore(api: AppApi, build: GatewayFactory) {
     const next = connect(hostId, entry.refs, settings)
     next.awaitingSignIn = awaitingSignIn
     if (next.awaitingSignIn) {
-      // The new connection reported its idle state; the banner shows sign-in required, not a
-      // network error, until `signedIn` starts it (design 0002 §7.5).
-      setState({ byHost: new Map(getState().byHost).set(hostId, { kind: 'signInRequired' }) })
+      // The new connection reported its idle state; the bar shows sign-in required, not a network
+      // error, until `signedIn` starts it (design 0002 §7.5).
+      setState(observed(getState(), hostId, { kind: 'signInRequired' }))
     } else if (!suspended) {
       next.gateway.start()
     }
@@ -111,8 +135,12 @@ export function createConnectionsStore(api: AppApi, build: GatewayFactory) {
     retire(entry)
     live.delete(hostId)
     const byHost = new Map(getState().byHost)
+    const retryAt = new Map(getState().retryAt)
+    const connectingAt = new Map(getState().connectingAt)
     byHost.delete(hostId)
-    setState({ byHost })
+    retryAt.delete(hostId)
+    connectingAt.delete(hostId)
+    setState({ ...getState(), byHost, retryAt, connectingAt })
   }
 
   /** Follows the saved hosts: a removed host's connection closes, a changed one is rebuilt. */
@@ -166,7 +194,7 @@ export function createConnectionsStore(api: AppApi, build: GatewayFactory) {
         ++hostsRead
         for (const entry of live.values()) retire(entry)
         live.clear()
-        setState({ byHost: new Map() })
+        setState({ byHost: new Map(), retryAt: new Map(), connectingAt: new Map(), online: getState().online })
       }
     },
 
@@ -195,6 +223,32 @@ export function createConnectionsStore(api: AppApi, build: GatewayFactory) {
     },
 
     current: (hostId: HostId): Gateway | undefined => live.get(hostId)?.gateway,
+
+    /**
+     * The platform's network report (design 0005 §9): the session's bar says "Offline." while it
+     * is false, whether or not the socket has noticed yet.
+     */
+    network(connected: boolean): void {
+      if (getState().online === connected) return
+      setState({ ...getState(), online: connected })
+    },
+
+    /**
+     * The bar's row for a host, or undefined while it hides: design 0005 §9's one selector, used
+     * both to draw the bar and as the reason for actions that need the host (R19).
+     */
+    bar(hostId: HostId, hostName: string, loaded: boolean, now: number): ConnectionBarView | undefined {
+      const state = getState()
+      return connectionBar({
+        hostName,
+        connection: state.byHost.get(hostId),
+        retryAt: state.retryAt.get(hostId),
+        connectingAt: state.connectingAt.get(hostId),
+        online: state.online,
+        loaded,
+        now
+      })
+    },
 
     /** Declines a prompt found in a snapshot, sharing the event path's once-only notice. */
     decline(hostId: HostId, sessionId: string, prompt: PendingPrompt): void {

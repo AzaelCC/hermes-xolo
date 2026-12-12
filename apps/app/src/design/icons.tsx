@@ -14,7 +14,8 @@ const paths = {
   terminal: 'M4 6l5 6-5 6M12 18h8',
   pencil: 'M15.5 4l4.5 4.5L9 19.5H4.5V15z',
   check: 'M5 12.5l4.5 4.5L19 7',
-  step: 'M3 20h5v-5h5v-5h5V5'
+  step: 'M3 20h5v-5h5v-5h5V5',
+  alert: 'M12 7.5v5M12 16.5v.1'
 } as const
 
 export type IconName = keyof typeof paths | 'more'
@@ -46,6 +47,7 @@ export function Icon({ name, color = 'textPrimary', size = 20 }: IconProps) {
         : <Path d={paths[name]} {...stroke} />}
       {name === 'search' && <Circle cx={10.5} cy={10.5} r={6.5} {...stroke} />}
       {name === 'settings' && <Circle cx={12} cy={12} r={3} {...stroke} />}
+      {name === 'alert' && <Circle cx={12} cy={12} r={9} {...stroke} />}
     </Svg>
   )
 }

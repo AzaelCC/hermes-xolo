@@ -16,7 +16,6 @@ export default function SessionRoute() {
       key={`${host.id}/${sessionId}`}
       host={host}
       sessionId={sessionId}
-      showConnection={!wide}
       onSignIn={() => router.push({ pathname: '/sign-in/[hostId]', params: { hostId: host.id } })}
       onBack={wide ? undefined : () => router.dismissTo({ pathname: '/sessions/[hostId]', params: { hostId: host.id } })}
     />

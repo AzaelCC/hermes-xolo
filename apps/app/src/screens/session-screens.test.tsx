@@ -164,11 +164,83 @@ it('streams the reply, sends a message and shows a declined approval', async () 
   expect(screen.getByText(/can’t answer approvals yet/)).toBeOnTheScreen()
 
   await act(() => fake.drop())
-  expect(screen.getByText('Connection lost. Reconnecting…')).toBeOnTheScreen()
+  expect(screen.getByText('Can’t reach Test host. Retrying in 1\u00A0s.')).toBeOnTheScreen()
   await fireEvent.press(button('Retry now'))
   expect(fake.gateway.wake).toHaveBeenCalledOnce()
   await fireEvent.changeText(screen.getByLabelText('Message'), 'Offline.')
   expect(button('Send')).toBeDisabled()
+  expect(button('Send')).toHaveProp('accessibilityHint', 'Can’t reach Test host. Retrying in 1\u00A0s.')
+})
+
+it('waits a second before a first connection says it is connecting', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 0, 0))
+    const { platform } = await mount(
+      <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={vi.fn()} />
+    )
+    const fake = platform.latest()
+    expect(screen.queryByText('Connecting to Test host…')).toBeNull()
+
+    await act(() => { vi.advanceTimersByTime(999) })
+    expect(screen.queryByText('Connecting to Test host…')).toBeNull()
+
+    await act(() => { vi.advanceTimersByTime(1) })
+    expect(screen.getByText('Connecting to Test host…')).toBeOnTheScreen()
+
+    await act(() => fake.open())
+    expect(screen.queryByText('Connecting to Test host…')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('counts a waiting retry down every second', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 0, 0))
+    const { platform } = await mount(
+      <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={vi.fn()} />
+    )
+    const fake = platform.latest()
+    await act(() => fake.setState({
+      kind: 'waiting', retryInMs: 8_000, last: { kind: 'networkLost', cause: 'test' }
+    }))
+    expect(screen.getByText('Can’t reach Test host. Retrying in 8\u00A0s.')).toBeOnTheScreen()
+
+    await act(() => { vi.advanceTimersByTime(1_000) })
+    expect(screen.getByText('Can’t reach Test host. Retrying in 7\u00A0s.')).toBeOnTheScreen()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('says offline when the platform has no network, with the bar as the send reason', async () => {
+  const { platform } = await mount(
+    <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={vi.fn()} />
+  )
+  await act(() => platform.lifecycle().network(false))
+  expect(screen.getByText('Offline.')).toBeOnTheScreen()
+
+  await fireEvent.changeText(screen.getByLabelText('Message'), 'Offline.')
+  expect(button('Send')).toBeDisabled()
+  expect(button('Send')).toHaveProp('accessibilityHint', 'Offline.')
+
+  await act(() => platform.lifecycle().network(true))
+  expect(screen.queryByText('Offline.')).toBeNull()
+})
+
+it('shows sign-in needed as an alert and opens the sign-in screen', async () => {
+  const onSignIn = vi.fn()
+  const { platform } = await mount(
+    <SessionScreen host={testHost} sessionId="stored-1" onSignIn={onSignIn} onBack={vi.fn()} />
+  )
+  const fake = platform.latest()
+  await act(() => fake.setState({ kind: 'signInRequired' }))
+
+  expect(screen.getByRole('alert', { name: 'Test host needs you to sign in again.' })).toBeOnTheScreen()
+  await fireEvent.press(button('Sign in'))
+  expect(onSignIn).toHaveBeenCalledOnce()
 })
 
 async function mountSessions(width: number) {

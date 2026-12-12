@@ -32,7 +32,9 @@ export interface Lifecycle {
   dispose(): void
 }
 
-export function createLifecycle(connections: Pick<ConnectionsStore, 'suspend' | 'resume' | 'wake'>): Lifecycle {
+export function createLifecycle(
+  connections: Pick<ConnectionsStore, 'suspend' | 'resume' | 'wake' | 'network'>
+): Lifecycle {
   let stopTimer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
   /** When the app went to the background; undefined while active. */
@@ -76,6 +78,8 @@ export function createLifecycle(connections: Pick<ConnectionsStore, 'suspend' | 
       }
     },
     network(isConnected) {
+      // The session's bar says "Offline." even while the connections are stopped.
+      connections.network(isConnected)
       const returned = connected === false && isConnected
       connected = isConnected
       if (returned && !stopped) connections.wake()

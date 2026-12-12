@@ -14,6 +14,8 @@ interface ButtonProps {
   disabled?: boolean
   block?: boolean
   accessibilityLabel?: string
+  /** Why it is disabled: read out as the hint, so R19's reason is not only on screen. */
+  reason?: string
 }
 
 const ink = {
@@ -21,7 +23,7 @@ const ink = {
 } satisfies Record<ButtonVariant, keyof ColorRoles>
 
 export function Button({
-  title, onPress, variant = 'secondary', icon, disabled = false, block = false, accessibilityLabel
+  title, onPress, variant = 'secondary', icon, disabled = false, block = false, accessibilityLabel, reason
 }: ButtonProps) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
@@ -34,6 +36,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityHint={disabled ? reason : undefined}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
