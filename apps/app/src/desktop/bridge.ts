@@ -5,7 +5,7 @@ import { createAppApiProxy, type DesktopBridge } from '@xolo/data/ipc'
 import type { HostFiles, HostId } from '@xolo/hermes-client/host'
 import { createHostFilesProxy } from '@xolo/hermes-client/ipc'
 
-const FUNCTIONS = ['invoke', 'onChange', 'onAuthState', 'onResume'] as const
+const FUNCTIONS = ['invoke', 'onChange', 'onAuthState', 'onResume', 'registerPreview', 'releasePreview'] as const
 
 /** The preload's bridge, or undefined outside the desktop app (mobile, or a plain browser). */
 export function readDesktopBridge(scope: object = globalThis): DesktopBridge | undefined {

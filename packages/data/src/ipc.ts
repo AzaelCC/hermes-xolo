@@ -39,6 +39,13 @@ export interface DesktopBridge extends AppApiBridge {
   platform: string
   /** `powerMonitor`'s `resume`: the machine woke from sleep (design 0002 §7.5). */
   onResume(handler: () => void): () => void
+  /**
+   * Registers an untrusted `::preview` page with main and returns the `xolo-preview://` URL that
+   * serves it (design 0005 §6.7). Main refuses anything but HTML of at most 2 MB.
+   */
+  registerPreview(html: string): Promise<string>
+  /** Stops serving a preview page. Releasing a URL twice, or one main does not know, is harmless. */
+  releasePreview(url: string): Promise<void>
 }
 
 export type AppApiReply =

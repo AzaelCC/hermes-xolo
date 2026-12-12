@@ -15,9 +15,13 @@ import { serveHostFiles, type HostFilesHandler } from '@xolo/hermes-client/ipc'
 import windowIcon from '../assets/icon.png'
 import { createDesktopAdapters } from './adapters'
 import { APP_ORIGIN, CONTENT_SECURITY_POLICY, isAppUrl, resolveAppFile } from './app-protocol'
-import { AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, RESUME_CHANNEL } from './channels'
+import {
+  AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, REGISTER_PREVIEW_CHANNEL, RELEASE_PREVIEW_CHANNEL,
+  RESUME_CHANNEL
+} from './channels'
 import { parseWalkRoutes, walkExitCode, withTimeout } from './keyboard-walk'
 import { keyboardWalk } from './keyboard-walk-driver'
+import { createPreviewPages, previewResponse } from './preview-protocol'
 import { SocketHeaderRegistry, upgradeHeaders } from './socket-headers'
 
 const webRoot = path.join(__dirname, 'web')
@@ -29,11 +33,18 @@ const WALK_ROUTE_TIMEOUT_MS = 60_000
 const walkRoutes = parseWalkRoutes(process.env.XOLO_KEYBOARD_WALK)
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  // A preview page gets an origin and relative URLs (`standard`), and the secure-context APIs the
+  // same page has on mobile from `srcdoc` (`secure`). Nothing more: no policy to bypass, nothing
+  // fetches the scheme across origins, and it has no service workers, streams or extensions.
+  { scheme: 'xolo-preview', privileges: { standard: true, secure: true } }
 ])
 
 /** The app's windows, by webContents id: the only senders main answers and sends events to. */
 const appContents = new Map<number, WebContents>()
+
+/** The `::preview` pages the renderer registered; main serves them from `xolo-preview` (design 0005 §6.7). */
+const previews = createPreviewPages()
 
 function broadcast(channel: string, ...args: unknown[]): void {
   for (const contents of appContents.values()) {
@@ -109,6 +120,17 @@ async function serveTrustedHalf(): Promise<void> {
     return handler(method, args)
   })
 
+  // The registry behind `xolo-preview` answers only the app's own top frame, and checks the page
+  // itself: the renderer is where agent-written content lives (design 0005 §6.7).
+  ipcMain.handle(REGISTER_PREVIEW_CHANNEL, (event, html: unknown) => {
+    if (!fromApp(event)) throw new Error('Refused')
+    return previews.register(html)
+  })
+  ipcMain.handle(RELEASE_PREVIEW_CHANNEL, (event, url: unknown) => {
+    if (!fromApp(event)) throw new Error('Refused')
+    previews.release(url)
+  })
+
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     callback({ requestHeaders: upgradeHeaders(sockets, details, id => appContents.has(id)) })
   })
@@ -156,6 +178,9 @@ void app.whenReady().then(async () => {
     headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY)
     return new Response(response.body, { status: response.status, headers })
   })
+  // A registered page, served for as long as its frame or its full-screen view is open. It carries
+  // no policy: the app's `script-src 'self'` would stop the page's own scripts (design 0005 §6.7).
+  protocol.handle('xolo-preview', request => previewResponse(previews, request.url))
   await serveTrustedHalf()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void openWindow()

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, RESUME_CHANNEL } from './channels'
+import {
+  AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, REGISTER_PREVIEW_CHANNEL, RELEASE_PREVIEW_CHANNEL,
+  RESUME_CHANNEL
+} from './channels'
 
 type Listener = (event: unknown, ...args: unknown[]) => void
 
@@ -46,15 +49,29 @@ describe('preload', () => {
   it('exposes the bridge, and nothing else, as window.xoloDesktop', async () => {
     const { key, api } = await loadBridge()
     expect(key).toBe('xoloDesktop')
-    expect(Object.keys(api).sort()).toEqual(['invoke', 'onAuthState', 'onChange', 'onResume', 'platform'])
+    expect(Object.keys(api).sort()).toEqual([
+      'invoke', 'onAuthState', 'onChange', 'onResume', 'platform', 'registerPreview', 'releasePreview'
+    ])
     expect(api.platform).toBe(process.platform)
-    for (const name of ['invoke', 'onAuthState', 'onChange', 'onResume']) expect(typeof api[name]).toBe('function')
+    for (const name of ['invoke', 'onAuthState', 'onChange', 'onResume', 'registerPreview', 'releasePreview']) {
+      expect(typeof api[name]).toBe('function')
+    }
   })
 
   it('sends every call on the one invoke channel', async () => {
     const { api } = await loadBridge()
     await expect(api.invoke!('hosts.list', [])).resolves.toEqual({ ok: true, value: [] })
     expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(INVOKE_CHANNEL, 'hosts.list', [])
+  })
+
+  it.each([
+    ['registerPreview', REGISTER_PREVIEW_CHANNEL, '<!doctype html>'],
+    ['releasePreview', RELEASE_PREVIEW_CHANNEL, 'xolo-preview://frame/page-1']
+  ])('%s crosses on its own channel, with one argument', async (name, channel, value) => {
+    const { api } = await loadBridge()
+    await api[name]!(value)
+    expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(channel, value)
+    expect(electron.ipcRenderer.invoke).toHaveBeenCalledTimes(1)
   })
 
   it.each([
