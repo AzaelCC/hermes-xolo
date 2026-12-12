@@ -284,6 +284,68 @@ it('submits a prompt to the runtime session and marks it until the host admits i
   expect(lines(session.getState()).at(-1)).toBe('user: Lost. [failed]')
 })
 
+it('does not let a refused prompt shift the next prompt’s id, nor its turn', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', []))
+
+  // The first prompt is refused; the second one is the only user row the host ever stores.
+  fake.drop()
+  await session.send('Lost.')
+  fake.answer('prompt.submit', () => ({ admission_id: 'a1' }))
+  fake.open()
+  await session.send('Kept.')
+  fake.emit({ type: 'message.start', session_id: 'run-1', payload: { turn_id: 't1' } })
+  fake.emit(delta('run-1', 'Working', 0))
+  expect(session.getState().transcript.items.map(item => item.id)).toEqual([
+    'u:local:0', 'u:local:1', 'u:local:1/turn/0'
+  ])
+
+  const pending = Promise.withResolvers<unknown>()
+  fake.answer('session.resume', () => pending.promise)
+  fake.resync(['run-1'])
+  pending.resolve(snapshot('run-1', [{ role: 'user', text: 'Kept.' }], {
+    running: true, inflight: { assistant: 'Working' }
+  }))
+  await vi.waitFor(() => expect(session.getState().transcript.items.map(item => item.id)).toEqual([
+    'u:local:1', 'u:local:1/turn/0', 'u:local:0'
+  ]))
+  // The stored row matched the second prompt by its ordinal and text; its turn kept its id and
+  // the turn id only live events carried.
+  expect(session.getState().transcript.items[1]).toMatchObject({
+    kind: 'turn', id: 'u:local:1/turn/0', turnId: 't1', state: 'running'
+  })
+  expect(lines(session.getState())).toEqual([
+    'user: Kept.', 'assistant: Working [streaming]', 'user: Lost. [failed]'
+  ])
+})
+
+it('renumbers a prompt sent while an earlier one is still waiting when that one is refused', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', []))
+  const refused = Promise.withResolvers<unknown>()
+  let calls = 0
+  fake.answer('prompt.submit', () => (++calls === 1 ? refused.promise : { admission_id: 'a1' }))
+
+  const first = session.send('Lost.')
+  await session.send('Kept.')
+  refused.reject(new Error('refused'))
+  await first
+  const settled = session.getState().transcript.items
+  expect(settled.map(item => item.id)).toEqual(['u:local:0', 'u:local:1'])
+  expect(settled[1]).toMatchObject({ kind: 'user', id: 'u:local:1', ordinal: 0, status: undefined })
+
+  fake.answer('session.resume', () => snapshot('run-1', [{ role: 'user', text: 'Kept.' }]))
+  fake.resync(['run-1'])
+  await vi.waitFor(() => expect(session.getState().transcript.items.map(item => item.id)).toEqual([
+    'u:local:1', 'u:local:0'
+  ]))
+  expect(session.getState().transcript.items[0]).toMatchObject({ kind: 'user', id: 'u:local:1', text: 'Kept.' })
+})
+
 it('clears the shown sessions when the session closes', async () => {
   const { session, platform } = setup()
   const close = session.open(testHost.id, STORED)

@@ -404,16 +404,25 @@ it('R62: a drop during a delegation keeps each task and its place', async () => 
   expect(json(dropped)).toEqual(json(withoutDrop))
 })
 
-it('R62: a drop past the host’s grace rebuilds the turn from the stored rows', async () => {
+it('R62: a drop past the host’s grace rebuilds the turn from the snapshot', async () => {
   const harness = setup()
   await started(harness)
   harness.deliver(start)
-  finishTurn(harness, { deltas: true, toolStart: true, toolDone: true })
-  expect(onlyTurn(harness.items()).state).toBe('complete')
-
-  // The ring is gone: the replay replays nothing, and the snapshot's rows are the whole turn.
+  harness.deliver(delta('Checking the build. ', 2, 0))
+  // The socket stays down past the replay ring's grace: the host keeps the turn running, the
+  // client loses the delta, and the snapshot's inflight text is all that carries it.
+  harness.lose(delta('Almost there. ', 3, 23))
   harness.host.truncated = true
   await harness.reconnect()
+
+  const mid = harness.items()
+  expect(harness.host.missed).toHaveLength(1)
+  expect(mid.map(item => item.id)).toEqual(['u:local:0', 'u:local:0/turn/0'])
+  expect(replyOf(onlyTurn(mid))).toBe('Checking the build. Almost there. ')
+  expect(onlyTurn(mid).state).toBe('running')
+
+  finishTurn(harness, { toolStart: true, toolDone: true })
+  await harness.resync()
   const dropped = harness.items()
   harness.stop()
 

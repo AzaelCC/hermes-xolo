@@ -52,6 +52,8 @@ interface OpenSession {
   again: boolean
   /** Events and declined prompts that arrive while `session.resume` is answering. */
   buffer?: { events: GatewayEvent[]; declined: DeclinedPrompt[] }
+  /** How many prompts this screen sent, for `u:local:<n>` (§3.3): an id never changes. */
+  localPrompts: number
   closed: boolean
 }
 
@@ -223,7 +225,7 @@ export function createSessionStore(
       const { gateway, release } = connections.acquire(hostId)
       const open: OpenSession = {
         hostId, storedId: sessionId, gateway, detach: () => {}, release,
-        needsLoad: true, loading: false, again: false, closed: false
+        needsLoad: true, loading: false, again: false, localPrompts: 0, closed: false
       }
       current = open
       setState({ hostId, sessionId, status: 'loading', transcript: { items: [] }, running: false })
@@ -237,33 +239,46 @@ export function createSessionStore(
 
     /**
      * Sends a prompt; it shows as sending until the host admits it, and as failed if the host
-     * refuses it (§3.3, §4.4 rule 4). Its ordinal is its place among the session's user messages.
+     * refuses it (§3.3, §4.4 rule 4). Its ordinal is its place among the session's user messages: a
+     * refused prompt was never one, so it does not take a place.
      */
     async send(text: string): Promise<void> {
       const open = current
       const runtimeId = open?.runtimeId
       if (!open || runtimeId === undefined || !text.trim()) return
       const transcript = getState().transcript
-      const ordinal = transcript.items.filter((item): item is UserItem => item.kind === 'user').length
-      const id = `u:local:${ordinal}`
+      const ordinal = transcript.items.filter(
+        (item): item is UserItem => item.kind === 'user' && item.status !== 'failed'
+      ).length
+      const id = `u:local:${open.localPrompts++}`
       const item: UserItem = { kind: 'user', id, text, ordinal, status: 'sending' }
       setTranscript(open, { ...transcript, items: [...transcript.items, item] })
-      const markAs = (status: UserItem['status']) => {
+      const settle = (status: UserItem['status']) => {
         if (current !== open) return
         const drawn = getState().transcript
+        const at = drawn.items.findIndex(candidate => candidate.kind === 'user' && candidate.id === id)
+        if (at < 0) return
         setTranscript(open, {
           ...drawn,
-          items: drawn.items.map(candidate =>
-            candidate.kind === 'user' && candidate.id === id ? { ...candidate, status } : candidate)
+          items: drawn.items.map((candidate, index) => {
+            if (candidate.kind !== 'user') return candidate
+            if (index === at) return { ...candidate, status }
+            // The host never stored the refused prompt, so the prompts sent after it move up one
+            // place: the next repaint must still match them to their rows by ordinal (§3.3).
+            if (status === 'failed' && index > at && candidate.rowId === undefined && candidate.status !== 'failed') {
+              return { ...candidate, ordinal: candidate.ordinal - 1 }
+            }
+            return candidate
+          })
         })
       }
       try {
         await open.gateway.request('prompt.submit', {
           session_id: runtimeId, text, submission_id: options.randomId()
         })
-        markAs(undefined)
+        settle(undefined)
       } catch {
-        markAs('failed')
+        settle('failed')
       }
     }
   }
