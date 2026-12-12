@@ -172,6 +172,45 @@ describe('scroll containers', () => {
   it('leaves one that cannot scroll without a snapshot, so it fails closed', () => {
     expect(read('auto', 100)).toMatchObject({ indicator: null })
   })
+
+  it('captures a mounted scroller when added children make it overflow', () => {
+    let style = restStyle('auto')
+    // Mounted but not overflowing at capture time, so scrolls() leaves it alone.
+    const scroller = {
+      parentElement: null,
+      nodeType: 1,
+      tagName: 'DIV',
+      textContent: '',
+      scrollHeight: 100,
+      clientHeight: 100,
+      scrollWidth: 100,
+      clientWidth: 100,
+      closest: () => null,
+      getAttribute: () => null,
+      matches: () => false
+    }
+    let notify: ((records: unknown[]) => void) | undefined
+    const page = createContext({
+      document: {
+        querySelectorAll: (query: string) => query === '*' ? [scroller] : [],
+        activeElement: scroller
+      },
+      getComputedStyle: () => style,
+      MutationObserver: class {
+        constructor(callback: (records: unknown[]) => void) { notify = callback }
+        observe(): void {}
+      },
+      Node: { ELEMENT_NODE: 1 },
+      window: {}
+    })
+
+    runInContext(CAPTURE_REST, page)
+    // A child grows the mounted scroller, so a record's target is the scroller itself.
+    scroller.scrollHeight = 400
+    notify?.([{ addedNodes: [], target: scroller }])
+    style = focusedStyle('auto')
+    expect(runInContext(READ_STOP, page)).toMatchObject({ element: 'div', indicator: 'ring' })
+  })
 })
 
 describe('walkExitCode', () => {
