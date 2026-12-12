@@ -15,12 +15,15 @@ const ID_BYTES = 16
 
 export interface PreviewPages {
   /**
-   * Registers one page and returns the URL that serves it. Anything but a string of at most
-   * 2 MB is refused: this is the renderer's input, and agent-written content lives beside it.
+   * Registers one page for the webContents that owns it and returns the URL that serves it.
+   * Anything but a string of at most 2 MB is refused: this is the renderer's input, and
+   * agent-written content lives beside it.
    */
-  register(html: unknown): string
+  register(owner: number, html: unknown): string
   /** Stops serving a URL this registry returned. Any other value is ignored, so release is safe twice. */
   release(url: unknown): void
+  /** Drops every page a webContents registered, when it reloads, crashes or is destroyed. */
+  releaseAll(owner: number): void
   /** The page a `xolo-preview` request asks for, or `null` for anything else. */
   page(requestUrl: string): string | null
 }
@@ -36,17 +39,18 @@ export interface PreviewPagesOptions {
  * §6.7). The page's bytes never touch the disk.
  */
 export function createPreviewPages(options: PreviewPagesOptions = {}): PreviewPages {
-  const pages = new Map<string, string>()
+  const pages = new Map<string, { owner: number; html: string }>()
   const createId = options.createId ?? newPreviewId
 
   return {
-    register(html) {
+    register(owner, html) {
       if (typeof html !== 'string' || Buffer.byteLength(html, 'utf8') > PREVIEW_HTML_MAX_BYTES) {
         throw new Error('Invalid preview page')
       }
+      // 128 random bits make a collision negligible; only a pinned test id can repeat, hence the loop.
       let id = createId()
       while (pages.has(id)) id = createId()
-      pages.set(id, html)
+      pages.set(id, { owner, html })
       return `${PREVIEW_ORIGIN}/${id}`
     },
 
@@ -55,9 +59,15 @@ export function createPreviewPages(options: PreviewPagesOptions = {}): PreviewPa
       if (id !== null) pages.delete(id)
     },
 
+    releaseAll(owner) {
+      for (const [id, page] of pages) {
+        if (page.owner === owner) pages.delete(id)
+      }
+    },
+
     page(requestUrl) {
       const id = previewId(requestUrl)
-      return id === null ? null : pages.get(id) ?? null
+      return id === null ? null : pages.get(id)?.html ?? null
     }
   }
 }

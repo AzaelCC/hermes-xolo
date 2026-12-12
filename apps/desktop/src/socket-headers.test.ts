@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HostSession, Secret, type HostConfig } from '@xolo/hermes-client/host'
 import { FakeTransport, MemorySecretStore } from '@xolo/hermes-client/testing'
+import { APP_ORIGIN } from './app-protocol'
 import {
   SOCKET_HEADERS_TTL_MS, SocketHeaderRegistry, socketEndpoint, upgradeHeaders, type UpgradeDetails
 } from './socket-headers'
@@ -10,7 +11,14 @@ const APP = 7
 const BASE = { 'User-Agent': 'Chromium', Upgrade: 'websocket' }
 
 function upgrade(url: string, overrides: Partial<UpgradeDetails> = {}): UpgradeDetails {
-  return { url, resourceType: 'webSocket', webContentsId: APP, requestHeaders: { ...BASE }, ...overrides }
+  return {
+    url,
+    resourceType: 'webSocket',
+    webContentsId: APP,
+    initiatorOrigin: APP_ORIGIN,
+    requestHeaders: { ...BASE },
+    ...overrides
+  }
 }
 
 const isApp = (id: number) => id === APP
@@ -68,7 +76,9 @@ describe('upgradeHeaders', () => {
   it.each<[string, Partial<UpgradeDetails>]>([
     ['another window or page', { webContentsId: 99 }],
     ['no window', { webContentsId: undefined }],
-    ['a request that is not a WebSocket', { resourceType: 'xhr' }]
+    ['a request that is not a WebSocket', { resourceType: 'xhr' }],
+    ['a sandboxed preview frame, whose origin is opaque', { initiatorOrigin: 'null' }],
+    ['a request with no initiator origin', { initiatorOrigin: undefined }]
   ])('adds nothing for %s, and keeps the registration', async (_name, overrides) => {
     const registry = new SocketHeaderRegistry()
     await registry.register(ENDPOINT, { 'X-Secret': 'secret' })

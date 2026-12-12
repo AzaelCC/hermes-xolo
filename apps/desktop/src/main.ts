@@ -124,7 +124,7 @@ async function serveTrustedHalf(): Promise<void> {
   // itself: the renderer is where agent-written content lives (design 0005 §6.7).
   ipcMain.handle(REGISTER_PREVIEW_CHANNEL, (event, html: unknown) => {
     if (!fromApp(event)) throw new Error('Refused')
-    return previews.register(html)
+    return previews.register(event.sender.id, html)
   })
   ipcMain.handle(RELEASE_PREVIEW_CHANNEL, (event, url: unknown) => {
     if (!fromApp(event)) throw new Error('Refused')
@@ -155,7 +155,17 @@ async function openWindow(): Promise<BrowserWindow> {
   const contents = win.webContents
   const id = contents.id
   appContents.set(id, contents)
-  contents.once('destroyed', () => { appContents.delete(id) })
+  // A renderer that reloads, crashes or closes can no longer release its preview pages, so main
+  // drops them: a page must not outlive the frame that registered it (design 0005 §6.7).
+  const forgetPreviews = () => { previews.releaseAll(id) }
+  contents.once('destroyed', () => {
+    appContents.delete(id)
+    forgetPreviews()
+  })
+  contents.on('render-process-gone', forgetPreviews)
+  contents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) forgetPreviews()
+  })
   // The app never navigates away from itself or opens windows; links open in the browser later.
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   contents.on('will-navigate', event => {
