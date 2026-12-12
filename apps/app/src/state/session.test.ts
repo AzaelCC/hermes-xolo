@@ -4,7 +4,8 @@ import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { fakePlatform, type FakeGateway } from '../testing/fake-gateway'
 import { createConnectionsStore } from './connections'
 import { DECLINED_NOTICE } from './prompts'
-import { createSessionStore, HOST_ERROR_NOTICE, LOAD_FAILED_NOTICE, REPLY_FAILED_NOTICE } from './session'
+import { createSessionStore, LOAD_FAILED_NOTICE } from './session'
+import type { TurnItem } from '../transcript/model'
 
 const STORED = 'stored-1'
 
@@ -33,11 +34,24 @@ function setup() {
 const delta = (sessionId: string, text: string, offset?: number, seq?: number): GatewayEvent =>
   ({ type: 'message.delta', session_id: sessionId, seq, payload: { text, turn_id: 't1', segment: 0, offset } })
 
+/** A turn's reply as the plain-text screen draws it: its text parts, joined. */
+const replyOf = (turn: TurnItem): string =>
+  turn.parts.flatMap(part => part.kind === 'text' ? [part.text] : []).join('')
+
 /** What the transcript shows, as `role: text [status]` lines and notices. */
 function lines(state: ReturnType<ReturnType<typeof setup>['session']['getState']>): string[] {
-  return state.items.map(item => item.kind === 'notice'
-    ? `! ${item.text}`
-    : `${item.role}: ${item.text}${item.status ? ` [${item.status}]` : ''}`)
+  return state.transcript.items.flatMap(item => {
+    switch (item.kind) {
+      case 'notice':
+        return [`! ${item.text}`]
+      case 'user':
+        return [`user: ${item.text}${item.status ? ` [${item.status}]` : ''}`]
+      case 'turn':
+        return [`assistant: ${replyOf(item)}${item.state === 'running' ? ' [streaming]' : ''}`]
+      default:
+        return []
+    }
+  })
 }
 
 async function opened(gateway: FakeGateway, answer: () => unknown) {
@@ -55,7 +69,7 @@ it('loads the session once connected, adopts its runtime id and paints the trans
 
   await opened(fake, () => snapshot('run-1', [
     { role: 'user', text: 'Count to three.' },
-    { role: 'assistant', content: [{ type: 'text', text: 'One, two, three.' }] },
+    { role: 'assistant', text: 'One, two, three.' },
     { role: 'tool', text: 'ignored' },
     { role: 'assistant', text: '' }
   ]))
@@ -84,9 +98,14 @@ it('streams a reply, drops chunks sent again and takes the completed text', asyn
   expect(lines(session.getState())).toEqual(['assistant: Hello, world.'])
   expect(session.getState().running).toBe(false)
 
+  // A failed turn says so in the model; an error outside a turn is the session's own notice.
+  fake.emit({ type: 'message.start', session_id: 'run-1', payload: { turn_id: 't2' } })
   fake.emit({ type: 'message.complete', session_id: 'run-1', payload: { text: '', status: 'error', error: 'boom' } })
-  fake.emit({ type: 'error', session_id: 'run-1', payload: { message: 'boom' } })
-  expect(lines(session.getState()).slice(1)).toEqual([`! ${REPLY_FAILED_NOTICE}`, `! ${HOST_ERROR_NOTICE}`])
+  expect(session.getState().transcript.items.at(-1)).toMatchObject({
+    kind: 'turn', state: 'failed', error: { message: 'boom' }
+  })
+  fake.emit({ type: 'error', session_id: 'run-1', payload: { message: 'the host said so' } })
+  expect(lines(session.getState()).at(-1)).toBe('! the host said so')
 })
 
 it('repaints from session.resume on a resync and adopts the new runtime id', async () => {
@@ -251,6 +270,9 @@ it('submits a prompt to the runtime session and marks it until the host admits i
 
   const sent = session.send('Count to three.')
   expect(lines(session.getState())).toEqual(['user: Count to three. [sending]'])
+  expect(session.getState().transcript.items.at(-1)).toMatchObject({
+    kind: 'user', id: 'u:local:0', ordinal: 0, status: 'sending'
+  })
   expect(fake.request).toHaveBeenLastCalledWith('prompt.submit',
     { session_id: 'run-1', text: 'Count to three.', submission_id: 'id-1' })
   admitted.resolve({ admission_id: 'a1' })
@@ -270,9 +292,9 @@ it('clears the shown sessions when the session closes', async () => {
 
   close()
   expect(fake.gateway.setShownSessions).toHaveBeenLastCalledWith([])
-  expect(session.getState()).toEqual({ status: 'idle', items: [], running: false })
+  expect(session.getState()).toEqual({ status: 'idle', transcript: { items: [] }, running: false })
   fake.emit(delta('run-1', 'late', 0))
-  expect(session.getState().items).toEqual([])
+  expect(session.getState().transcript.items).toEqual([])
 })
 
 it('keeps notices in place across a repaint and drops a prompt the host already stored', async () => {
