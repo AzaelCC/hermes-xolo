@@ -123,6 +123,42 @@ it.each([true, false])('requires a changed edge on the input or its designated c
   expect(runInContext(READ_STOP, page)).toMatchObject({ indicator: 'edge' })
 })
 
+it('snapshots a scroll container Chromium makes a tab stop of its own', () => {
+  const rest = {
+    outlineStyle: 'none', outlineWidth: '0px', outlineColor: 'transparent',
+    borderTopColor: 'transparent', borderTopWidth: '0px', boxShadow: 'none',
+    overflowX: 'visible', overflowY: 'auto'
+  }
+  const focused = {
+    ...rest, outlineStyle: 'solid', outlineWidth: '2px', outlineColor: 'rgb(125, 196, 188)',
+    outlineOffset: '2px'
+  }
+  let style = rest
+  const scroller = {
+    parentElement: null,
+    tagName: 'DIV',
+    textContent: '',
+    scrollHeight: 400,
+    clientHeight: 100,
+    scrollWidth: 100,
+    clientWidth: 100,
+    closest: () => null,
+    getAttribute: () => null,
+    // No tabindex: Chromium focuses it implicitly.
+    matches: () => false
+  }
+  const page = createContext({
+    document: { querySelectorAll: () => [scroller], activeElement: scroller },
+    getComputedStyle: () => style,
+    MutationObserver: class { observe() {} },
+    window: {}
+  })
+
+  runInContext(CAPTURE_REST, page)
+  style = focused
+  expect(runInContext(READ_STOP, page)).toMatchObject({ element: 'div', indicator: 'ring' })
+})
+
 describe('walkExitCode', () => {
   it('is 0 when nothing failed and 1 otherwise', () => {
     expect(walkExitCode({ text: '', stops: 2, failures: 0 })).toBe(0)
