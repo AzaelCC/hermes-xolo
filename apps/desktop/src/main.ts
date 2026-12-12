@@ -163,9 +163,10 @@ async function openWindow(): Promise<BrowserWindow> {
     forgetPreviews()
   })
   contents.on('render-process-gone', forgetPreviews)
-  contents.on('did-start-navigation', details => {
-    if (details.isMainFrame && !details.isSameDocument) forgetPreviews()
-  })
+  // Only a committed main-frame navigation (a reload included) replaces the document that owned
+  // the pages. `will-navigate` cancels a click on an external link after `did-start-navigation`,
+  // so that earlier event would drop live pages while their frames are still showing.
+  contents.on('did-navigate', forgetPreviews)
   // The app never navigates away from itself or opens windows; links open in the browser later.
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   contents.on('will-navigate', event => {
