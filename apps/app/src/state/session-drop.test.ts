@@ -211,6 +211,15 @@ function setup(): Harness {
 /** The items as plain JSON, so a comparison includes every id. */
 const json = (items: readonly TranscriptItem[]): unknown => JSON.parse(JSON.stringify(items))
 
+/** The items without a turn's end time (see the past-the-grace drop test). */
+const withoutEndTime = (items: readonly TranscriptItem[]): TranscriptItem[] =>
+  items.map(item => {
+    if (item.kind !== 'turn') return item
+    const copy: TurnItem = { ...item }
+    delete copy.endedAt
+    return copy
+  })
+
 const replyOf = (turn: TurnItem): string =>
   turn.parts.flatMap(part => part.kind === 'text' ? [part.text] : []).join('')
 
@@ -404,26 +413,32 @@ it('R62: a drop during a delegation keeps each task and its place', async () => 
   expect(json(dropped)).toEqual(json(withoutDrop))
 })
 
-it('R62: a drop past the host’s grace rebuilds the turn from the snapshot', async () => {
+it('R62: a drop past the host’s grace rebuilds the turn from the stored rows', async () => {
   const harness = setup()
   await started(harness)
   harness.deliver(start)
   harness.deliver(delta('Checking the build. ', 2, 0))
-  // The socket stays down past the replay ring's grace: the host keeps the turn running, the
-  // client loses the delta, and the snapshot's inflight text is all that carries it.
-  harness.lose(delta('Almost there. ', 3, 23))
+  harness.deliver(delta('Almost there. ', 3, 23))
+  harness.deliver(TOOL)
+  // The socket stays down for the rest of the turn and the replay ring is gone: only the stored
+  // rows can bring the reply back.
+  harness.lose(PROGRESS)
+  harness.lose(TOOL_DONE)
+  harness.lose(REPLY)
+  harness.lose(COMPLETE)
   harness.host.truncated = true
   await harness.reconnect()
 
-  const mid = harness.items()
-  expect(harness.host.missed).toHaveLength(1)
-  expect(mid.map(item => item.id)).toEqual(['u:local:0', 'u:local:0/turn/0'])
-  expect(replyOf(onlyTurn(mid))).toBe('Checking the build. Almost there. ')
-  expect(onlyTurn(mid).state).toBe('running')
-
-  finishTurn(harness, { toolStart: true, toolDone: true })
-  await harness.resync()
   const dropped = harness.items()
+  expect(harness.host.missed).toHaveLength(4)
+  expect(dropped.map(item => item.id)).toEqual(['u:local:0', 'u:local:0/turn/0'])
+  const rebuilt = onlyTurn(dropped)
+  expect(rebuilt).toMatchObject({ id: 'u:local:0/turn/0', turnId: 't1', state: 'complete' })
+  expect(rebuilt.parts.map(part => part.id)).toEqual([
+    'u:local:0/turn/0/text/0', 'tool:call-1', 'u:local:0/turn/0/text/1'
+  ])
+  expect(replyOf(rebuilt)).toBe('Checking the build. Almost there. All green.')
+  expect(rebuilt.parts[1]).toMatchObject({ kind: 'tool', id: 'tool:call-1', state: 'done' })
   harness.stop()
 
   const clean = setup()
@@ -434,7 +449,10 @@ it('R62: a drop past the host’s grace rebuilds the turn from the snapshot', as
   const withoutDrop = clean.items()
   clean.stop()
 
-  expect(onlyTurn(dropped).state).toBe('complete')
-  expect(onlyTurn(dropped).parts.at(-2)).toMatchObject({ kind: 'tool', id: 'tool:call-1', state: 'done' })
-  expect(json(dropped)).toEqual(json(withoutDrop))
+  // A turn this client never saw finish has no end time: §4.4 rule 2 copies a turn's timings only
+  // from one already drawn, and the snapshot carries none. Every other field, ids included, is equal.
+  expect(onlyTurn(dropped).endedAt).toBeUndefined()
+  expect(onlyTurn(withoutDrop).endedAt).toBe(NOW)
+  expect(json(withoutEndTime(dropped))).toEqual(json(withoutEndTime(withoutDrop)))
 })
+
