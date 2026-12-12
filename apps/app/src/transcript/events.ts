@@ -118,6 +118,26 @@ function nextNoticeId(items: readonly TranscriptItem[]): string {
   return `notice:${nextNoticeNumber(items)}`
 }
 
+/**
+ * The state with a notice the store adds itself, after the items: a refresh that failed, a prompt
+ * Phase 0 declines (design 0002 §7.7). Not every such notice is an event: a declined prompt and a
+ * failed reload are the store's to report (docs/ARCHITECTURE.md).
+ */
+export function addNotice(
+  state: TranscriptState,
+  tone: NoticeItem['tone'],
+  text: string
+): TranscriptState {
+  const item: NoticeItem = { kind: 'notice', id: nextNoticeId(state.items), tone, text }
+  return { ...state, items: [...state.items, item] }
+}
+
+/** The state without its notices that say `text`: a refresh's failure notice ends at the next success. */
+export function dropNotice(state: TranscriptState, text: string): TranscriptState {
+  const items = state.items.filter(item => item.kind !== 'notice' || item.text !== text)
+  return items.length === state.items.length ? state : { ...state, items }
+}
+
 /** Seals every text part still streaming: a tool row, an interim or the turn's end closes it. */
 function sealedText(parts: TurnPart[]): TurnPart[] {
   let changed = false
@@ -731,13 +751,7 @@ function onError(state: TranscriptState, payload: unknown): TranscriptState {
   if (liveTurn(state) !== undefined) return state
   const message = textOf(fieldsOf(payload).message)
   if (message === undefined) return state
-  const item: NoticeItem = {
-    kind: 'notice',
-    id: nextNoticeId(state.items),
-    tone: 'warning',
-    text: message
-  }
-  return { ...state, items: [...state.items, item] }
+  return addNotice(state, 'warning', message)
 }
 
 /**

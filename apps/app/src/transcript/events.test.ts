@@ -1,6 +1,6 @@
 import type { GatewayEvent } from '@xolo/hermes-client/gateway'
 import { expect, it } from 'vitest'
-import { applyEvent } from './events'
+import { addNotice, applyEvent, dropNotice } from './events'
 import type { TranscriptState, TurnItem } from './model'
 
 const at = 1_700_000_000_000
@@ -598,4 +598,18 @@ it('ends the guess at a delta that follows a call, and at an interim', () => {
   const sealed = apply(guessed('One, '), frame('message.interim', { turn_id: 't1', segment: 0 }))
   expect(sealed.openTurn!.guessed).toBeUndefined()
   expect(sealed.openTurn!.sealed).toBe(true)
+})
+
+it('adds the store’s own notices, keeping their ids, and drops them by text', () => {
+  const added = addNotice(empty, 'warning', 'Xolo could not refresh this session.')
+  expect(added.items).toEqual([
+    { kind: 'notice', id: 'notice:0', tone: 'warning', text: 'Xolo could not refresh this session.' }
+  ])
+  const second = addNotice(added, 'info', 'Earlier messages were compacted.')
+  expect(second.items.map(item => item.id)).toEqual(['notice:0', 'notice:1'])
+
+  expect(dropNotice(second, 'Another notice.')).toBe(second)
+  expect(dropNotice(second, 'Xolo could not refresh this session.').items).toEqual([
+    { kind: 'notice', id: 'notice:1', tone: 'info', text: 'Earlier messages were compacted.' }
+  ])
 })
