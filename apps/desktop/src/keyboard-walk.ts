@@ -150,6 +150,11 @@ export const CAPTURE_REST = `
         for (const child of node.querySelectorAll(selector)) capture(child)
         for (const child of node.querySelectorAll('*')) if (scrolls(child)) capture(child)
       }
+      // A scroller already in the page starts to overflow when a child grows it, so a mutation
+      // does not have to add the scroller itself. (A false FAIL, never a false PASS, if missed.)
+      for (let ancestor = record.target; ancestor; ancestor = ancestor.parentElement) {
+        if (ancestor.nodeType === Node.ELEMENT_NODE && scrolls(ancestor)) capture(ancestor)
+      }
     }
   })
   observer.observe(document.documentElement, { childList: true, subtree: true })

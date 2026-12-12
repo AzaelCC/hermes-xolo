@@ -123,40 +123,55 @@ it.each([true, false])('requires a changed edge on the input or its designated c
   expect(runInContext(READ_STOP, page)).toMatchObject({ indicator: 'edge' })
 })
 
-it('snapshots a scroll container Chromium makes a tab stop of its own', () => {
-  const rest = {
+describe('scroll containers', () => {
+  const restStyle = (overflowY: string) => ({
     outlineStyle: 'none', outlineWidth: '0px', outlineColor: 'transparent',
     borderTopColor: 'transparent', borderTopWidth: '0px', boxShadow: 'none',
-    overflowX: 'visible', overflowY: 'auto'
-  }
-  const focused = {
-    ...rest, outlineStyle: 'solid', outlineWidth: '2px', outlineColor: 'rgb(125, 196, 188)',
-    outlineOffset: '2px'
-  }
-  let style = rest
-  const scroller = {
-    parentElement: null,
-    tagName: 'DIV',
-    textContent: '',
-    scrollHeight: 400,
-    clientHeight: 100,
-    scrollWidth: 100,
-    clientWidth: 100,
-    closest: () => null,
-    getAttribute: () => null,
-    // No tabindex: Chromium focuses it implicitly.
-    matches: () => false
-  }
-  const page = createContext({
-    document: { querySelectorAll: () => [scroller], activeElement: scroller },
-    getComputedStyle: () => style,
-    MutationObserver: class { observe() {} },
-    window: {}
+    overflowX: 'visible', overflowY
+  })
+  const focusedStyle = (overflowY: string) => ({
+    ...restStyle(overflowY), outlineStyle: 'solid', outlineWidth: '2px',
+    outlineColor: 'rgb(125, 196, 188)', outlineOffset: '2px'
   })
 
-  runInContext(CAPTURE_REST, page)
-  style = focused
-  expect(runInContext(READ_STOP, page)).toMatchObject({ element: 'div', indicator: 'ring' })
+  function read(overflowY: string, scrollHeight: number): unknown {
+    let style = restStyle(overflowY)
+    const scroller = {
+      parentElement: null,
+      tagName: 'DIV',
+      textContent: '',
+      scrollHeight,
+      clientHeight: 100,
+      scrollWidth: 100,
+      clientWidth: 100,
+      closest: () => null,
+      getAttribute: () => null,
+      // No tabindex: Chromium makes it focusable on its own.
+      matches: () => false
+    }
+    const page = createContext({
+      // Honour the selector: only the all-elements query returns the scroller.
+      document: {
+        querySelectorAll: (query: string) => query === '*' ? [scroller] : [],
+        activeElement: scroller
+      },
+      getComputedStyle: () => style,
+      MutationObserver: class { observe() {} },
+      window: {}
+    })
+
+    runInContext(CAPTURE_REST, page)
+    style = focusedStyle(overflowY)
+    return runInContext(READ_STOP, page)
+  }
+
+  it('captures one that overflows, so its focus ring counts', () => {
+    expect(read('auto', 400)).toMatchObject({ element: 'div', indicator: 'ring' })
+  })
+
+  it('leaves one that cannot scroll without a snapshot, so it fails closed', () => {
+    expect(read('auto', 100)).toMatchObject({ indicator: null })
+  })
 })
 
 describe('walkExitCode', () => {
