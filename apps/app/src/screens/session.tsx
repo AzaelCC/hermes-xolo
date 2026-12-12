@@ -74,7 +74,12 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
       )}
     >
       {bar && (
-        <ConnectionBar tone={bar.tone} message={bar.text} busy={bar.kind === 'connecting'}>
+        <ConnectionBar
+          tone={bar.tone}
+          message={bar.text}
+          announcement={bar.announcement}
+          busy={bar.kind === 'connecting'}
+        >
           {bar.action === 'retry' && (
             <Button title="Retry now" variant="quiet" onPress={() => connections.current(host.id)?.wake()} />
           )}

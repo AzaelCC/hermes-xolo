@@ -15,7 +15,13 @@ export type ConnectionBarAction = 'retry' | 'signIn'
 export interface ConnectionBarView {
   kind: ConnectionBarKind
   tone: ConnectionBarTone
+  /** The visible row, countdown included. */
   text: string
+  /**
+   * What the live region says. It stays the same while a countdown ticks, so a screen reader
+   * hears the row change rather than every second.
+   */
+  announcement: string
   action?: ConnectionBarAction
 }
 
@@ -37,7 +43,9 @@ export interface ConnectionBarInput {
 export const CONNECTING_DELAY_MS = 1_000
 
 const retrying = (hostName: string, text: string): ConnectionBarView => ({
-  kind: 'reconnecting', tone: 'warning', text, action: 'retry'
+  kind: 'reconnecting', tone: 'warning', text,
+  // The same announcement while waiting and while the next dial runs, so only the row changes.
+  announcement: `Can’t reach ${hostName}. Retrying.`, action: 'retry'
 })
 
 /** How many seconds `waiting` still has to go, rounded up, never below zero. */
@@ -58,11 +66,10 @@ export function connectionBar({
   if (connection.kind === 'open' || connection.kind === 'idle' || connection.kind === 'stopped') {
     return undefined
   }
-  if (online === false) return { kind: 'offline', tone: 'warning', text: 'Offline.' }
+  if (online === false) return { kind: 'offline', tone: 'warning', text: 'Offline.', announcement: 'Offline.' }
   if (connection.kind === 'signInRequired') {
-    return {
-      kind: 'signInRequired', tone: 'danger', text: `${hostName} needs you to sign in again.`, action: 'signIn'
-    }
+    const text = `${hostName} needs you to sign in again.`
+    return { kind: 'signInRequired', tone: 'danger', text, announcement: text, action: 'signIn' }
   }
   if (connection.kind === 'waiting') {
     const seconds = retrySeconds(retryAt ?? now + connection.retryInMs, now)
@@ -72,7 +79,8 @@ export function connectionBar({
   // A connection after a drop, or a rebuilt one, is reconnecting even before the session loaded.
   if (loaded || connection.attempt > 1) return retrying(hostName, `Can’t reach ${hostName}. Retrying…`)
   if (connectingAt !== undefined && now - connectingAt >= CONNECTING_DELAY_MS) {
-    return { kind: 'connecting', tone: 'info', text: `Connecting to ${hostName}…` }
+    const text = `Connecting to ${hostName}…`
+    return { kind: 'connecting', tone: 'info', text, announcement: text }
   }
   return undefined
 }

@@ -78,7 +78,7 @@ export function createLifecycle(
       }
     },
     network(isConnected) {
-      // The session's bar says "Offline." even while the connections are stopped.
+      // The bar learns the network even while the connections are stopped, ready for the screen.
       connections.network(isConnected)
       const returned = connected === false && isConnected
       connected = isConnected

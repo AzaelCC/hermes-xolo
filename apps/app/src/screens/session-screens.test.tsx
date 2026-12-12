@@ -164,7 +164,7 @@ it('streams the reply, sends a message and shows a declined approval', async () 
   expect(screen.getByText(/can’t answer approvals yet/)).toBeOnTheScreen()
 
   await act(() => fake.drop())
-  expect(screen.getByText('Can’t reach Test host. Retrying in 1\u00A0s.')).toBeOnTheScreen()
+  expect(screen.getByText('Can’t reach Test host. Retrying in 1\u00A0s.', { includeHiddenElements: true })).toBeOnTheScreen()
   await fireEvent.press(button('Retry now'))
   expect(fake.gateway.wake).toHaveBeenCalledOnce()
   await fireEvent.changeText(screen.getByLabelText('Message'), 'Offline.')
@@ -206,10 +206,35 @@ it('counts a waiting retry down every second', async () => {
     await act(() => fake.setState({
       kind: 'waiting', retryInMs: 8_000, last: { kind: 'networkLost', cause: 'test' }
     }))
-    expect(screen.getByText('Can’t reach Test host. Retrying in 8\u00A0s.')).toBeOnTheScreen()
+    expect(screen.getByText('Can’t reach Test host. Retrying in 8\u00A0s.', { includeHiddenElements: true })).toBeOnTheScreen()
 
     await act(() => { vi.advanceTimersByTime(1_000) })
-    expect(screen.getByText('Can’t reach Test host. Retrying in 7\u00A0s.')).toBeOnTheScreen()
+    expect(screen.getByText('Can’t reach Test host. Retrying in 7\u00A0s.', { includeHiddenElements: true })).toBeOnTheScreen()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('starts a retry countdown from the real clock, not the last time it ticked', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 0, 0))
+    const { platform } = await mount(
+      <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={vi.fn()} />
+    )
+    const fake = platform.latest()
+    fake.answer('session.resume', () => ({ session_id: 'run-1', stored_session_id: 'stored-1', running: false, messages: [] }))
+    await act(() => fake.open())
+    expect(await screen.findByText('No messages yet.')).toBeOnTheScreen()
+
+    // The clock stopped when the session opened; time moves on while nothing needs it.
+    await act(() => { vi.advanceTimersByTime(5 * 60_000) })
+    await act(() => fake.setState({
+      kind: 'waiting', retryInMs: 1_000, last: { kind: 'networkLost', cause: 'test' }
+    }))
+    expect(screen.getByText('Can’t reach Test host. Retrying in 1\u00A0s.', { includeHiddenElements: true }))
+      .toBeOnTheScreen()
+    expect(screen.queryByText('Can’t reach Test host. Retrying in 301\u00A0s.', { includeHiddenElements: true })).toBeNull()
   } finally {
     vi.useRealTimers()
   }
@@ -220,14 +245,14 @@ it('says offline when the platform has no network, with the bar as the send reas
     <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={vi.fn()} />
   )
   await act(() => platform.lifecycle().network(false))
-  expect(screen.getByText('Offline.')).toBeOnTheScreen()
+  expect(screen.getByRole('status', { name: 'Offline.' })).toBeOnTheScreen()
 
   await fireEvent.changeText(screen.getByLabelText('Message'), 'Offline.')
   expect(button('Send')).toBeDisabled()
   expect(button('Send')).toHaveProp('accessibilityHint', 'Offline.')
 
   await act(() => platform.lifecycle().network(true))
-  expect(screen.queryByText('Offline.')).toBeNull()
+  expect(screen.queryByRole('status', { name: 'Offline.' })).toBeNull()
 })
 
 it('shows sign-in needed as an alert and opens the sign-in screen', async () => {
