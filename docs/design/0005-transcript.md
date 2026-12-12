@@ -272,7 +272,7 @@ export function itemsFromHistory(rows: readonly TranscriptMessage[], start: Hist
 | Row | Becomes |
 |---|---|
 | `role: 'user'` | A `UserItem`, with `row_id` and `timestamp` |
-| `role: 'assistant'` | Parts of the current turn, starting one if the previous item is not a turn: a `ReasoningPart` from its `reasoning`, `reasoning_content` or `reasoning_details` sidecar (the first that yields text; Hermes Desktop's `reasoningTextFromDetails` reads the last), then a `TextPart` from its `text` |
+| `role: 'assistant'` | Parts of the current turn, starting one if the previous item is not a turn: a `ReasoningPart` from its `reasoning`, `reasoning_content` or `reasoning_details` sidecar (the first that yields text; the last is parsed as Hermes Desktop's `reasoningTextFromDetails` does), then a `TextPart` from its `text` |
 | `role: 'assistant'`, `display_kind: 'failed_turn'` | The current turn's `state: 'failed'` and `error.message` (`agent/turn_failure_copy.py`) |
 | `role: 'tool'` | A `ToolPart` in the current turn: `tool_call_id`, `name`, `context`, `args`, `labels`. Done, since it is stored |
 | A row whose `display_metadata.plugin_card` is an object | A `PluginCardItem` |
