@@ -352,6 +352,18 @@ Not built yet; the shape below is the plan.
   payload. The command writes one verified file under `apps/desktop/dist/release/`.
   [Design 0009 §4](design/0009-first-pre-release.md#4-desktop-packages).
 
+## Release pipeline
+
+- `release.yml` starts only on a `v*` tag push and only in the upstream repository. Its `prepare`
+  job checks that the tag's commit is in `main`'s history, writes `release-metadata.json` with
+  `release-metadata.mjs`, and names the four artifacts to download in the run summary. The three
+  desktop builds and the Android build package that commit, each on its own runner, and upload one
+  artifact named after its target, the tag and the commit.
+- `publish` waits on the `release-publish` approval and is the only job with write access. It
+  downloads this run's four artifacts and runs `release-publish.mjs`, which checks their names,
+  directories and digests against the metadata and the remote tag, then publishes the pre-release.
+  [Design 0009 §6](design/0009-first-pre-release.md#6-stage-and-publish).
+
 ## Testing
 
 - Vitest unit tests for everything platform-free: the client, the data layer, stores and
