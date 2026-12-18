@@ -405,6 +405,76 @@ it('reads a reasoning_content sidecar when reasoning is absent', () => {
   })
 })
 
+it('rebuilds a reasoning part from a row whose only reasoning is reasoning_details', () => {
+  const items = itemsFromHistory(
+    [
+      { role: 'user', text: 'Please', row_id: 1 },
+      {
+        role: 'assistant',
+        reasoning_details: [{ type: 'reasoning.text', text: 'Thinking', signature: 'signed' }],
+        row_id: 2
+      }
+    ],
+    atStart
+  )
+
+  expect(items[1]).toEqual({
+    kind: 'turn',
+    id: 'u:1/turn/0',
+    state: 'complete',
+    rowIds: [2],
+    parts: [
+      { kind: 'reasoning', id: 'u:1/turn/0/reasoning/0', text: 'Thinking', streaming: false }
+    ]
+  })
+})
+
+it('lets reasoning and reasoning_content win over reasoning_details', () => {
+  const items = itemsFromHistory(
+    [
+      { role: 'user', text: 'Please', row_id: 1 },
+      {
+        role: 'assistant',
+        text: 'Answer',
+        reasoning: 'From reasoning',
+        reasoning_content: 'From content',
+        reasoning_details: [{ type: 'reasoning.text', text: 'From details' }],
+        row_id: 2
+      },
+      {
+        role: 'assistant',
+        text: 'Again',
+        reasoning_content: 'Content wins',
+        reasoning_details: [{ type: 'reasoning.text', text: 'From details' }],
+        row_id: 3
+      }
+    ],
+    atStart
+  )
+
+  expect(items[1]).toMatchObject({
+    parts: [
+      { kind: 'reasoning', text: 'From reasoning' },
+      { kind: 'text', text: 'Answer' },
+      { kind: 'reasoning', text: 'Content wins' },
+      { kind: 'text', text: 'Again' }
+    ]
+  })
+})
+
+it('skips a row whose reasoning_details holds only unreadable or malformed details', () => {
+  const items = itemsFromHistory(
+    [
+      { role: 'user', text: 'Please', row_id: 1 },
+      { role: 'assistant', reasoning_details: [{ type: 'reasoning.encrypted', data: 'blob' }], row_id: 2 },
+      { role: 'assistant', reasoning_details: '{"broken', row_id: 3 }
+    ],
+    atStart
+  )
+
+  expect(items).toEqual([{ kind: 'user', id: 'u:1', text: 'Please', rowId: 1, ordinal: 0 }])
+})
+
 it('names a turn before any user message start/turn/0', () => {
   const items = itemsFromHistory([{ role: 'assistant', text: 'Welcome', row_id: 1 }], atStart)
 

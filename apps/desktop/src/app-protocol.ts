@@ -6,7 +6,8 @@ export const APP_ORIGIN = 'app://xolo'
 /**
  * The Content-Security-Policy for every app:// response. Scripts come only from the app itself.
  * react-native-web injects style tags, hence inline styles. The gateway socket is the renderer's
- * only connection; HTTP to a host goes through main (design 0001 §7).
+ * only connection; HTTP to a host goes through main (design 0001 §7). Only registered preview
+ * pages may be framed, from their own scheme, which carries no policy (design 0005 §6.7).
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -18,7 +19,8 @@ export const CONTENT_SECURITY_POLICY = [
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
-  "frame-ancestors 'none'"
+  "frame-ancestors 'none'",
+  "frame-src xolo-preview:"
 ].join('; ')
 
 /** Whether a frame showing `url` is the app's own page: the only sender main answers. */

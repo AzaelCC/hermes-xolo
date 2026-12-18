@@ -99,7 +99,8 @@ export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 /**
  * Records each tabbable element's unfocused style before the walk starts. The indicator predicate
  * compares against these, so a field's resting border or an always-present outline never counts as
- * focus (the false pass issue #44 calls out).
+ * focus (the false pass issue #44 calls out). A scroll container that Chromium focuses on its own
+ * has no tabindex, so it is captured by its overflow rather than by a selector.
  */
 export const CAPTURE_REST = `
 (() => {
@@ -115,6 +116,15 @@ export const CAPTURE_REST = `
     }
   }
   const selector = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
+  // Chromium makes a box that scrolls its overflow a tab stop of its own, with no tabindex
+  // attribute, so the selector above misses it (issue #123). Capture those too.
+  const scrolls = element => {
+    const style = getComputedStyle(element)
+    const overflows = (overflow, content, viewport) =>
+      (overflow === 'auto' || overflow === 'scroll') && content > viewport
+    return overflows(style.overflowX, element.scrollWidth, element.clientWidth) ||
+      overflows(style.overflowY, element.scrollHeight, element.clientHeight)
+  }
   const rest = new WeakMap()
   const index = new WeakMap()
   let next = 0
@@ -129,14 +139,21 @@ export const CAPTURE_REST = `
     }
   }
   for (const element of document.querySelectorAll(selector)) capture(element)
+  for (const element of document.querySelectorAll('*')) if (scrolls(element)) capture(element)
   // A node mounted after the capture starts has no resting snapshot yet. Record it as it arrives,
   // while it is still unfocused, so its always-present outline cannot pass as a focus ring.
   const observer = new MutationObserver(records => {
     for (const record of records) {
       for (const node of record.addedNodes) {
         if (node.nodeType !== Node.ELEMENT_NODE) continue
-        if (node.matches(selector)) capture(node)
+        if (node.matches(selector) || scrolls(node)) capture(node)
         for (const child of node.querySelectorAll(selector)) capture(child)
+        for (const child of node.querySelectorAll('*')) if (scrolls(child)) capture(child)
+      }
+      // A scroller already in the page starts to overflow when a child grows it, so a mutation
+      // does not have to add the scroller itself. (A false FAIL, never a false PASS, if missed.)
+      for (let ancestor = record.target; ancestor; ancestor = ancestor.parentElement) {
+        if (ancestor.nodeType === Node.ELEMENT_NODE && scrolls(ancestor)) capture(ancestor)
       }
     }
   })

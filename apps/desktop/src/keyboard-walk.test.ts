@@ -123,6 +123,96 @@ it.each([true, false])('requires a changed edge on the input or its designated c
   expect(runInContext(READ_STOP, page)).toMatchObject({ indicator: 'edge' })
 })
 
+describe('scroll containers', () => {
+  const restStyle = (overflowY: string) => ({
+    outlineStyle: 'none', outlineWidth: '0px', outlineColor: 'transparent',
+    borderTopColor: 'transparent', borderTopWidth: '0px', boxShadow: 'none',
+    overflowX: 'visible', overflowY
+  })
+  const focusedStyle = (overflowY: string) => ({
+    ...restStyle(overflowY), outlineStyle: 'solid', outlineWidth: '2px',
+    outlineColor: 'rgb(125, 196, 188)', outlineOffset: '2px'
+  })
+
+  function read(overflowY: string, scrollHeight: number): unknown {
+    let style = restStyle(overflowY)
+    const scroller = {
+      parentElement: null,
+      tagName: 'DIV',
+      textContent: '',
+      scrollHeight,
+      clientHeight: 100,
+      scrollWidth: 100,
+      clientWidth: 100,
+      closest: () => null,
+      getAttribute: () => null,
+      // No tabindex: Chromium makes it focusable on its own.
+      matches: () => false
+    }
+    const page = createContext({
+      // Honour the selector: only the all-elements query returns the scroller.
+      document: {
+        querySelectorAll: (query: string) => query === '*' ? [scroller] : [],
+        activeElement: scroller
+      },
+      getComputedStyle: () => style,
+      MutationObserver: class { observe() {} },
+      window: {}
+    })
+
+    runInContext(CAPTURE_REST, page)
+    style = focusedStyle(overflowY)
+    return runInContext(READ_STOP, page)
+  }
+
+  it('captures one that overflows, so its focus ring counts', () => {
+    expect(read('auto', 400)).toMatchObject({ element: 'div', indicator: 'ring' })
+  })
+
+  it('leaves one that cannot scroll without a snapshot, so it fails closed', () => {
+    expect(read('auto', 100)).toMatchObject({ indicator: null })
+  })
+
+  it('captures a mounted scroller when added children make it overflow', () => {
+    let style = restStyle('auto')
+    // Mounted but not overflowing at capture time, so scrolls() leaves it alone.
+    const scroller = {
+      parentElement: null,
+      nodeType: 1,
+      tagName: 'DIV',
+      textContent: '',
+      scrollHeight: 100,
+      clientHeight: 100,
+      scrollWidth: 100,
+      clientWidth: 100,
+      closest: () => null,
+      getAttribute: () => null,
+      matches: () => false
+    }
+    let notify: ((records: unknown[]) => void) | undefined
+    const page = createContext({
+      document: {
+        querySelectorAll: (query: string) => query === '*' ? [scroller] : [],
+        activeElement: scroller
+      },
+      getComputedStyle: () => style,
+      MutationObserver: class {
+        constructor(callback: (records: unknown[]) => void) { notify = callback }
+        observe(): void {}
+      },
+      Node: { ELEMENT_NODE: 1 },
+      window: {}
+    })
+
+    runInContext(CAPTURE_REST, page)
+    // A child grows the mounted scroller, so a record's target is the scroller itself.
+    scroller.scrollHeight = 400
+    notify?.([{ addedNodes: [], target: scroller }])
+    style = focusedStyle('auto')
+    expect(runInContext(READ_STOP, page)).toMatchObject({ element: 'div', indicator: 'ring' })
+  })
+})
+
 describe('walkExitCode', () => {
   it('is 0 when nothing failed and 1 otherwise', () => {
     expect(walkExitCode({ text: '', stops: 2, failures: 0 })).toBe(0)

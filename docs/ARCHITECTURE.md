@@ -120,11 +120,20 @@ headers to its upgrade request.
 On desktop, main builds the `AppApi` and serves it, with every host's `HostApi`, on one IPC
 channel, answering only the top frame of the app's own window. The window carries the mark as its
 icon where the platform shows one: Windows and Linux draw it in the title bar, macOS the app's own. The preload exposes
-`window.xoloDesktop`: `invoke`, the host-change, auth-state and resume-from-sleep events, and the
-platform, and nothing else. The renderer rebuilds an `AppApi` from it with `@xolo/data/ipc`.
+`window.xoloDesktop`: `invoke`, the host-change, auth-state and resume-from-sleep events, the
+platform, `registerPreview` and `releasePreview`, and nothing else. The renderer rebuilds an
+`AppApi` from it with `@xolo/data/ipc`.
 Socket headers registered by `socketPrep` are used once, by the next upgrade from the app's window
 to exactly that socket endpoint; hosts that share a base URL take turns, so each dial gets its own
 host's headers (design 0001 §7.3).
+
+Main also serves each registered `::preview` page from `xolo-preview://frame/<id>`, with no policy,
+so an agent-written page runs its scripts and fetches without inheriting the app's CSP. The scheme
+is `standard` and `secure` and nothing more; the registry holds pages in memory, caps each at
+2 MB, serves one until the renderer releases it when its frame and full-screen view have both
+closed, and drops whatever a renderer left when it reloads, crashes or closes. A page's opaque
+origin also keeps its socket upgrades from taking the app's one-shot socket headers (design 0005
+§6.7, [ADR 0011](adr/0011-sandbox-preview-pages-and-load-host-files-through-the-trusted-runtime.md)).
 
 Desktop main uses `net.request` with redirects disabled. Redirect responses have an empty body.
 Main also provides randomness and hashing through `node:crypto`, the system browser through
@@ -273,6 +282,11 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
   background it stops the connection. If JS timers were suspended, it checks elapsed time on
   return, rebuilds the connection and reloads the open session. Desktop wakes on system resume,
   network return or the window becoming visible.
+- **The connection bar.** The session screen draws design 0005 §9's bar from one selector in the
+  connections store: connecting after a second before the first load, reconnecting with its live
+  countdown, offline, and sign-in needed. Offline comes from `expo-network` on mobile and
+  `navigator.onLine` on desktop, never from the user agent. While the bar shows, its text is the
+  reason given to actions that need the host (R19).
 - **Sign-out.** The connection does not watch the auth state. The app's connections store hears a
   sign-out or expiry from `AppApi.onAuthState` and closes the host's connection at once, holding a
   replacement in `signInRequired` until the host signs in again (design 0002 §7.5).
