@@ -15,6 +15,7 @@ import type {
   TurnItem,
   UserItem
 } from './model'
+import { reasoningTextFromDetails } from './reasoning'
 import { toolKindOf } from './tool-kind'
 
 /** Where a page of stored rows starts among the session's user messages (design 0005 §11.1). */
@@ -78,7 +79,10 @@ function reasoningOf(row: TranscriptMessage): string | undefined {
   if (typeof reasoning === 'string' && reasoning.trim() !== '') return reasoning
   // The projection keeps every assistant detail sidecar, and some providers put it here.
   const content = row.reasoning_content
-  return typeof content === 'string' && content.trim() !== '' ? content : undefined
+  if (typeof content === 'string' && content.trim() !== '') return content
+  // A row whose only detail is the provider's envelope still has its readable reasoning.
+  const details = reasoningTextFromDetails(row.reasoning_details)
+  return details !== '' ? details : undefined
 }
 
 /**
