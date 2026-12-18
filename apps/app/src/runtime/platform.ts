@@ -11,5 +11,5 @@ export const buildGateway: GatewayFactory = host => new GatewayConnection(host, 
 export const randomId = (): string => crypto.randomUUID()
 
 export function watchLifecycle(lifecycle: Lifecycle): () => void {
-  return watchDesktopLifecycle(() => lifecycle.wake(), { bridge: readDesktopBridge(), window, document })
+  return watchDesktopLifecycle(lifecycle, { bridge: readDesktopBridge(), window, document })
 }

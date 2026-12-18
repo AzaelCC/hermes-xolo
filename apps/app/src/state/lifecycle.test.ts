@@ -8,7 +8,7 @@ beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
 function fakeConnections() {
-  return { suspend: vi.fn(), resume: vi.fn(), wake: vi.fn() }
+  return { suspend: vi.fn(), resume: vi.fn(), wake: vi.fn(), network: vi.fn() }
 }
 
 describe('mobile', () => {
@@ -34,10 +34,12 @@ describe('mobile', () => {
     vi.advanceTimersByTime(BACKGROUND_STOP_MS)
     expect(connections.suspend).toHaveBeenCalledOnce()
 
-    // While stopped, nothing wakes it: a network return in the background changes nothing.
+    // While stopped, nothing wakes it: a network return in the background changes nothing, but
+    // the bar still learns the network is gone.
     lifecycle.network(false)
     lifecycle.network(true)
     expect(connections.wake).not.toHaveBeenCalled()
+    expect(connections.network.mock.calls).toEqual([[false], [true]])
 
     lifecycle.activity('active')
     expect(connections.resume).toHaveBeenCalledOnce()
@@ -78,6 +80,7 @@ describe('mobile', () => {
     lifecycle.network(false)
     lifecycle.network(true)
     expect(connections.wake).toHaveBeenCalledOnce()
+    expect(connections.network.mock.calls).toEqual([[true], [true], [false], [true]])
   })
 
   it('cancels a pending stop on dispose', () => {

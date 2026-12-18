@@ -266,6 +266,11 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
   background it stops the connection. If JS timers were suspended, it checks elapsed time on
   return, rebuilds the connection and reloads the open session. Desktop wakes on system resume,
   network return or the window becoming visible.
+- **The connection bar.** The session screen draws design 0005 §9's bar from one selector in the
+  connections store: connecting after a second before the first load, reconnecting with its live
+  countdown, offline, and sign-in needed. Offline comes from `expo-network` on mobile and
+  `navigator.onLine` on desktop, never from the user agent. While the bar shows, its text is the
+  reason given to actions that need the host (R19).
 - **Sign-out.** The connection does not watch the auth state. The app's connections store hears a
   sign-out or expiry from `AppApi.onAuthState` and closes the host's connection at once, holding a
   replacement in `signInRequired` until the host signs in again (design 0002 §7.5).
