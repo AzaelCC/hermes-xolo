@@ -10,6 +10,8 @@
 // on the same endpoint waits until that one is taken or expires. Each dial thus gets the headers of
 // the host that prepared it.
 
+import { APP_ORIGIN } from './app-protocol'
+
 /** How long a registration waits for its upgrade. The dial follows socketPrep within milliseconds. */
 export const SOCKET_HEADERS_TTL_MS = 10_000
 
@@ -98,6 +100,8 @@ export interface UpgradeDetails {
   url: string
   resourceType: string
   webContentsId?: number
+  /** The origin that issued the request; `null` for a sandboxed `::preview` frame. */
+  initiatorOrigin?: string
   requestHeaders: Record<string, string>
 }
 
@@ -110,9 +114,11 @@ export function upgradeHeaders(
   details: UpgradeDetails,
   isAppContents: (webContentsId: number) => boolean
 ): Record<string, string> {
-  // Checked before take(): another page's upgrade must not use up the app's registration.
+  // Checked before take(): another page's upgrade must not use up the app's registration. A
+  // sandboxed `::preview` frame shares the app's webContents but has an opaque origin, which is
+  // `null`, so it cannot take the headers meant for the app's own dial (design 0005 §6.7, §12).
   if (details.resourceType !== 'webSocket' || details.webContentsId === undefined ||
-      !isAppContents(details.webContentsId)) {
+      !isAppContents(details.webContentsId) || details.initiatorOrigin !== APP_ORIGIN) {
     return details.requestHeaders
   }
   const extra = registry.take(details.url)

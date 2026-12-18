@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isAppUrl, resolveAppFile } from './app-protocol'
+import { CONTENT_SECURITY_POLICY, isAppUrl, resolveAppFile } from './app-protocol'
 
 const root = path.resolve('/srv/web')
 
@@ -29,6 +29,24 @@ describe('resolveAppFile', () => {
   it('keeps .. and %2e%2e inside the root: the URL parser resolves them first', () => {
     expect(resolveAppFile(root, 'app://xolo/../web2/x.js')).toBe(path.join(root, 'web2/x.js'))
     expect(resolveAppFile(root, 'app://xolo/%2e%2e/%2e%2e/etc/passwd.txt')).toBe(path.join(root, 'etc/passwd.txt'))
+  })
+})
+
+describe('CONTENT_SECURITY_POLICY', () => {
+  it('frames registered preview pages from their own scheme, and nothing else changed', () => {
+    expect(CONTENT_SECURITY_POLICY.split('; ')).toEqual([
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data:",
+      "connect-src 'self' ws: wss:",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+      'frame-src xolo-preview:'
+    ])
   })
 })
 

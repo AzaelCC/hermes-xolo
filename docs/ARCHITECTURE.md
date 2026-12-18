@@ -113,11 +113,20 @@ headers to its upgrade request.
 On desktop, main builds the `AppApi` and serves it, with every host's `HostApi`, on one IPC
 channel, answering only the top frame of the app's own window. The window carries the mark as its
 icon where the platform shows one: Windows and Linux draw it in the title bar, macOS the app's own. The preload exposes
-`window.xoloDesktop`: `invoke`, the host-change, auth-state and resume-from-sleep events, and the
-platform, and nothing else. The renderer rebuilds an `AppApi` from it with `@xolo/data/ipc`.
+`window.xoloDesktop`: `invoke`, the host-change, auth-state and resume-from-sleep events, the
+platform, `registerPreview` and `releasePreview`, and nothing else. The renderer rebuilds an
+`AppApi` from it with `@xolo/data/ipc`.
 Socket headers registered by `socketPrep` are used once, by the next upgrade from the app's window
 to exactly that socket endpoint; hosts that share a base URL take turns, so each dial gets its own
 host's headers (design 0001 §7.3).
+
+Main also serves each registered `::preview` page from `xolo-preview://frame/<id>`, with no policy,
+so an agent-written page runs its scripts and fetches without inheriting the app's CSP. The scheme
+is `standard` and `secure` and nothing more; the registry holds pages in memory, caps each at
+2 MB, serves one until the renderer releases it when its frame and full-screen view have both
+closed, and drops whatever a renderer left when it reloads, crashes or closes. A page's opaque
+origin also keeps its socket upgrades from taking the app's one-shot socket headers (design 0005
+§6.7, [ADR 0011](adr/0011-sandbox-preview-pages-and-load-host-files-through-the-trusted-runtime.md)).
 
 Desktop main uses `net.request` with redirects disabled. Redirect responses have an empty body.
 Main also provides randomness and hashing through `node:crypto`, the system browser through
