@@ -154,6 +154,13 @@ function survivorMapOf(answer: unknown): ReadonlyMap<number, number | null> {
   return map
 }
 
+/** The target's new durable row id from a `prompt.submit` answer, when the host sent one. */
+function userRowIdOf(answer: unknown): number | undefined {
+  if (!isRecord(answer)) return undefined
+  const rowId = answer.user_row_id
+  return typeof rowId === 'number' && Number.isInteger(rowId) ? rowId : undefined
+}
+
 /** Rebind an item's durable row ids through the host's map (§7.3). */
 function rebindItem(item: TranscriptItem, map: ReadonlyMap<number, number | null>): TranscriptItem {
   if (item.kind === 'user') {
@@ -192,20 +199,23 @@ function withoutStatus(item: UserItem): UserItem {
 }
 
 /**
- * The answer to `prompt.submit` (§7.3): the replaced items go, the target stops showing as sending,
- * and `survivor_row_id_map` rebinds every remaining item's row ids; a `null` entry drops that row
- * id. Item ids do not change, and any new turn's items that arrived meanwhile stay.
+ * The answer to `prompt.submit` (§7.3): the replaced items go, the target stops showing as sending
+ * and takes its new row id from `user_row_id`, and `survivor_row_id_map` rebinds every remaining
+ * item's row ids; a `null` entry drops that row id. Item ids do not change, and any new turn's
+ * items that arrived meanwhile stay.
  */
 export function answeredRewrite(state: TranscriptState, answer: unknown): TranscriptState {
   const pending = state.pendingAction
   if (pending === undefined) return state
   const map = survivorMapOf(answer)
+  const userRowId = userRowIdOf(answer)
   const items: TranscriptItem[] = []
   for (const item of state.items) {
     if (isReplacedItem(item)) continue
     const rebound = rebindItem(item, map)
     if (item.kind === 'user' && item.id === pending.targetId) {
-      items.push(rebound.kind === 'user' ? withoutStatus(rebound) : rebound)
+      const settled = rebound.kind === 'user' ? withoutStatus(rebound) : withoutStatus(item)
+      items.push(userRowId === undefined ? settled : { ...settled, rowId: userRowId })
     } else {
       items.push(rebound)
     }
@@ -225,8 +235,13 @@ export function failedRewrite(state: TranscriptState): TranscriptState {
   if (pending === undefined) return state
   const index = state.items.findIndex(item => item.id === pending.targetId)
   const prefix = index >= 0 ? state.items.slice(0, index) : state.items
+  // Notices and local prompts appended while the submit was in flight stay: they are not
+  // part of the rewrite's new turn, which the refusal discards.
+  const appended = (index >= 0 ? state.items.slice(index + 1) : []).filter(
+    item => !isReplacedItem(item) && item.kind !== 'turn'
+  )
   const next: TranscriptState = {
-    items: [...prefix, pending.target, ...pending.after]
+    items: [...prefix, pending.target, ...pending.after, ...appended]
   }
   if (pending.openTurn !== undefined) next.openTurn = pending.openTurn
   return next

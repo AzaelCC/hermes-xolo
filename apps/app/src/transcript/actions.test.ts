@@ -215,6 +215,24 @@ it('answered drops a turn row whose map entry is null, and leaves ids that are n
   expect(after.items[2]).toEqual({ kind: 'user', id: 'u:5', text: 'Changed.', ordinal: 1 })
 })
 
+it('answered gives the target its new row id from user_row_id, so the next retry targets a row', () => {
+  const before = sessionWithTwoTurns()
+  let state = beginRewrite(before, { kind: 'edit', targetId: 'u:1', text: 'Edited.' })
+  state = answeredRewrite(state, {
+    survivor_row_id_map: { '1': null, '2': 20 },
+    user_row_id: 21
+  })
+  expect(state.items[0]).toEqual({
+    kind: 'user', id: 'u:1', text: 'Edited.', ordinal: 0, rowId: 21
+  })
+  const target = state.items[0] as UserItem
+  expect(truncateParams(state.items, target)).toMatchObject({
+    truncate_before_row_id: 21,
+    confirm_empty_truncate: true
+  })
+  expect(truncateParams(state.items, target)).not.toHaveProperty('truncate_before_user_ordinal')
+})
+
 it('failed restores the items exactly: ids, row ids, text and status, with no replacing mark', () => {
   const before = sessionWithTwoTurns()
   const began = beginRewrite(before, { kind: 'edit', targetId: 'u:1', text: 'Edited.' })
@@ -227,4 +245,19 @@ it('failed restores the items exactly: ids, row ids, text and status, with no re
   // New-turn events that raced in are dropped with the replaced items.
   const raced = applyEvent(began, { type: 'message.start', payload: { turn_id: 't9' } } as GatewayEvent, 1)
   expect(failedRewrite(raced).items).toEqual(before.items)
+})
+
+it('failed keeps notices and local prompts appended while the submit was in flight', () => {
+  const before = sessionWithTwoTurns()
+  const began = beginRewrite(before, { kind: 'edit', targetId: 'u:1', text: 'Edited.' })
+  const notice: TranscriptItem = {
+    kind: 'notice',
+    id: 'notice:0',
+    tone: 'warning',
+    text: 'Xolo could not refresh this session. What is shown may be out of date.'
+  }
+  const prompt = user('u:local:0', 'Sent while waiting.', 2, undefined, 'sending')
+  const raced = applyEvent(began, { type: 'message.start', payload: { turn_id: 't9' } } as GatewayEvent, 1)
+  const withExtras: TranscriptState = { ...raced, items: [...raced.items, notice, prompt] }
+  expect(failedRewrite(withExtras).items).toEqual([...before.items, notice, prompt])
 })

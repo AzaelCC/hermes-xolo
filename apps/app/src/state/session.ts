@@ -69,7 +69,7 @@ export const LOAD_FAILED_NOTICE = 'Xolo could not refresh this session. What is 
 export const RUNNING_REASON = 'Wait for the reply to finish, or stop it'
 export const NOT_CONNECTED_REASON = 'Not connected to the host'
 export const STALE_TARGET_MESSAGE = 'The session changed. Try again.'
-/** How many later user turns the host says a deep truncation would archive (methods_prompt.py). */
+/** The host's refusal of an unconfirmed deep truncation (methods_prompt.py). */
 const DEEP_TRUNCATE_CODE = 4033
 /** A row id the session no longer holds: the session changed elsewhere (methods_prompt.py). */
 const STALE_TARGET_CODE = 4018
@@ -300,12 +300,14 @@ export function createSessionStore(
     }
   }
 
-  /** Reloads the session (no arguments), or retries a reply's turn with a truncating submit. */
-  function retry(): void
-  function retry(turnId: ItemId, action?: ActionOptions): Promise<ActionResult>
-  function retry(turnId?: ItemId, action: ActionOptions = {}): void | Promise<ActionResult> {
-    if (turnId !== undefined) return rewrite('retry', turnId, undefined, action)
+  /** Reloads the session after a failed load. */
+  function reload(): void {
     if (current) void load(current)
+  }
+
+  /** Retries a reply's turn with a truncating submit in its place (design 0005 §7.2). */
+  function retry(turnId: ItemId, action: ActionOptions = {}): Promise<ActionResult> {
+    return rewrite('retry', turnId, undefined, action)
   }
 
   /** Edits a user message with a truncating submit in its place (design 0005 §7.2). */
@@ -316,6 +318,7 @@ export function createSessionStore(
   return {
     getState,
     subscribe,
+    reload,
     retry,
     edit,
 

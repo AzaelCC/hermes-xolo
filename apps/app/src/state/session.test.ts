@@ -259,7 +259,7 @@ it('reports a failed first load with a retry, and a failed reload as a notice', 
   await vi.waitFor(() => expect(session.getState().status).toBe('failed'))
 
   fake.answer('session.resume', () => snapshot('run-1', []))
-  session.retry()
+  session.reload()
   await vi.waitFor(() => expect(session.getState().status).toBe('ready'))
 
   fake.answer('session.resume', () => ({ unexpected: true }))
@@ -446,13 +446,26 @@ it('retries a turn with a truncating submit, keeps its events while answering, a
   ])
   expect(new Set(ids).size).toBe(ids.length)
 
-  admitted.resolve({ survivor_row_id_map: { '1': null } })
+  admitted.resolve({ survivor_row_id_map: { '1': null }, user_row_id: 21 })
   expect(await sent).toEqual({ ok: true })
   const after = session.getState().transcript
   expect(after.items.map(item => item.id)).toEqual(['u:1', 'u:1/turn/0'])
-  expect(after.items[0]).toEqual({ kind: 'user', id: 'u:1', text: 'First.', ordinal: 0 })
+  expect(after.items[0]).toEqual({ kind: 'user', id: 'u:1', text: 'First.', ordinal: 0, rowId: 21 })
   expect(after.items[1]).toMatchObject({ kind: 'turn', id: 'u:1/turn/0', state: 'running' })
   expect(replyOf(after.items[1] as TurnItem)).toBe('New reply')
+
+  // The new user row id from the first answer is what the next retry targets.
+  fake.emit({ type: 'message.complete', session_id: 'run-1', payload: { text: 'New reply', status: 'complete' } })
+  fake.answer('prompt.submit', () => ({}))
+  expect(await session.retry('u:1/turn/0')).toEqual({ ok: true })
+  expect(fake.request).toHaveBeenLastCalledWith('prompt.submit', {
+    session_id: 'run-1',
+    text: 'First.',
+    truncate_before_row_id: 21,
+    confirm_truncate: true,
+    confirm_empty_truncate: true,
+    rebind_survivor_row_ids: [21]
+  })
 })
 
 it('edits a user message and restores the items exactly when the host refuses', async () => {
