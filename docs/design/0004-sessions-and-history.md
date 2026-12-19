@@ -642,4 +642,29 @@ before it touches storage: a known host id; a session id of 1 to 256 characters;
 
 ### 17.2 Task map
 
-Filled in at slicing.
+Sliced into tasks under [#16](https://github.com/AzaelCC/hermes-xolo/issues/16):
+
+| Task | Sections |
+|---|---|
+| [#136](https://github.com/AzaelCC/hermes-xolo/issues/136) The demo host's session list, routes and events | §15, §3–§7 |
+| [#137](https://github.com/AzaelCC/hermes-xolo/issues/137) The demo host's history paging | §8.1, §8.2, §15 |
+| [#138](https://github.com/AzaelCC/hermes-xolo/issues/138) Rows, paging and the schema-2 cache | §4.1–§4.3, §4.6, §4.7 |
+| [#139](https://github.com/AzaelCC/hermes-xolo/issues/139) Live states and `StatePill` | §5, §12.2 |
+| [#140](https://github.com/AzaelCC/hermes-xolo/issues/140) `SessionActions` and the edit fence | §3, §7 |
+| [#141](https://github.com/AzaelCC/hermes-xolo/issues/141) `ActionSheet`, `Menu` and `Dialog` | §12.2 |
+| [#142](https://github.com/AzaelCC/hermes-xolo/issues/142) `HistoryWindow` | §8.1–§8.4 |
+| [#143](https://github.com/AzaelCC/hermes-xolo/issues/143) `OfflineTranscriptStore` | §9.1, §9.2, §9.6, §11, §13 |
+| [#144](https://github.com/AzaelCC/hermes-xolo/issues/144) `DraftStore` | §10, §13 |
+| [#145](https://github.com/AzaelCC/hermes-xolo/issues/145) The Archived view and `SegmentedControl` | §4.5, §4.7, §12.2 |
+| [#146](https://github.com/AzaelCC/hermes-xolo/issues/146) Search and `SearchField` | §6, §12.2 |
+| [#147](https://github.com/AzaelCC/hermes-xolo/issues/147) Rename, archive and delete on screen | §7, §11, §12.3 |
+| [#148](https://github.com/AzaelCC/hermes-xolo/issues/148) Opening sessions on the history window | §8; design 0005 §7.2 |
+| [#149](https://github.com/AzaelCC/hermes-xolo/issues/149) Offline copies on desktop | §9.6, §13 |
+| [#150](https://github.com/AzaelCC/hermes-xolo/issues/150) Offline copies on mobile | §9.6 |
+| [#151](https://github.com/AzaelCC/hermes-xolo/issues/151) The composer's draft | §10 |
+| [#152](https://github.com/AzaelCC/hermes-xolo/issues/152) Deletion with the host | §11 |
+| [#153](https://github.com/AzaelCC/hermes-xolo/issues/153) Events and reloads | §4.4, §11 |
+| [#154](https://github.com/AzaelCC/hermes-xolo/issues/154) Saving and opening the offline copy | §9.3, §9.4 |
+| [#155](https://github.com/AzaelCC/hermes-xolo/issues/155) Offline in the list and stored sessions | §9.5, §4.6 |
+| [#156](https://github.com/AzaelCC/hermes-xolo/issues/156) The live suite, and §17.1 question 1 | §15, §17.1 |
+| [#157](https://github.com/AzaelCC/hermes-xolo/issues/157) Wrap-up |  |
