@@ -1,6 +1,6 @@
 # ADR 0013: Keep offline transcripts in a cache store of their own
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-19
 
 ## Context

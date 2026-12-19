@@ -6,7 +6,7 @@
 - **Decisions:** [ADR 0002](../adr/0002-depend-on-hermes-only.md),
   [ADR 0005](../adr/0005-one-typescript-app-expo-and-electron.md),
   [ADR 0007](../adr/0007-styling-approach.md),
-  [ADR 0013](../adr/0013-keep-offline-transcripts-in-a-cache-store-of-their-own.md) (Proposed: the
+  [ADR 0013](../adr/0013-keep-offline-transcripts-in-a-cache-store-of-their-own.md) (the
   offline copy's store)
 - **Builds on:** [design 0001](0001-hermes-client.md) (`HostApi`, `GatewayConnection`),
   [design 0002](0002-device-data-and-first-app.md) (documents, `SessionCache`, `AppApi`, removal),
@@ -143,8 +143,9 @@ rows above stay.
 | 60 s pass while the list is on screen | Reload the first page only, as a backstop for a missed event |
 
 A reload fetches the first page again and replaces the rows from the start up to what it covers;
-loaded rows after it stay until the user reaches them again. A host with no `profile` set applies
-every delta. Events are the main path, so a change shows within the 5 s of R10 while connected.
+loaded rows after it stay until the user reaches them again. The `seq` baseline is per
+profile: the first delta after a load or a reconnect sets it without counting as a gap, and a reload
+clears it. A host with no `profile` set applies every delta. Events are the main path, so a change shows within the 5 s of R10 while connected.
 
 The store never shows a change the host did not report: after its own rename, archive or delete it
 applies what the host answered (§7), not what it asked for.
@@ -177,8 +178,10 @@ interface SessionListDocument {
 type CachedRow = Omit<SessionRow, 'untitled'> & { untitled?: boolean }
 ```
 
-The migration from schema 1 maps `updatedAt` to `lastActiveAt` and starts `archived` empty. The
-cache keeps design 0002 §5.2's rule: a list for a removed host is refused.
+The migration from schema 1 drops its rows: it returns `{schema: 2, fetchedAt: 0, sessions: [],
+archived: []}`, a valid empty cache that the first load refills. A schema-1 row lacks the message
+count and the archived flag, and it is cheaper to reload a cache than to invent them. The cache keeps
+design 0002 §5.2's rule: a list for a removed host is refused.
 
 ## 5. Live state (R11)
 
@@ -320,6 +323,11 @@ window numbers user rows from the first one it loaded, which is 0. Earlier pages
 ordinals; `firstOrdinal` is the ordinal of the window's first user row. A window that is rebuilt from
 nothing (a `reset`, a new open) starts over at 0, which is a feed `reset` anyway.
 
+The host counts `truncate_before_user_ordinal` from the session's first message, so an ordinal is
+never sent as one. A message's place in the session is `ordinal - firstOrdinal`, known only once
+`hasEarlier` is false; design 0005 §7.2 uses it only then, and otherwise retries and edits by row id
+alone (design 0005 §3.1 and §7.2 are edited in this PR to say so).
+
 ### 8.4 Newer rows
 
 After a turn completes, and after a reconnect, the window reads the newest page again. Rows from its
@@ -446,8 +454,16 @@ export interface DraftStore {
 - Design 0007's composer calls `set` 400 ms after the user stops typing, and at once when the session
   changes, the window loses focus or the app goes to the background. `get` fills the composer when a
   session opens.
-- At most 100,000 characters a draft (`set` rejects longer with `DataError` `tooLarge`, and design
-  0007 says the draft is too long to keep) and 200 drafts a host (the oldest `updatedAt` goes).
+- At most 50,000 characters a draft (`set` rejects longer with `DataError` `tooLarge`, and design
+  0007 says the draft is too long to keep), and 512 KiB of JSON for a host's drafts document: past
+  it, the drafts with the oldest `updatedAt` go, never the one being written. The bound keeps the
+  document small for the store it shares with the hosts document (ADR 0013's reason applies to
+  drafts too); on desktop a draft write rewrites `data.json`, which stays under a few MiB with
+  several hosts.
+- **An unreadable or newer drafts document** is never written over (design 0002 §3): `get`
+  answers `undefined`, and `set` rejects with `DataError` `unreadable` or `newer`. The composer
+  keeps the text in memory and says once "This draft isn't saved on the device." Sending still
+  works. Reset Xolo clears it, as for any other document.
 - A draft is deleted when the host accepts the message it became (`prompt.submit` answers), when its
   session is deleted (§7, §4.4), and with its host (§11).
 - A draft is text the user typed and nothing else: never a `Secret`, never an attachment's bytes.
@@ -467,9 +483,11 @@ newer document is never written over.
 | Reset Xolo (`AppApi.reset()`) | Everything, the offline store included |
 
 An expired sign-in is not a sign-out: the user's data stays until they sign out or remove the host.
-Writes to the session cache, drafts and offline copies share the hosts document's queue (design
-0002 §5.2), so a write that arrives while its host is being removed is refused and nothing outlives
-the host.
+Writes to the session cache and drafts share the hosts document's queue (design 0002 §5.2), so a
+write that arrives while its host is being removed is refused and nothing outlives the host. An
+offline copy is too large to hold that queue: `put` checks under the queue that the host exists,
+writes the copy off it (a temporary row or file), then commits it (the rename, or the row's swap)
+under the queue after checking again. A copy whose host went meanwhile is discarded.
 
 ## 12. Screens
 
@@ -499,7 +517,9 @@ token or from design 0003 §6, the token wins; the mockup decides layout and loo
 In `apps/app/src/design/`, each with its states and tests:
 
 - **`StatePill`:** `caption` 600 in a `full`-radius pill, padding 2 × 8. `tone: 'neutral'`
-  (`textSecondary` on `surfacePressed`) or `'warning'` (`warningText` on `warningSurface`). It sits
+  (`textSecondary` on `surfacePressed`) or `'warning'` (`warningText` on `warningSurface`). On a
+  pressed, hovered or selected row the neutral pill fills `surfaceRaised` instead, so its edge stays
+  visible on those fills (`textSecondary` on `surfaceRaised` is in the contrast table). It sits
   where the age goes in `ListRow` and the sidebar row, and stacks under the title with the age at
   `fontScale >= 1.5` as the meta does. Its text is part of the row's accessible name ("running",
   "needs your answer").
@@ -513,11 +533,12 @@ In `apps/app/src/design/`, each with its states and tests:
 - **`ActionSheet` and `Menu`:** design 0003 §6.8's sheet and menu, built here as their first use:
   a header (the session's title, and its age and message count in `caption`), items at least the
   hit target tall with a 20 dp glyph, destructive items in `dangerText`, disabled items at 45% with
-  the reason in the header.
+  the reason in the header. A destructive item that is pressed, hovered or focused fills
+  `dangerSurface`, not `surfacePressed`, so its text keeps a listed pair (design 0003 §4.3).
 - **`Dialog`:** design 0003 §6.8's dialog, with an error slot in `small` `dangerText` (`alert` role)
   above the actions.
 
-All pairs are already in design 0003 §4.3's contrast table.
+With the fills above, every pair is already in design 0003 §4.3's contrast table.
 
 ### 12.3 Layout and behaviour
 
