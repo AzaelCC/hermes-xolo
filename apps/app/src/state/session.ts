@@ -77,9 +77,19 @@ export function createSessionStore(
     if (current === open) setState({ ...getState(), ...patch })
   }
 
+  /** Tells the connection which runtime id has a running turn, for the stall probe (§4.5). */
+  function syncWorking(open: OpenSession): void {
+    if (current !== open) return
+    const runtimeId = open.runtimeId
+    open.gateway.setWorkingSessions(getState().running && runtimeId !== undefined ? [runtimeId] : [])
+  }
+
   function setTranscript(open: OpenSession, transcript: TranscriptState): void {
     if (current !== open || transcript === getState().transcript) return
-    update(open, { transcript, running: isRunning(transcript) })
+    const wasRunning = getState().running
+    const running = isRunning(transcript)
+    update(open, { transcript, running })
+    if (running !== wasRunning) syncWorking(open)
   }
 
   function addLocalNotice(open: OpenSession, text: string): void {
@@ -148,6 +158,7 @@ export function createSessionStore(
         transcript: replayed,
         running: isRunning(replayed)
       })
+      syncWorking(open)
       open.buffer = undefined
       for (const declined of buffer.declined) onDeclined(open, declined)
       for (const value of session.prompts) {
@@ -191,6 +202,7 @@ export function createSessionStore(
     open.closed = true
     open.detach()
     open.gateway.setShownSessions([])
+    open.gateway.setWorkingSessions([])
     open.release()
     current = undefined
     setState(IDLE)

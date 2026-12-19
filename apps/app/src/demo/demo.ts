@@ -221,6 +221,7 @@ function demoGateway(): Gateway {
       return () => { stateHandlers.delete(handler) }
     },
     setShownSessions: () => {},
+    setWorkingSessions: () => {},
     start() {
       // As the real connection: only an idle gateway starts, and `stop()` is final (design 0001 §6.5).
       if (state.kind !== 'idle') return
