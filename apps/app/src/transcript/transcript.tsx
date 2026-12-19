@@ -47,6 +47,7 @@ const dom: DOMProps = {
 export const Transcript = memo(function SessionTranscript({ session, connected }: TranscriptProps) {
   const theme = useTheme()
   const native = Platform.OS !== 'web'
+  // Android WebView applies the system text scale through textZoom. WKWebView needs the root size.
   const vars = useMemo(() => ({
     ...cssVariables(theme),
     '--xolo-transcript-root-size': `${16 * (Platform.OS === 'ios' ? theme.fontScale : 1)}px`

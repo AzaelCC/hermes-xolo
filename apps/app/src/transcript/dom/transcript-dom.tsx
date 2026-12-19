@@ -3,10 +3,11 @@
 import './transcript.css'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { DOMProps } from 'expo/dom'
-import { useCallback, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
 import type { CssVariables } from '../../design/css-variables'
 import { space } from '../../design/tokens'
 import type { TranscriptFeed } from '../feed'
+import type { TranscriptItem } from '../model'
 import type { TranscriptHost } from './host'
 import { TranscriptRow } from './transcript-row'
 import { useFeed } from './use-feed'
@@ -23,8 +24,15 @@ export interface TranscriptDomProps extends TranscriptHost {
 
 const estimateRow = () => 64
 
+function hasVisibleContent(item: TranscriptItem): boolean {
+  return item.kind !== 'turn' || item.state === 'running' || item.state === 'failed' ||
+    item.parts.some(part => part.kind !== 'text' || part.text !== '')
+}
+
 export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset }: TranscriptDomProps) {
-  const { items } = useFeed(feed, requestReset)
+  const { items: receivedItems } = useFeed(feed, requestReset)
+  // A turn with nothing to draw must also take up no space in the list.
+  const items = useMemo(() => receivedItems.filter(hasVisibleContent), [receivedItems])
   const scroller = useRef<HTMLDivElement>(null)
   const getScrollElement = useCallback(() => scroller.current, [])
   const getItemKey = useCallback((index: number) => items[index]!.id, [items])
