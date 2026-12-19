@@ -179,7 +179,9 @@ type CachedRow = Omit<SessionRow, 'untitled'> & { untitled?: boolean }
 ```
 
 The migration from schema 1 drops its rows: it returns `{schema: 2, fetchedAt: 0, sessions: [],
-archived: []}`, a valid empty cache that the first load refills. A schema-1 row lacks the message
+archived: []}`, a valid empty cache that the first load refills. `cached()` treats a list with
+`fetchedAt: 0` as absent, so an upgraded install that starts offline shows "No saved list" (§9.5)
+rather than an empty list. A schema-1 row lacks the message
 count and the archived flag, and it is cheaper to reload a cache than to invent them. The cache keeps
 design 0002 §5.2's rule: a list for a removed host is refused.
 
@@ -400,7 +402,7 @@ gives. Nothing is queued.
 
 | Where | Works | Disabled, with the reason |
 |---|---|---|
-| Session list | The cached rows of both lists, and the switch | New session; search (the field says "Search needs Studio Mac"); rename, archive and delete (the sheet or menu says "These need Studio Mac, which is offline." with the items disabled) |
+| Session list | The cached rows of both lists, and the switch; with no cached list, "No saved list. It loads when Studio Mac is back." | New session; search (the field says "Search needs Studio Mac"); rename, archive and delete (the sheet or menu says "These need Studio Mac, which is offline." with the items disabled) |
 | A row with no stored copy | Shows "Not saved on this device" as its preview | Opening it shows "This session isn't saved on this device. It opens when Studio Mac is back." |
 | A stored transcript | Opens and scrolls; copy, open links already loaded | Send (the composer says "Sending needs Studio Mac. Your draft is kept."), answer, retry, edit, switch model, rename, archive, delete, load earlier |
 
@@ -454,12 +456,13 @@ export interface DraftStore {
 - Design 0007's composer calls `set` 400 ms after the user stops typing, and at once when the session
   changes, the window loses focus or the app goes to the background. `get` fills the composer when a
   session opens.
-- At most 50,000 characters a draft (`set` rejects longer with `DataError` `tooLarge`, and design
-  0007 says the draft is too long to keep), and 512 KiB of JSON for a host's drafts document: past
-  it, the drafts with the oldest `updatedAt` go, never the one being written. The bound keeps the
-  document small for the store it shares with the hosts document (ADR 0013's reason applies to
-  drafts too); on desktop a draft write rewrites `data.json`, which stays under a few MiB with
-  several hosts.
+- At most 50,000 characters a draft: `set` rejects longer with a new `DataError` kind, `tooLarge`
+  ("This draft is too long to keep on the device."), which design 0007's composer shows. At most
+  512 KiB of JSON in a host's drafts document, and 2 MiB across all hosts: past either, the drafts
+  with the oldest `updatedAt` go first, never the one being written. The bound keeps the store it
+  shares with the hosts document small (ADR 0013's reason applies to drafts too): on desktop a
+  draft write rewrites `data.json`, and the drafts add at most 2 MiB to it whatever the number of
+  hosts.
 - **An unreadable or newer drafts document** is never written over (design 0002 §3): `get`
   answers `undefined`, and `set` rejects with `DataError` `unreadable` or `newer`. The composer
   keeps the text in memory and says once "This draft isn't saved on the device." Sending still

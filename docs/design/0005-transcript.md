@@ -946,7 +946,8 @@ Down in the transcript and Escape in the edit field.
    ids. No item is missing or doubled.
 3. **The feed:** a sequence of states produces batches that rebuild the same items; a skipped `seq`
    triggers a reset; streaming sends one item per batch.
-4. **Actions:** retry and edit send the right `prompt.submit` (row id, else ordinal; the deep
+4. **Actions:** retry and edit send the right `prompt.submit` (row id, else the session ordinal once the window reaches the
+   start, and disabled with its reason before that; the deep
    confirmation when any later user message goes; `confirm_empty_truncate`), including retry and
    edit of a session's first turn; a failed submit restores the items; `survivor_row_id_map`
    rebinds row ids, `null` entries included, and item ids stay; the new turn's events arriving
