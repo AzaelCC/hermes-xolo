@@ -21,7 +21,7 @@ interface SessionScreenProps {
 
 export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScreenProps) {
   const { connections, session } = useStores()
-  const { status, items, title } = useSyncExternalStore(session.subscribe, session.getState)
+  const { status, transcript, title } = useSyncExternalStore(session.subscribe, session.getState)
   const connectionsState = useSyncExternalStore(connections.subscribe, connections.getState)
   const open = connectionsState.byHost.get(host.id)?.kind === 'open'
   // The bar hides until the session loaded once; after that a connecting attempt is a reconnect.
@@ -34,7 +34,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
   const bar = connections.bar(host.id, host.displayName, loaded, now)
   const reason = bar?.text
   const [text, setText] = useState('')
-  const transcript = useRef<ComponentRef<typeof ScrollView>>(null)
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null)
   // The composer is docked, so a sent message would land below the fold. Following the reply as it
   // grows comes with the rich transcript (design 0005 §6.13).
   const showSent = useRef(false)
@@ -88,7 +88,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
       )}
       <ScrollView
         {...named}
-        ref={transcript}
+        ref={scroller}
         testID="transcript"
         style={styles.scroll}
         contentContainerStyle={styles.column}
@@ -96,7 +96,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
         onContentSizeChange={() => {
           if (!showSent.current) return
           showSent.current = false
-          transcript.current?.scrollToEnd()
+          scroller.current?.scrollToEnd()
         }}
       >
         {status === 'loading' && <Text tone="tertiary">Loading session…</Text>}
@@ -111,8 +111,8 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
             />
           </>
         )}
-        {status === 'ready' && items.length === 0 && <EmptyState message="No messages yet." />}
-        <Transcript items={items} />
+        {status === 'ready' && transcript.items.length === 0 && <EmptyState message="No messages yet." />}
+        <Transcript items={transcript.items} />
       </ScrollView>
     </Screen>
   )

@@ -7,7 +7,7 @@ vi.hoisted(() => { delete process.env.EXPO_PUBLIC_XOLO_DEMO })
 import { createConnectionsStore } from '../state/connections'
 import { createSessionStore } from '../state/session'
 import { readSessionList } from '../state/session-list'
-import { readSnapshot } from '../state/transcript'
+import { readSessionAnswer } from '../transcript/answer'
 import { DEMO_HOST, demoApi, demoMode, demoPlatform } from './demo'
 import { DEMO_CWD } from './fixtures'
 import { everyKindRows, LARGE_SESSION_ROWS, LARGE_SESSION_TITLE } from './sessions'
@@ -58,15 +58,15 @@ it('opens the every-kind session with the host’s stored rows and the files’ 
     messages: unknown[]
     info: { title?: string; cwd?: string }
   }
-  const snapshot = readSnapshot(answer)
-  expect(snapshot?.title).toBe('Flaky upload test in CI')
+  const session = readSessionAnswer(answer)
+  expect(session?.title).toBe('Flaky upload test in CI')
   expect(answer.messages).toHaveLength(everyKindRows().length)
   expect(answer.info.cwd).toBe(DEMO_CWD)
-  expect(snapshot?.messages[0]).toEqual({
+  expect(session?.snapshot.rows[0]).toMatchObject({
     role: 'user',
     text: 'The upload test only fails in CI. Fix it, then chart how long the uploads take.'
   })
-  expect(snapshot?.messages.at(-1)).toEqual({
+  expect(session?.snapshot.rows.at(-1)).toMatchObject({
     role: 'user',
     text: 'Now try it with 10 MB and 50 MB files.'
   })
@@ -78,7 +78,7 @@ it('generates R17’s long session in the demo host', async () => {
   const answer = (await gateway.request('session.resume', { session_id: 's7' })) as {
     messages: unknown[]
   }
-  expect(readSnapshot(answer)?.title).toBe(LARGE_SESSION_TITLE)
+  expect(readSessionAnswer(answer)?.title).toBe(LARGE_SESSION_TITLE)
   expect(answer.messages).toHaveLength(LARGE_SESSION_ROWS)
 })
 
@@ -118,17 +118,17 @@ it('answers the host file routes from the demo’s fixtures', async () => {
 it('streams a brief scripted reply in every other session', async () => {
   const { gateway } = openDemo()
 
-  const snapshot = readSnapshot(await gateway.request('session.resume', { session_id: 's2' }))
-  expect(snapshot?.messages).toEqual([])
+  const session = readSessionAnswer(await gateway.request('session.resume', { session_id: 's2' }))
+  expect(session?.snapshot.rows).toEqual([])
 
   vi.useFakeTimers()
   const events: GatewayEvent[] = []
   gateway.onEvent(event => events.push(event))
-  await gateway.request('prompt.submit', { session_id: snapshot?.runtimeId, text: 'Run it.' })
+  await gateway.request('prompt.submit', { session_id: session?.runtimeId, text: 'Run it.' })
 
   expect(events[0]).toMatchObject({
     type: 'message.start',
-    session_id: snapshot?.runtimeId
+    session_id: session?.runtimeId
   })
   vi.advanceTimersByTime(10_000)
   expect(events.filter(event => event.type === 'message.delta').length).toBeGreaterThan(1)
@@ -174,21 +174,23 @@ it('draws each scripted reply below the prompt it answers', async () => {
   await session.send('Two.')
   await vi.advanceTimersByTimeAsync(10_000)
 
-  const items = session.getState().items
-  const messages = items.flatMap(item => item.kind === 'message' ? [item] : [])
-  const replies = messages.filter(message => message.role === 'assistant')
-  const one = messages.findIndex(message => message.text === 'One.')
-  const two = messages.findIndex(message => message.text === 'Two.')
-  const first = messages.findIndex(message => message.role === 'assistant' && message.text.includes('This is the demo host'))
-  const last = messages.findLastIndex(message => message.role === 'assistant')
+  const items = session.getState().transcript.items
+  const turns = items.flatMap(item => item.kind === 'turn' ? [item] : [])
+  const replyOf = (turn: (typeof turns)[number]): string =>
+    turn.parts.flatMap(part => part.kind === 'text' ? [part.text] : []).join('')
+  const one = items.findIndex(item => item.kind === 'user' && item.text === 'One.')
+  const two = items.findIndex(item => item.kind === 'user' && item.text === 'Two.')
+  const first = items.findIndex(item => item.kind === 'turn')
+  const last = items.findLastIndex(item => item.kind === 'turn')
 
   // The first reply is cut short when the second prompt arrives; each sits below its own prompt.
   expect(one).toBeGreaterThan(-1)
   expect(first).toBeGreaterThan(one)
   expect(two).toBeGreaterThan(first)
   expect(last).toBeGreaterThan(two)
-  expect(replies).toHaveLength(2)
-  expect(messages[first]).toMatchObject({ text: expect.not.stringMatching(/does\.$/) })
-  expect(messages[last]).toMatchObject({ status: undefined, text: expect.stringMatching(/does\.$/) })
+  expect(turns).toHaveLength(2)
+  expect(replyOf(turns[0]!)).toEqual(expect.not.stringMatching(/does\.$/))
+  expect(turns[1]).toMatchObject({ state: 'complete' })
+  expect(replyOf(turns[1]!)).toEqual(expect.stringMatching(/does\.$/))
   close()
 })

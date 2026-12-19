@@ -5,7 +5,7 @@ import type { HostId } from '@xolo/hermes-client/host'
 import type { ConnectionsStore } from './connections'
 import { isNotConnected } from './gateway'
 import { createStore } from './store'
-import { readSnapshot } from './transcript'
+import { readSessionAnswer } from '../transcript/answer'
 
 export type SessionRow = SessionListDocument['sessions'][number]
 
@@ -155,12 +155,12 @@ export function createSessionListStore(
       const { hostId } = getState()
       const gateway = hostId === undefined ? undefined : connections.current(hostId)
       if (!gateway) throw new Error('No host is shown.')
-      const snapshot = readSnapshot(await gateway.request('session.create', {
+      const session = readSessionAnswer(await gateway.request('session.create', {
         source: 'gui', request_id: options.randomId()
       }))
-      if (!snapshot) throw new Error('session.create answered without session ids')
+      if (!session) throw new Error('session.create answered without session ids')
       void refresh()
-      return snapshot.storedId
+      return session.storedId
     }
   }
 }
