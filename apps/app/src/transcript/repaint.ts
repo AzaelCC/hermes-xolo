@@ -4,9 +4,8 @@
 // of what is already drawn survive, so the feed (§5.1) sends only what changed and the list keeps
 // its scroll position. Pure and platform-free, like the rest of the folder.
 //
-// Not here: the store's resync wiring (#87), and rule 5, a retry or edit in flight (#103).
-
 import type { GatewayEvent, TranscriptMessage } from '@xolo/hermes-client/gateway'
+import { renameTurn } from './actions'
 import { applyEvent, nextNoticeNumber, nextTurnId } from './events'
 import { isRecord } from './guards'
 import { itemsFromHistory } from './history'
@@ -139,18 +138,6 @@ function withDrawnUserIds(
   return { items, claimed }
 }
 
-/** A turn under another id; its parts' ids start with the turn's, so they follow (§3.3). */
-function renamedTurn(turn: TurnItem, id: ItemId): TurnItem {
-  const prefix = `${turn.id}/`
-  return {
-    ...turn,
-    id,
-    parts: turn.parts.map(part =>
-      part.id.startsWith(prefix) ? { ...part, id: `${id}/${part.id.slice(prefix.length)}` } : part
-    )
-  }
-}
-
 /** Names each turn after the user message it follows, as `itemsFromHistory` does (§3.3). */
 function withTurnIdsFromUsers(items: readonly TranscriptItem[]): TranscriptItem[] {
   let userId: ItemId | undefined
@@ -163,7 +150,7 @@ function withTurnIdsFromUsers(items: readonly TranscriptItem[]): TranscriptItem[
     }
     if (item.kind !== 'turn') return item
     const id = `${userId ?? 'start'}/turn/${turns++}`
-    return id === item.id ? item : renamedTurn(item, id)
+    return id === item.id ? item : renameTurn(item, id)
   })
 }
 
@@ -510,20 +497,76 @@ function withLiveNotices(
   return placed
 }
 
+// --- Rule 5: a retry or edit in flight ---------------------------------------------------------
+
+/**
+ * While `prompt.submit` has not answered, the rewritten part of the transcript stays as it is: from
+ * the target message on, the drawn items (the target with its new text, the `replaced:` items and
+ * the new turn the events built) are kept, even when the snapshot still holds the rows the rewrite
+ * is about to replace. Only what is before the target is rebuilt from the snapshot, so no two
+ * items share an id (§4.4 rule 5, §7.3).
+ */
+function whileRewriting(
+  state: TranscriptState,
+  snapshot: SessionSnapshot,
+  targetIndex: number,
+  pending: NonNullable<TranscriptState['pendingAction']>
+): TranscriptState {
+  const drawn = state.items
+  const suffix = drawn.slice(targetIndex)
+  const prefixDrawn = drawn.slice(0, targetIndex)
+  const target = drawn[targetIndex]
+  const ordinal = target?.kind === 'user' ? target.ordinal : pending.target.ordinal
+
+  const built = itemsFromHistory(snapshot.rows, { firstOrdinal: 0 })
+  const cut = built.findIndex(item => item.kind === 'user' && item.ordinal >= ordinal)
+  const prefixBuilt = cut >= 0 ? built.slice(0, cut) : built
+  const users = withDrawnUserIds(prefixBuilt, prefixDrawn)
+  const notices = withDrawnNoticeIds(withTurnIdsFromUsers(users.items), prefixDrawn)
+  const stored = withLiveDetails(notices.items, prefixDrawn)
+  const prefix = withLiveNotices(
+    [...stored, ...unadmittedPrompts(prefixDrawn, users.claimed, stored)],
+    notices.live,
+    prefixDrawn
+  )
+
+  const rebuilt = [...prefix, ...suffix]
+  const byId = new Map(drawn.map(item => [item.id, item]))
+  const items = rebuilt.map(item => {
+    const previous = byId.get(item.id)
+    return previous !== undefined && sameJson(previous, item) ? previous : item
+  })
+  const openTurn = state.openTurn
+  const same =
+    items.length === drawn.length &&
+    items.every((item, index) => item === drawn[index])
+  if (same) return state
+  const next: TranscriptState = { items, pendingAction: pending }
+  if (openTurn !== undefined) next.openTurn = openTurn
+  return next
+}
+
 // --- repaint ------------------------------------------------------------------------------------
 
 /**
  * Rebuilds the transcript from `session.resume`'s answer (design 0005 §4.4). The stored rows are
  * authoritative (rule 1); the details only live events carried and the ids already drawn survive
  * (rules 2 and 6); a running turn keeps what arrived (rule 3), a failed one the host kept is
- * shown failed (§4.3, case 3); and prompts the host has not admitted stay after the rows (rule 4).
- * Rule 5, a retry or edit in flight, is #103's.
+ * shown failed (§4.3, case 3); prompts the host has not admitted stay after the rows (rule 4); and
+ * a retry or edit in flight keeps its drawn items and marks (rule 5).
  *
  * Whatever matches what is drawn comes back as the same object, so the feed sends nothing for it,
  * and the same state when nothing at all changed. The events the store buffered during the call are
  * applied after it with `replayAfter`.
  */
 export function repaint(state: TranscriptState, snapshot: SessionSnapshot): TranscriptState {
+  const pending = state.pendingAction
+  if (pending !== undefined) {
+    const targetIndex = state.items.findIndex(
+      item => item.kind === 'user' && item.id === pending.targetId
+    )
+    if (targetIndex >= 0) return whileRewriting(state, snapshot, targetIndex, pending)
+  }
   const drawn = state.items
 
   const users = withDrawnUserIds(itemsFromHistory(snapshot.rows, { firstOrdinal: 0 }), drawn)

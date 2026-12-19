@@ -4,12 +4,19 @@ import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { fakePlatform, type FakeGateway } from '../testing/fake-gateway'
 import { createConnectionsStore } from './connections'
 import { DECLINED_NOTICE } from './prompts'
-import { createSessionStore, LOAD_FAILED_NOTICE } from './session'
+import {
+  createSessionStore, LOAD_FAILED_NOTICE, NOT_CONNECTED_REASON, RUNNING_REASON,
+  STALE_TARGET_MESSAGE
+} from './session'
 import type { TurnItem } from '../transcript/model'
 
 const STORED = 'stored-1'
 
-function snapshot(runtimeId: string, messages: Array<{ role: string; text?: string; content?: unknown }>, extra = {}) {
+function snapshot(
+  runtimeId: string,
+  messages: Array<{ role: string; text?: string; content?: unknown; row_id?: number }>,
+  extra = {}
+) {
   return {
     session_id: runtimeId,
     stored_session_id: STORED,
@@ -391,6 +398,190 @@ it('lets go of the connection when the session closes', async () => {
   await opened(fake, () => snapshot('run-1', []))
   close()
   expect(fake.gateway.stop).toHaveBeenCalledOnce()
+})
+
+const twoTurns = [
+  { role: 'user', text: 'First.', row_id: 1 },
+  { role: 'assistant', text: 'One.', row_id: 2 },
+  { role: 'user', text: 'Second.', row_id: 3 },
+  { role: 'assistant', text: 'Two.', row_id: 4 }
+]
+
+it('retries a turn with a truncating submit, keeps its events while answering, and rebinds row ids', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', twoTurns))
+  const admitted = Promise.withResolvers<unknown>()
+  fake.answer('prompt.submit', () => admitted.promise)
+
+  const sent = session.retry('u:1/turn/0')
+  const before = session.getState().transcript
+  expect(session.getState().running).toBe(false)
+  expect(fake.request).toHaveBeenLastCalledWith('prompt.submit', {
+    session_id: 'run-1',
+    text: 'First.',
+    truncate_before_row_id: 1,
+    confirm_truncate: true,
+    confirm_empty_truncate: true,
+    confirm_deep_truncate: true,
+    rebind_survivor_row_ids: [1, 2, 3, 4]
+  })
+  expect(before.items.map(item => item.id)).toEqual([
+    'u:1', 'replaced:u:1/turn/0', 'replaced:u:3', 'replaced:u:3/turn/0'
+  ])
+  expect(before.items[0]).toMatchObject({ id: 'u:1', text: 'First.', status: 'sending' })
+  expect(before.items[1]).toMatchObject({ replacing: true })
+  expect(before.items[2]).toMatchObject({ replacing: true })
+
+  // The new turn's events arrive before prompt.submit answers: one item per id.
+  fake.emit({ type: 'message.start', session_id: 'run-1', payload: { turn_id: 't9' } })
+  fake.emit({
+    type: 'message.delta', session_id: 'run-1',
+    payload: { text: 'New reply', turn_id: 't9', segment: 0, offset: 0 }
+  })
+  const ids = session.getState().transcript.items.map(item => item.id)
+  expect(ids).toEqual([
+    'u:1', 'replaced:u:1/turn/0', 'replaced:u:3', 'replaced:u:3/turn/0', 'u:1/turn/0'
+  ])
+  expect(new Set(ids).size).toBe(ids.length)
+
+  admitted.resolve({ survivor_row_id_map: { '1': null } })
+  expect(await sent).toEqual({ ok: true })
+  const after = session.getState().transcript
+  expect(after.items.map(item => item.id)).toEqual(['u:1', 'u:1/turn/0'])
+  expect(after.items[0]).toEqual({ kind: 'user', id: 'u:1', text: 'First.', ordinal: 0 })
+  expect(after.items[1]).toMatchObject({ kind: 'turn', id: 'u:1/turn/0', state: 'running' })
+  expect(replyOf(after.items[1] as TurnItem)).toBe('New reply')
+})
+
+it('edits a user message and restores the items exactly when the host refuses', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', twoTurns))
+  const original = session.getState().transcript
+  fake.answer('prompt.submit', () => { throw new Error('refused') })
+
+  expect(await session.edit('u:3', 'Changed.')).toEqual({ ok: false, message: 'refused' })
+  expect(fake.request).toHaveBeenLastCalledWith('prompt.submit', {
+    session_id: 'run-1',
+    text: 'Changed.',
+    truncate_before_row_id: 3,
+    confirm_truncate: true,
+    confirm_empty_truncate: true,
+    rebind_survivor_row_ids: [1, 2, 3, 4]
+  })
+  expect(session.getState().transcript.items).toEqual(original.items)
+  expect(session.getState().transcript.items.some(
+    item => (item.kind === 'user' || item.kind === 'turn') && item.replacing === true
+  )).toBe(false)
+})
+
+it('asks to confirm a deep-truncation refusal and sends confirm_deep_truncate once confirmed', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', twoTurns))
+  let calls = 0
+  fake.answer('prompt.submit', () => {
+    if (++calls === 1) {
+      throw new HermesError({ kind: 'rpc', code: 4033, message: 'later user turns would be archived' })
+    }
+    return {}
+  })
+
+  expect(await session.edit('u:1', 'Edited.')).toEqual({ ok: false, confirmTurns: 2 })
+  expect(lines(session.getState())).toEqual([
+    'user: First.', 'assistant: One.', 'user: Second.', 'assistant: Two.'
+  ])
+
+  expect(await session.edit('u:1', 'Edited.', { confirmed: true })).toEqual({ ok: true })
+  expect(fake.request).toHaveBeenLastCalledWith('prompt.submit', {
+    session_id: 'run-1',
+    text: 'Edited.',
+    truncate_before_row_id: 1,
+    confirm_truncate: true,
+    confirm_empty_truncate: true,
+    confirm_deep_truncate: true,
+    rebind_survivor_row_ids: [1, 2, 3, 4]
+  })
+})
+
+it('resyncs on a stale row id and says the session changed', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  fake.answer('session.resume', () => snapshot('run-1', twoTurns))
+  await opened(fake, () => snapshot('run-1', twoTurns))
+  fake.answer('prompt.submit', () => {
+    throw new HermesError({ kind: 'rpc', code: 4018, message: 'target row_id not found' })
+  })
+
+  expect(await session.retry('u:3/turn/0')).toEqual({ ok: false, message: STALE_TARGET_MESSAGE })
+  await vi.waitFor(() => expect(
+    fake.request.mock.calls.filter(([method]) => method === 'session.resume')
+  ).toHaveLength(2))
+  expect(lines(session.getState())).toEqual([
+    'user: First.', 'assistant: One.', 'user: Second.', 'assistant: Two.'
+  ])
+})
+
+it('refuses retry and edit while a turn runs or while not connected', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', twoTurns))
+
+  fake.emit({ type: 'message.start', session_id: 'run-1', payload: { turn_id: 't9' } })
+  expect(await session.retry('u:1/turn/0')).toEqual({ ok: false, message: RUNNING_REASON })
+  expect(await session.edit('u:1', 'No.')).toEqual({ ok: false, message: RUNNING_REASON })
+  expect(fake.request).not.toHaveBeenCalledWith('prompt.submit', expect.anything())
+
+  fake.emit({ type: 'message.complete', session_id: 'run-1', payload: { text: 'Done', status: 'complete' } })
+  fake.drop()
+  expect(await session.retry('u:1/turn/0')).toEqual({ ok: false, message: NOT_CONNECTED_REASON })
+  expect(await session.edit('u:1', 'No.')).toEqual({ ok: false, message: NOT_CONNECTED_REASON })
+})
+
+it('repaints around an edit in flight from a snapshot that still holds the replaced rows', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', twoTurns))
+  const admitted = Promise.withResolvers<unknown>()
+  let submitted = 0
+  fake.answer('prompt.submit', () => {
+    if (++submitted === 1) return admitted.promise
+    return {}
+  })
+
+  const sent = session.edit('u:3', 'Changed.')
+  fake.emit({ type: 'message.start', session_id: 'run-1', payload: { turn_id: 't9' } })
+  fake.emit({
+    type: 'message.delta', session_id: 'run-1',
+    payload: { text: 'Rewritten', turn_id: 't9', segment: 0, offset: 0 }
+  })
+  fake.answer('session.resume', () => snapshot('run-1', twoTurns))
+  fake.resync(['run-1'])
+  await vi.waitFor(() => expect(
+    fake.request.mock.calls.filter(([method]) => method === 'session.resume')
+  ).toHaveLength(2))
+
+  const inFlight = session.getState().transcript
+  const ids = inFlight.items.map(item => item.id)
+  expect(ids).toEqual([
+    'u:1', 'u:1/turn/0', 'u:3', 'replaced:u:3/turn/0', 'u:3/turn/0'
+  ])
+  expect(new Set(ids).size).toBe(ids.length)
+  expect(inFlight.items[2]).toMatchObject({ id: 'u:3', text: 'Changed.', status: 'sending' })
+  expect(inFlight.items[3]).toMatchObject({ id: 'replaced:u:3/turn/0', replacing: true })
+
+  admitted.resolve({})
+  expect(await sent).toEqual({ ok: true })
+  expect(session.getState().transcript.items.map(item => item.id)).toEqual([
+    'u:1', 'u:1/turn/0', 'u:3', 'u:3/turn/0'
+  ])
 })
 
 it('keeps a failed prompt that repeats an earlier one when the host did not store it', async () => {

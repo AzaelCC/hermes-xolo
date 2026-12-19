@@ -88,8 +88,11 @@ The open session's store holds a `TranscriptState`, built only by the pure funct
 `apps/app/src/transcript/`: `itemsFromHistory` from the host's stored rows, `applyEvent` from the
 live events of the shown session, `repaint` from the snapshot after a reconnect, and `replayAfter`
 for the events the client replayed around `session.resume` ([design
-0005 §4](design/0005-transcript.md#4-building-the-model)). The plain-text transcript draws the user's
-messages, each turn's text and notices; the DOM component (#90) replaces it.
+0005 §4](design/0005-transcript.md#4-building-the-model)). `actions` builds the truncating
+`prompt.submit` parameters and the transitions while a retry or edit waits for the host, with
+`repaint` keeping that in-flight rewrite across a resync ([design
+0005 §7](design/0005-transcript.md#7-message-actions-r37-r38)). The plain-text transcript draws the
+user's messages, each turn's text and notices; the DOM component (#90) replaces it.
 
 At 768 dp and wider, the host’s sessions list stays beside the open transcript. The sessions
 layout holds the connection while resizing across the breakpoint. Narrower windows stack the
