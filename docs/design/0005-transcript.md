@@ -871,7 +871,7 @@ design turns it into items. What this design needs from it:
 ```ts
 export interface HistorySource {
   rows: readonly TranscriptMessage[]   // the loaded window, oldest first; it starts at a user row
-  firstOrdinal: number                 // the user ordinal of the first user row in it
+  firstOrdinal: number                 // the first user row's ordinal, counted from the window's anchor (design 0004 §8.3)
   hasEarlier: boolean
   loadEarlier(): Promise<void>         // the next page above, about 100 rows (§5.3)
   savedAt?: number                     // when the offline copy was saved, while it is shown

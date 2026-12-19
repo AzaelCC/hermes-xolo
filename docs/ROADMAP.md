@@ -67,7 +67,7 @@ to what the gateway reports, and pleasant to read.
 |---|---|---|---|
 | Publish Xolo as a public repository | n/a | n/a (repository work) | [AzaelCC/xolo-archive#89](https://github.com/AzaelCC/xolo-archive/issues/89), in the archive |
 | Design language and restyle | [0001](prd/0001-chat.md) R1–R7 | [0003](design/0003-design-language.md) | [#15](https://github.com/AzaelCC/hermes-xolo/issues/15), from spike [#3](https://github.com/AzaelCC/hermes-xolo/issues/3) |
-| Session list and history, with an offline copy | [0001](prd/0001-chat.md) R8–R21 | To come | [#16](https://github.com/AzaelCC/hermes-xolo/issues/16) |
+| Session list and history, with an offline copy | [0001](prd/0001-chat.md) R8–R21 | [0004](design/0004-sessions-and-history.md) | [#16](https://github.com/AzaelCC/hermes-xolo/issues/16) |
 | Rich transcript | [0001](prd/0001-chat.md) R22–R39, R61–R62 | [0005](design/0005-transcript.md) | [#17](https://github.com/AzaelCC/hermes-xolo/issues/17) |
 | Approvals and questions inline | [0001](prd/0001-chat.md) R40–R45 | To come | [#18](https://github.com/AzaelCC/hermes-xolo/issues/18) |
 | Composer: stop, steer, queue, model | [0001](prd/0001-chat.md) R46–R52 | To come | [#19](https://github.com/AzaelCC/hermes-xolo/issues/19) |
