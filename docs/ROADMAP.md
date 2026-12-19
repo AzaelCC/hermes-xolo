@@ -48,7 +48,7 @@ to what the gateway reports, and pleasant to read.
 
 **Exit criteria.** From [PRD 0001](prd/0001-chat.md#acceptance). Each one holds on iPhone or iPad
 (development build), Android, Windows, macOS and Linux, against a Hermes Agent at the pinned version
-(v1.0.0 since [#6](https://github.com/AzaelCC/hermes-xolo/issues/6)).
+(v1.0.0, re-pinned in [#6](https://github.com/AzaelCC/hermes-xolo/issues/6)).
 
 - The PRD's eight scenarios run end to end. On desktop, the one at the desk runs without the mouse.
 - For each Phase 1 feature in the PRD's survey of reference clients, Xolo does what Hermes Desktop
