@@ -66,6 +66,7 @@ export class GatewayConnection {
   readonly #stateHandlers = new Set<(state: ConnectionState) => void>()
   readonly #resyncHandlers = new Set<(sessionIds: string[]) => void>()
   #shownSessions = new Set<string>()
+  #workingSessions = new Set<string>()
   #hasOpened = false
   #state: ConnectionState = { kind: 'idle' }
   #dial: Dial | undefined
@@ -85,10 +86,8 @@ export class GatewayConnection {
       connectTimeoutMs: CONNECT_TIMEOUT_MS,
       notConnectedErrorMessage: NOT_CONNECTED,
       requestTimeoutMs: REQUEST_TIMEOUT_MS,
-      // The stall probe's in-flight-work signal. This package does not know which sessions are
-      // mid-turn, so it answers "none", as Hermes Agent's web client does: a probe that goes
-      // unanswered for its 5 s budget ends the dial at once, instead of waiting for a second one.
-      workingSessionCount: () => 0,
+      // The stall probe's in-flight-work signal (design 0005 §4.5): one extra probe while a turn runs.
+      workingSessionCount: () => this.#workingSessions.size,
       socketFactory: url => this.#createSocket(url),
       onSocketClose: event => {
         this.#socketClosed(event.code)
@@ -124,6 +123,11 @@ export class GatewayConnection {
   /** Replace the sessions on screen, including updated runtime ids after session.resume. */
   setShownSessions(sessionIds: readonly string[]): void {
     this.#shownSessions = new Set(sessionIds)
+  }
+
+  /** Replace the runtime ids whose turns are running, for the stall probe (design 0005 §4.5). */
+  setWorkingSessions(sessionIds: readonly string[]): void {
+    this.#workingSessions = new Set(sessionIds)
   }
 
   /** After reconnect or wake, asks the UI to resume these sessions and adopt their transcript. */

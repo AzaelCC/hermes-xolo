@@ -346,6 +346,45 @@ it('renumbers a prompt sent while an earlier one is still waiting when that one 
   expect(session.getState().transcript.items[0]).toMatchObject({ kind: 'user', id: 'u:local:1', text: 'Kept.' })
 })
 
+it('marks the session working when a turn starts and clears it when the turn settles', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', []))
+
+  fake.emit({ type: 'message.start', session_id: 'run-1', payload: { turn_id: 't1' } })
+  expect(session.getState().running).toBe(true)
+  expect(fake.gateway.setWorkingSessions).toHaveBeenLastCalledWith(['run-1'])
+
+  fake.emit({ type: 'message.complete', session_id: 'run-1', payload: { text: 'Done.', status: 'complete' } })
+  expect(session.getState().running).toBe(false)
+  expect(fake.gateway.setWorkingSessions).toHaveBeenLastCalledWith([])
+})
+
+it('marks the running session a resume reports, and adopts the new runtime id', async () => {
+  const { session, platform } = setup()
+  session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', [], { running: true }))
+  expect(fake.gateway.setWorkingSessions).toHaveBeenLastCalledWith(['run-1'])
+
+  fake.answer('session.resume', () => snapshot('run-2', [], { running: true }))
+  fake.resync(['run-1'])
+  await vi.waitFor(() => expect(fake.gateway.setWorkingSessions).toHaveBeenLastCalledWith(['run-2']))
+  expect(fake.gateway.setShownSessions).toHaveBeenLastCalledWith(['run-2'])
+})
+
+it('clears the working session when it closes mid-turn', async () => {
+  const { session, platform } = setup()
+  const close = session.open(testHost.id, STORED)
+  const fake = platform.latest()
+  await opened(fake, () => snapshot('run-1', [], { running: true }))
+  expect(fake.gateway.setWorkingSessions).toHaveBeenLastCalledWith(['run-1'])
+
+  close()
+  expect(fake.gateway.setWorkingSessions).toHaveBeenLastCalledWith([])
+})
+
 it('clears the shown sessions when the session closes', async () => {
   const { session, platform } = setup()
   const close = session.open(testHost.id, STORED)
