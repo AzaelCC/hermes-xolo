@@ -14,12 +14,28 @@ function Part({ part }: { part: TurnPart }) {
 
 type Section = { kind: 'reply'; part: Reply } | { kind: 'work'; parts: TurnPart[] }
 
+function hasPartContent(part: TurnPart): boolean {
+  return part.kind !== 'text' || part.text !== ''
+}
+
+function statusText(item: Item): string | undefined {
+  if (item.state === 'running') return 'Replying…'
+  if (item.state === 'failed') return item.error?.message ?? 'The reply failed.'
+  return undefined
+}
+
+/** The list skips turns whose renderer has no visible parts or status. */
+export function hasTurnContent(item: Item): boolean {
+  return statusText(item) !== undefined || item.parts.some(hasPartContent)
+}
+
 /** One rail per run of work, interrupted wherever the host wrote reply text. */
 function sectionsOf(parts: readonly TurnPart[]): Section[] {
   const sections: Section[] = []
   for (const part of parts) {
+    if (!hasPartContent(part)) continue
     if (part.kind === 'text') {
-      if (part.text !== '') sections.push({ kind: 'reply', part })
+      sections.push({ kind: 'reply', part })
     } else {
       const last = sections.at(-1)
       if (last?.kind === 'work') last.parts.push(part)
@@ -30,6 +46,7 @@ function sectionsOf(parts: readonly TurnPart[]): Section[] {
 }
 
 export function TurnItem({ item }: { item: Item }) {
+  const status = statusText(item)
   return (
     <div className="flex flex-col gap-(--xolo-transcript-gap)">
       {sectionsOf(item.parts).map(section => section.kind === 'reply' ? (
@@ -39,8 +56,9 @@ export function TurnItem({ item }: { item: Item }) {
           {section.parts.map(part => <Part key={part.id} part={part} />)}
         </div>
       ))}
-      {item.state === 'running' && <p className="text-small text-tertiary">Replying…</p>}
-      {item.state === 'failed' && <p className="text-small text-danger">{item.error?.message ?? 'The reply failed.'}</p>}
+      {status !== undefined && (
+        <p className={`text-small ${item.state === 'failed' ? 'text-danger' : 'text-tertiary'}`}>{status}</p>
+      )}
     </div>
   )
 }

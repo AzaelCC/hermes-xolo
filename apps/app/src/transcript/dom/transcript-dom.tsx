@@ -7,9 +7,9 @@ import { useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties } fro
 import type { CssVariables } from '../../design/css-variables'
 import { space } from '../../design/tokens'
 import type { TranscriptFeed } from '../feed'
-import type { TranscriptItem } from '../model'
 import type { TranscriptHost } from './host'
 import { TranscriptRow } from './transcript-row'
+import { hasTurnContent } from './turn-item'
 import { useFeed } from './use-feed'
 
 // Expo marshals only top-level callbacks. The host methods themselves are the action props.
@@ -24,15 +24,12 @@ export interface TranscriptDomProps extends TranscriptHost {
 
 const estimateRow = () => 64
 
-function hasVisibleContent(item: TranscriptItem): boolean {
-  return item.kind !== 'turn' || item.state === 'running' || item.state === 'failed' ||
-    item.parts.some(part => part.kind !== 'text' || part.text !== '')
-}
-
 export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset }: TranscriptDomProps) {
   const { items: receivedItems } = useFeed(feed, requestReset)
-  // A turn with nothing to draw must also take up no space in the list.
-  const items = useMemo(() => receivedItems.filter(hasVisibleContent), [receivedItems])
+  const items = useMemo(
+    () => receivedItems.filter(item => item.kind !== 'turn' || hasTurnContent(item)),
+    [receivedItems]
+  )
   const scroller = useRef<HTMLDivElement>(null)
   const getScrollElement = useCallback(() => scroller.current, [])
   const getItemKey = useCallback((index: number) => items[index]!.id, [items])
