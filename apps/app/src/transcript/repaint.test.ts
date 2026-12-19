@@ -1,5 +1,6 @@
 import type { GatewayEvent, TranscriptMessage } from '@xolo/hermes-client/gateway'
 import { expect, it } from 'vitest'
+import { beginRewrite } from './actions'
 import { applyEvent } from './events'
 import { itemsFromHistory } from './history'
 import type {
@@ -667,6 +668,44 @@ it('does not take another client’s message for the prompt when the text differ
     { kind: 'user', id: 'u:1', text: 'Theirs', ordinal: 0, rowId: 1 },
     local(1, 'Mine', 1, 'sending')
   ])
+})
+
+// ---- Rule 5: a retry or edit in flight -------------------------------------------------------
+
+it('keeps a retry in flight, its replacing marks and the new turn when the snapshot predates the cut', () => {
+  const rows: TranscriptMessage[] = [
+    { role: 'user', text: 'First.', row_id: 1 },
+    { role: 'assistant', text: 'One.', row_id: 2 },
+    { role: 'user', text: 'Second.', row_id: 3 },
+    { role: 'assistant', text: 'Two.', row_id: 4 }
+  ]
+  const drawn = drawnFrom(rows)
+  const began = beginRewrite(drawn, { kind: 'retry', targetId: 'u:3' })
+  const streaming = withEvents(began, [
+    frame('message.start', { turn_id: 't9' }),
+    frame('message.delta', { text: 'Again', turn_id: 't9', segment: 0, offset: 0 })
+  ])
+  // The snapshot still holds the rows the retry is about to replace.
+  const state = repaint(streaming, snapshotOf(rows))
+  expect(ids(state)).toEqual(['u:1', 'u:1/turn/0', 'u:3', 'replaced:u:3/turn/0', 'u:3/turn/0'])
+  expect(new Set(ids(state)).size).toBe(ids(state).length)
+  expect(state.items.find(item => item.id === 'replaced:u:3/turn/0')).toMatchObject({ replacing: true })
+  expect(state.items.find(item => item.id === 'u:3')).toMatchObject({ status: 'sending', text: 'Second.' })
+  expect(turns(state).at(-1)).toMatchObject({ id: 'u:3/turn/0', state: 'running' })
+  expect(state.openTurn?.id).toBe('u:3/turn/0')
+  expect(state.pendingAction?.targetId).toBe('u:3')
+})
+
+it('an edit in flight still shows its new text after a repaint from the old rows', () => {
+  const rows: TranscriptMessage[] = [
+    { role: 'user', text: 'First.', row_id: 1 },
+    { role: 'assistant', text: 'One.', row_id: 2 }
+  ]
+  const began = beginRewrite(drawnFrom(rows), { kind: 'edit', targetId: 'u:1', text: 'Edited.' })
+  const state = repaint(began, snapshotOf(rows))
+  expect(state.items[0]).toMatchObject({ id: 'u:1', text: 'Edited.', status: 'sending' })
+  expect(state.items[1]).toMatchObject({ id: 'replaced:u:1/turn/0', replacing: true })
+  expect(state.items).toHaveLength(2)
 })
 
 // ---- Rule 6: ids keep their values -----------------------------------------------------------

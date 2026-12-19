@@ -133,6 +133,8 @@ export interface TranscriptState {
   items: readonly TranscriptItem[]
   /** The turn live events are still building; absent when none is open (design 0005 §4.2). */
   openTurn?: OpenTurn
+  /** A retry or edit waiting for `prompt.submit` to answer (design 0005 §7.3). */
+  pendingAction?: PendingRewrite
 }
 
 /**
@@ -158,6 +160,19 @@ export interface OpenTurn {
    * offset into it, which places the boundary; an interim ends the guess.
    */
   guessed?: boolean
+}
+
+/** A retry or edit waiting for the host's answer (design 0005 §7.3, actions.ts). */
+export interface PendingRewrite {
+  kind: 'retry' | 'edit'
+  /** The target user item's id; it keeps its id while the rewrite is in flight. */
+  targetId: ItemId
+  /** The target exactly as drawn before the rewrite, for a failed submit to restore. */
+  target: UserItem
+  /** The items after the target before the rewrite, for a failed submit to restore. */
+  after: readonly TranscriptItem[]
+  /** The open turn before the rewrite, if any, for a failed submit to restore. */
+  openTurn?: OpenTurn
 }
 
 /** The default of an exhaustive switch over a transcript union (§3.4). */
