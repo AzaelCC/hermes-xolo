@@ -111,7 +111,7 @@ export interface UserItem {
   id: ItemId
   text: string
   rowId?: number            // the host's durable row id: retry and edit target it (§7.2)
-  ordinal: number           // its place among the session's user messages, from 0
+  ordinal: number           // its place among the loaded user messages, from the window's anchor (design 0004 §8.3)
   at?: number               // epoch ms, when the host reports it
   status?: 'sending' | 'failed'   // a prompt the host has not admitted, or refused
   replacing?: boolean       // an edit or retry is replacing it (§7.3)
@@ -284,7 +284,9 @@ and to its diff for an edit; output shows only for calls this device saw run (§
 edited in this PR to say so.
 
 `start` gives the ordinal of the first user row when the rows are a page that does not start at
-the session's beginning (§11.1).
+the session's beginning (§11.1). Ordinals count from the history window's anchor, not from the
+session's first message, so one can be negative (design 0004 §8.3). A message's place in the session,
+`user.ordinal - firstOrdinal`, is known only once the window reaches the start (`hasEarlier` false).
 
 ### 4.2 From live events
 
@@ -728,9 +730,9 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
   ```ts
   {
     session_id, text,
-    truncate_before_row_id: user.rowId,          // else truncate_before_user_ordinal: user.ordinal
+    truncate_before_row_id: user.rowId,          // else truncate_before_user_ordinal: sessionOrdinal
     confirm_truncate: true,
-    confirm_empty_truncate: user.rowId !== undefined || user.ordinal === 0 || undefined,
+    confirm_empty_truncate: user.rowId !== undefined || sessionOrdinal === 0 || undefined,
     confirm_deep_truncate: turnsAfter > 0 || undefined,
     rebind_survivor_row_ids: drawnRowIds,        // every row id the transcript holds
   }
@@ -744,6 +746,11 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
   - A cut back to the session's first message leaves an empty history, which the host also gates
     behind `confirm_empty_truncate`. With a row id the host ignores the flag when the history
     before the cut is not empty, so Xolo sends it whenever it targets a row id, as Desktop does.
+  - `sessionOrdinal` is `user.ordinal - firstOrdinal`, the message's place in the whole session,
+    which the host's `truncate_before_user_ordinal` counts from. It is known only when the history
+    window reaches the session's start (design 0004 §8.3). A user message without a row id in a
+    window that does not is not retried or edited: the actions are disabled with the reason "Load
+    the whole session to change this message", and scrolling to the start enables them.
   - `rebind_survivor_row_ids` makes the host answer with `survivor_row_id_map`, old row id to new
     (`tui_gateway/methods_prompt.py`); without it the host answers only the user rows' new ids.
 - **On every turn**, as in Hermes Desktop. When more than one turn would go, Send or Retry first
@@ -874,7 +881,7 @@ design turns it into items. What this design needs from it:
 ```ts
 export interface HistorySource {
   rows: readonly TranscriptMessage[]   // the loaded window, oldest first; it starts at a user row
-  firstOrdinal: number                 // the user ordinal of the first user row in it
+  firstOrdinal: number                 // the first user row's ordinal, counted from the window's anchor (design 0004 §8.3)
   hasEarlier: boolean
   loadEarlier(): Promise<void>         // the next page above, about 100 rows (§5.3)
   savedAt?: number                     // when the offline copy was saved, while it is shown
@@ -942,7 +949,8 @@ Down in the transcript and Escape in the edit field.
    ids. No item is missing or doubled.
 3. **The feed:** a sequence of states produces batches that rebuild the same items; a skipped `seq`
    triggers a reset; streaming sends one item per batch.
-4. **Actions:** retry and edit send the right `prompt.submit` (row id, else ordinal; the deep
+4. **Actions:** retry and edit send the right `prompt.submit` (row id, else the session ordinal once the window reaches the
+   start, and disabled with its reason before that; the deep
    confirmation when any later user message goes; `confirm_empty_truncate`), including retry and
    edit of a session's first turn; a failed submit restores the items; `survivor_row_id_map`
    rebinds row ids, `null` entries included, and item ids stay; the new turn's events arriving
