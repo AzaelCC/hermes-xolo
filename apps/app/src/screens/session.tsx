@@ -4,7 +4,7 @@ import type { HostSummary } from '@xolo/data'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
-  Button, Composer, ConnectionBar, Notice, Screen, Text, useStyles, type Theme
+  Button, Composer, ConnectionBar, EmptyState, Notice, Screen, Text, useStyles, type Theme
 } from '../design'
 import { connectionBarUsesClock } from '../state/connection-bar'
 import { useStores } from '../state/provider'
@@ -29,6 +29,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
   const open = connectionsState.byHost.get(host.id)?.kind === 'open'
   // The bar hides until the session loaded once; after that a connecting attempt is a reconnect.
   const loaded = status === 'ready'
+  const empty = loaded && current.transcript.items.length === 0
   const connection = connectionsState.byHost.get(host.id)
   // Offline is a static row: it needs no clock even while the connection underneath waits.
   const now = useSecondNow(
@@ -81,12 +82,13 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
           {bar.action === 'signIn' && <Button title="Sign in" variant="primary" onPress={onSignIn} />}
         </ConnectionBar>
       )}
-      {loaded ? (
+      {loaded && !empty ? (
         <View style={styles.transcript}>
           <Transcript key={JSON.stringify([host.id, sessionId])} session={session} connected={open} />
         </View>
       ) : (
         <View style={styles.state}>
+          {empty && <EmptyState message="No messages yet." />}
           {status === 'loading' && <Text tone="tertiary">Loading session…</Text>}
           {status === 'failed' && (
             <>

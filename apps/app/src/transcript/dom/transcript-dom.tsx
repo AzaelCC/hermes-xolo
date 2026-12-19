@@ -81,8 +81,7 @@ export default function TranscriptDom({ feed, vars, scheme, native, requestReset
       style={style}
     >
       <div className="xolo-transcript-column">
-        <div className="relative" style={{ height: items.length > 0 ? list.getTotalSize() : undefined }}>
-          {items.length === 0 && <p className="py-4 text-center text-small text-secondary">No messages yet.</p>}
+        <div className="relative" style={{ height: list.getTotalSize() }}>
           {list.getVirtualItems().map(row => {
             const item = items[row.index]
             if (item === undefined) return null

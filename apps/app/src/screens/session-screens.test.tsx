@@ -31,7 +31,6 @@ vi.mock('../transcript/dom/transcript-dom', () => ({
     const { items } = useFeed(feed, requestReset)
     return (
       <View>
-        {items.length === 0 && <Text>No messages yet.</Text>}
         {items.map(item => item.kind === 'turn' ? (
           <View key={item.id}>
             {item.parts.map(part => part.kind === 'text' && <Text key={part.id}>{part.text}</Text>)}
