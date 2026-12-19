@@ -15,7 +15,7 @@ import {
   WAKE_PROBE_TIMEOUT_MS
 } from './gateway'
 import { DEFAULT_HEARTBEAT_DEADLINE_MS, DEFAULT_HEARTBEAT_INTERVAL_MS } from '@xolo/hermes-vendored/json-rpc-channel'
-import { LIVENESS_PROBE_TIMEOUT_MS } from '@xolo/hermes-vendored/gateway-liveness-policy'
+import { LIVENESS_PROBE_TIMEOUT_MS, LIVENESS_REPROBE_DELAY_MS } from '@xolo/hermes-vendored/gateway-liveness-policy'
 import { FakeGateway, FakeHostApi, type Frame, NO_ANSWER, RpcFailure } from './testing'
 
 let gateway: FakeGateway
@@ -258,6 +258,46 @@ describe('one dial', () => {
         expect(gateway.sockets[0]?.closedByClient).toBeDefined()
         // Calls are never carried across a reconnect.
         expect(await call).toEqual({ kind: 'notConnected' })
+      })
+
+      it('with a working session survives the first unanswered probe and ends on the second', async () => {
+        gateway.handle('session.resume', () => NO_ANSWER)
+        const conn = connection()
+        await opened(conn)
+        conn.setWorkingSessions(['run-1'])
+        gateway.answerPings = false
+        const call = failure(conn.request('session.resume', { session_id: 's1' }))
+        await vi.advanceTimersByTimeAsync(STALL_PROBE_AT_MS)
+        expect(gateway.last.sent.filter(isProbe)).toHaveLength(1)
+        await vi.advanceTimersByTimeAsync(LIVENESS_PROBE_TIMEOUT_MS)
+        expect(conn.state).toEqual({ kind: 'open' })
+        expect(gateway.sockets).toHaveLength(1)
+        await vi.advanceTimersByTimeAsync(LIVENESS_REPROBE_DELAY_MS)
+        expect(gateway.last.sent.filter(isProbe)).toHaveLength(2)
+        await vi.advanceTimersByTimeAsync(LIVENESS_PROBE_TIMEOUT_MS - 1)
+        expect(conn.state).toEqual({ kind: 'open' })
+        await vi.advanceTimersByTimeAsync(1)
+        expect(lastEnd(conn)).toEqual({ kind: 'heartbeatLost' })
+        expect(gateway.sockets[0]?.closedByClient).toBeDefined()
+        expect(await call).toEqual({ kind: 'notConnected' })
+      })
+
+      it('counts distinct ids and copies them, so later changes to the array do not matter', async () => {
+        gateway.handle('session.resume', () => NO_ANSWER)
+        const conn = connection()
+        await opened(conn)
+        const ids = ['run-1', 'run-1']
+        conn.setWorkingSessions(ids)
+        ids.length = 0
+        gateway.answerPings = false
+        void conn.request('session.resume', { session_id: 's1' }).catch(() => undefined)
+        await vi.advanceTimersByTimeAsync(STALL_PROBE_AT_MS + LIVENESS_PROBE_TIMEOUT_MS)
+        // Still open after the first probe timed out: the copied set held its one id.
+        expect(conn.state).toEqual({ kind: 'open' })
+        expect(gateway.sockets).toHaveLength(1)
+        conn.setWorkingSessions([])
+        await vi.advanceTimersByTimeAsync(LIVENESS_REPROBE_DELAY_MS + LIVENESS_PROBE_TIMEOUT_MS)
+        expect(lastEnd(conn)).toEqual({ kind: 'heartbeatLost' })
       })
 
       it('keeps a socket whose probe is answered, even while its heartbeat pings are not', async () => {

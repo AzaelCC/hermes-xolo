@@ -45,6 +45,7 @@ export function fakeGateway(host?: HostApi) {
       return () => { stateHandlers.delete(handler) }
     },
     setShownSessions: vi.fn((_ids: readonly string[]) => {}),
+    setWorkingSessions: vi.fn((_ids: readonly string[]) => {}),
     start: vi.fn(() => { if (state.kind === 'idle' || state.kind === 'signInRequired') setState({ kind: 'connecting', attempt: 1 }) }),
     stop: vi.fn(() => setState({ kind: 'stopped' })),
     wake: vi.fn(() => {})

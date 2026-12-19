@@ -224,9 +224,10 @@ snapshots and message events into the transcript. [ADR 0006](adr/0006-vendor-her
 - The channel ends a socket it finds dead, which `GatewayConnection` reports as `heartbeatLost`:
   45 s without a sign of life, or sooner when a stall probe goes unanswered. When a call is
   waiting, the last ping went unanswered and the socket has been silent for a heartbeat interval
-  (15 s), the channel sends one `gateway.ping` probe with a 5 s budget. Hermes Agent's policy would allow a
-  second probe while a turn runs; `GatewayConnection` reports no running turns, as Hermes Agent's
-  web client does, so the first unanswered probe decides.
+  (15 s), the channel sends one `gateway.ping` probe with a 5 s budget. While a turn runs, Hermes
+  Agent's policy allows a second probe, because a busy host can miss the first. The session store
+  tells `GatewayConnection.setWorkingSessions` which runtime ids have a running turn; without one
+  the first unanswered probe ends the dial, with one the second decides.
 - Types are compile-time only. The session store checks fields before using them. Unknown events
   and malformed message deltas leave the connection running.
 - Host files — images in replies, `MEDIA:` files and `::preview` pages — load through `HostFiles`

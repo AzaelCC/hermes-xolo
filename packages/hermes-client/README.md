@@ -73,7 +73,9 @@ dial checks `host.authState()` first.
 while the socket is down, never queues, and turns a JSON-RPC error into `rpc` and a missed
 deadline (120 s; 300 s for `approval.respond`) into `timeout`.
 
-`setShownSessions(ids)` tells the connection which sessions are on screen. After every reconnect
+`setShownSessions(ids)` tells the connection which sessions are on screen. `setWorkingSessions(ids)`
+tells it which runtime sessions have a running turn, so the stall probe allows one extra probe while
+a turn runs. After every reconnect
 (not the first connection), once the vendored replay barriers of those sessions have settled,
 `onResync(handler)` receives the ones still shown; the stores call `session.resume` for each.
 `wake()` skips a pending retry delay, or probes an open socket with `gateway.ping` (2 s): any

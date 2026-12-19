@@ -11,6 +11,7 @@ export type Gateway = Pick<
   | 'onState'
   | 'onResync'
   | 'setShownSessions'
+  | 'setWorkingSessions'
   | 'start'
   | 'stop'
   | 'wake'
