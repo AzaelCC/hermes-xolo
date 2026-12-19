@@ -30,6 +30,29 @@ async function pressTab(win: BrowserWindow): Promise<void> {
   await wait(TAB_SETTLE_MS)
 }
 
+/**
+ * A virtual list can have rows in the DOM without putting anything on screen. Check the real
+ * demo transcript's geometry in Chromium before walking its focus stops (design 0005 §13.7).
+ */
+const CHECK_TRANSCRIPT = `(() => {
+  const log = document.querySelector('[role="log"][aria-label="Conversation"]')
+  if (!log || log.clientWidth === 0 || log.clientHeight === 0) {
+    return 'The transcript has no visible viewport.'
+  }
+  const viewport = log.getBoundingClientRect()
+  const newest = [...log.querySelectorAll('[data-index]')].at(-1)
+  const row = newest?.getBoundingClientRect()
+  if (!row || row.width === 0 || row.height === 0 ||
+      row.top >= viewport.bottom || row.bottom <= viewport.top ||
+      getComputedStyle(newest).visibility !== 'visible') {
+    return 'The most recent transcript row is not visible.'
+  }
+  if (log.scrollHeight - log.clientHeight - log.scrollTop > 2) {
+    return 'The transcript did not open at the bottom.'
+  }
+  return null
+})()`
+
 /** Walks each route in turn, stopping at the first repeated stop (Tab wraps) or when focus leaves. */
 export async function keyboardWalk(
   win: BrowserWindow, routes: readonly string[]
@@ -42,6 +65,10 @@ export async function keyboardWalk(
     for (const route of routes) {
       await contents.loadURL(`${APP_ORIGIN}${route}`)
       await wait(SETTLE_MS)
+      if (route === '/sessions/demo/s1') {
+        const failure = await contents.executeJavaScript(CHECK_TRANSCRIPT) as string | null
+        if (failure !== null) throw new Error(failure)
+      }
       win.focus()
       contents.focus()
       // Start from the top even when a screen autofocuses a control, and snapshot its resting style

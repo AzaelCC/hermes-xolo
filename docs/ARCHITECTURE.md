@@ -81,15 +81,19 @@ maintainer's drawing traced to `apps/app/assets/mark.svg`, drawn tinted with the
 Sessions shows cached rows first, then refreshes from the host. If the gateway returns a live
 list, the app also requests stored conversations, merges by session ID and caches the latest 50.
 Opening a row resumes its transcript. A new session starts with `session.create`. The composer
-sends `prompt.submit`, and the plain-text transcript shows the reply as it streams.
+sends `prompt.submit`, and the transcript shows the reply as it streams.
 Approval and clarification prompts are declined with a notice in the open conversation.
 
 The open session's store holds a `TranscriptState`, built only by the pure functions in
 `apps/app/src/transcript/`: `itemsFromHistory` from the host's stored rows, `applyEvent` from the
 live events of the shown session, `repaint` from the snapshot after a reconnect, and `replayAfter`
 for the events the client replayed around `session.resume` ([design
-0005 §4](design/0005-transcript.md#4-building-the-model)). The plain-text transcript draws the user's
-messages, each turn's text and notices; the DOM component (#90) replaces it.
+0005 §4](design/0005-transcript.md#4-building-the-model)).
+
+One Expo DOM component draws the transcript in a mobile WebView and inline in Electron. A frame
+batcher subscribes to the session store and sends changed items to the virtual list. The DOM
+component requests a reset through `TranscriptHost` when a batch is missing. The WebView's
+navigation policy allows only its own document. [Design 0005 §5](design/0005-transcript.md#5-the-dom-boundary)
 
 At 768 dp and wider, the host’s sessions list stays beside the open transcript. The sessions
 layout holds the connection while resizing across the breakpoint. Narrower windows stack the

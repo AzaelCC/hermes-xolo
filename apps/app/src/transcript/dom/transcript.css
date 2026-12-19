@@ -1,5 +1,5 @@
-@layer theme, utilities;
-@import "tailwindcss/theme.css" layer(theme) theme(static);
+@layer theme, base, utilities;
+@import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./";
 @custom-variant dark (&:where(.dark, .dark *));
@@ -46,34 +46,59 @@
 }
 
 /* Expo's native document wraps the scroller in #root. Scope the reset to that document. */
-html:has(.xolo-transcript-native),
-html:has(.xolo-transcript-native) body,
-html:has(.xolo-transcript-native) #root {
+.xolo-transcript-document,
+.xolo-transcript-document body,
+.xolo-transcript-document #root {
   height: 100%;
   margin: 0;
 }
 
-.xolo-transcript,
-.xolo-transcript *,
-.xolo-transcript *::before,
-.xolo-transcript *::after {
-  box-sizing: border-box;
-}
+@layer base {
+  .xolo-transcript,
+  .xolo-transcript *,
+  .xolo-transcript *::before,
+  .xolo-transcript *::after {
+    box-sizing: border-box;
+  }
 
-.xolo-transcript :where(p, pre, blockquote, ul, ol) {
-  margin-block: 0;
-}
+  .xolo-transcript :where(p, pre, blockquote, ul, ol) {
+    margin-block: 0;
+  }
 
-.xolo-transcript :where(button) {
-  font: inherit;
-  color: inherit;
+  .xolo-transcript :where(button) {
+    font: inherit;
+    color: inherit;
+  }
 }
 
 .xolo-transcript {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--xolo-color-canvas);
+  color: var(--xolo-color-text-primary);
+  font: var(--xolo-text-body) / var(--xolo-leading-body) var(--xolo-font-text);
+  overflow-wrap: anywhere;
   /* The virtualizer owns the scroll anchor for prepends and measured row heights. */
   overflow-anchor: none;
   color-scheme: light;
 }
+.xolo-transcript-document .xolo-transcript {
+  height: 100%;
+}
+
+.xolo-transcript-column {
+  width: 100%;
+  max-width: calc(var(--xolo-reading-width) + 2 * var(--xolo-transcript-gutter));
+  padding-inline: var(--xolo-transcript-gutter);
+  flex: none;
+  margin: auto auto 0;
+}
+
 .xolo-transcript.dark {
   color-scheme: dark;
 }
@@ -81,9 +106,4 @@ html:has(.xolo-transcript-native) #root {
 .xolo-transcript :focus-visible {
   outline: 2px solid var(--xolo-color-focus-ring);
   outline-offset: 2px;
-}
-
-.xolo-transcript:focus-visible {
-  outline: 2px solid var(--xolo-color-focus-ring);
-  outline-offset: -2px;
 }

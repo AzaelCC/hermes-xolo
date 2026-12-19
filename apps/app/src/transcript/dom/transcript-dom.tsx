@@ -1,0 +1,106 @@
+'use dom'
+
+import './transcript.css'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import type { DOMProps } from 'expo/dom'
+import { useCallback, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import type { CssVariables } from '../../design/css-variables'
+import { space } from '../../design/tokens'
+import type { TranscriptFeed } from '../feed'
+import type { TranscriptHost } from './host'
+import { TranscriptRow } from './transcript-row'
+import { useFeed } from './use-feed'
+
+// Expo marshals only top-level callbacks. The host methods themselves are the action props.
+export interface TranscriptDomProps extends TranscriptHost {
+  feed: TranscriptFeed
+  vars: CssVariables
+  scheme: 'light' | 'dark'
+  native: boolean
+  connected: boolean
+  dom?: DOMProps
+}
+
+const estimateRow = () => 64
+
+export default function TranscriptDom({ feed, vars, scheme, native, requestReset }: TranscriptDomProps) {
+  const { items } = useFeed(feed, requestReset)
+  const scroller = useRef<HTMLDivElement>(null)
+  const getScrollElement = useCallback(() => scroller.current, [])
+  const getItemKey = useCallback((index: number) => items[index]!.id, [items])
+  const gap = native ? space.transcriptBlockGap : space.desktopTranscriptBlockGap
+  const list = useVirtualizer({
+    count: items.length,
+    getScrollElement,
+    estimateSize: estimateRow,
+    getItemKey,
+    gap,
+    paddingStart: space.lg,
+    paddingEnd: space.lg,
+    overscan: 4,
+    anchorTo: 'end',
+    // Use keyed prepend anchoring. Following growth at the end belongs to #91.
+    scrollEndThreshold: -1
+  })
+
+  const rootSize = vars['--xolo-transcript-root-size']
+  useLayoutEffect(() => {
+    if (!native) return
+    const html = document.documentElement
+    html.classList.add('xolo-transcript-document')
+    return () => html.classList.remove('xolo-transcript-document')
+  }, [native])
+
+  useLayoutEffect(() => {
+    if (!native || rootSize === undefined) return
+    const rootStyle = document.documentElement.style
+    rootStyle.fontSize = rootSize
+    return () => { rootStyle.removeProperty('font-size') }
+  }, [native, rootSize])
+
+  const positioned = useRef(false)
+  useLayoutEffect(() => {
+    if (positioned.current || items.length === 0) return
+    positioned.current = true
+    list.scrollToEnd()
+  }, [items.length, list])
+
+  const style = {
+    ...vars,
+    '--xolo-transcript-gap': `${gap}px`,
+    '--xolo-transcript-gutter': `${space.transcriptGutter}px`
+  } as CSSProperties
+
+  return (
+    <div
+      ref={scroller}
+      role="log"
+      aria-label="Conversation"
+      aria-live="off"
+      tabIndex={native ? undefined : 0}
+      className={`xolo-transcript ${scheme === 'dark' ? 'dark' : ''}`}
+      style={style}
+    >
+      <div className="xolo-transcript-column">
+        <div className="relative" style={{ height: items.length > 0 ? list.getTotalSize() : undefined }}>
+          {items.length === 0 && <p className="py-4 text-center text-small text-secondary">No messages yet.</p>}
+          {list.getVirtualItems().map(row => {
+            const item = items[row.index]
+            if (item === undefined) return null
+            return (
+              <div
+                key={row.key}
+                data-index={row.index}
+                ref={list.measureElement}
+                className="absolute left-0 top-0 w-full"
+                style={{ transform: `translateY(${row.start}px)` }}
+              >
+                <TranscriptRow item={item} />
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}

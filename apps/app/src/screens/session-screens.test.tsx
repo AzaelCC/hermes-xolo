@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { DataError } from '@xolo/data'
-import type { ReactElement } from 'react'
-import { Dimensions, Platform, ScrollView, View } from 'react-native'
+import { useEffect, type ReactElement } from 'react'
+import { Dimensions, Platform, Text, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import SessionRoute from '../../app/sessions/[hostId]/[sessionId]'
 import HostSessionsLayout from '../../app/sessions/[hostId]/_layout'
@@ -10,6 +10,9 @@ import { ThemeProvider } from '../design/theme'
 import { StoresProvider } from '../state/provider'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { fakePlatform } from '../testing/fake-gateway'
+import type { TranscriptDomProps } from '../transcript/dom/transcript-dom'
+import { useFeed } from '../transcript/dom/use-feed'
+import type { TranscriptFeed } from '../transcript/feed'
 import { SessionScreen } from './session'
 import { SessionsScreen } from './sessions'
 
@@ -17,6 +20,30 @@ const navigation = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn(), dismissTo: vi.fn() },
   sessionId: undefined as string | undefined
 }))
+
+const bridge = vi.hoisted(() => ({ deliver: vi.fn<(feed: TranscriptFeed) => void>() }))
+
+// The native screen tests exercise the feed sent to the WebView. The real DOM layout is
+// exercised in Electron, since React Native's test renderer cannot lay out HTML.
+vi.mock('../transcript/dom/transcript-dom', () => ({
+  default: function StubTranscript({ feed, requestReset }: TranscriptDomProps) {
+    useEffect(() => { bridge.deliver(feed) }, [feed])
+    const { items } = useFeed(feed, requestReset)
+    return (
+      <View>
+        {items.length === 0 && <Text>No messages yet.</Text>}
+        {items.map(item => item.kind === 'turn' ? (
+          <View key={item.id}>
+            {item.parts.map(part => part.kind === 'text' && <Text key={part.id}>{part.text}</Text>)}
+            {item.state === 'running' && <Text>Replying…</Text>}
+          </View>
+        ) : <Text key={item.id}>{item.text}</Text>)}
+      </View>
+    )
+  }
+}))
+
+vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
 
 vi.mock('expo-router', () => ({
   Stack: () => (
@@ -134,30 +161,28 @@ it('streams the reply, sends a message and shows a declined approval', async () 
   expect(screen.getByText('Loading session…')).toBeOnTheScreen()
   await act(() => fake.open())
   expect(await screen.findByText('Counting')).toBeOnTheScreen()
-  expect(screen.getByText('One.')).toBeOnTheScreen()
-
-  const scrollToEnd = vi.spyOn(ScrollView.prototype, 'scrollToEnd')
-  const grow = () => fireEvent(screen.getByTestId('transcript'), 'contentSizeChange', 400, 900)
-  await grow()
-  expect(scrollToEnd).not.toHaveBeenCalled()
+  expect(await screen.findByText('One.')).toBeOnTheScreen()
 
   await fireEvent.changeText(screen.getByLabelText('Message'), 'Again.')
   await fireEvent.press(button('Send'))
-  // What was sent is brought into view once; reading back up is not interrupted by the reply.
-  await grow()
-  await grow()
-  expect(scrollToEnd).toHaveBeenCalledOnce()
+  await screen.findByText('Again.')
   expect(fake.request).toHaveBeenCalledWith('prompt.submit', { session_id: 'run-1', text: 'Again.', submission_id: 'id-1' })
   expect(screen.getByLabelText('Message').props.value).toBe('')
 
+  await act(() => fake.emit({ type: 'message.start', session_id: 'run-1', payload: { turn_id: 't' } }))
+  expect(await screen.findByText('Replying…')).toBeOnTheScreen()
+  bridge.deliver.mockClear()
   await act(() => {
-    fake.emit({ type: 'message.start', session_id: 'run-1', payload: { turn_id: 't' } })
-    fake.emit({ type: 'message.delta', session_id: 'run-1', payload: { text: 'Two', turn_id: 't', segment: 0, offset: 0 } })
+    fake.emit({ type: 'message.delta', session_id: 'run-1', payload: { text: 'T', turn_id: 't', segment: 0, offset: 0 } })
+    fake.emit({ type: 'message.delta', session_id: 'run-1', payload: { text: 'wo', turn_id: 't', segment: 0, offset: 1 } })
   })
-  expect(screen.getByText('Two')).toBeOnTheScreen()
-  expect(screen.getByText('Replying…')).toBeOnTheScreen()
+  expect(await screen.findByText('Two')).toBeOnTheScreen()
+  expect(bridge.deliver).toHaveBeenCalledExactlyOnceWith({
+    seq: expect.any(Number),
+    upsert: [expect.objectContaining({ kind: 'turn', parts: [expect.objectContaining({ text: 'Two' })] })]
+  })
   await act(() => fake.emit({ type: 'message.complete', session_id: 'run-1', payload: { text: 'Two.', status: 'complete' } }))
-  expect(screen.getByText('Two.')).toBeOnTheScreen()
+  expect(await screen.findByText('Two.')).toBeOnTheScreen()
   expect(screen.queryByText('Replying…')).toBeNull()
 
   await act(() => fake.emit({ type: 'approval.request', session_id: 'run-1', payload: { prompt_id: 'p', execution_generation: 1 } }))
@@ -306,7 +331,7 @@ it('keeps the sessions list mounted while opening, switching and creating sessio
   await fireEvent.press(button('First session'))
   expect(navigation.router.push).toHaveBeenLastCalledWith(sessionPath('first'))
   await showSession('first')
-  expect(screen.getByText('Transcript for first')).toBeOnTheScreen()
+  expect(await screen.findByText('Transcript for first')).toBeOnTheScreen()
   expect(screen.queryByText('Pick a session')).toBeNull()
   // The sidebar marks the open session, and is the only way between sessions: no back control.
   expect(screen.getByRole('button', { name: 'First session', selected: true })).toBeOnTheScreen()
@@ -316,7 +341,7 @@ it('keeps the sessions list mounted while opening, switching and creating sessio
   await fireEvent.press(button('Second session'))
   expect(navigation.router.replace).toHaveBeenLastCalledWith(sessionPath('second'))
   await showSession('second')
-  expect(screen.getByText('Transcript for second')).toBeOnTheScreen()
+  expect(await screen.findByText('Transcript for second')).toBeOnTheScreen()
   expect(screen.queryByText('Transcript for first')).toBeNull()
   expect(screen.getByRole('button', { name: 'Second session', selected: true })).toBeOnTheScreen()
   expect(screen.getByRole('button', { name: 'First session', selected: false })).toBeOnTheScreen()
@@ -329,7 +354,7 @@ it('keeps the sessions list mounted while opening, switching and creating sessio
   expect(navigation.router.replace).toHaveBeenLastCalledWith(sessionPath('new'))
   expect(navigation.router.push).toHaveBeenCalledOnce()
   await showSession('new')
-  expect(screen.getByText('Transcript for new')).toBeOnTheScreen()
+  expect(await screen.findByText('Transcript for new')).toBeOnTheScreen()
   expect(button('First session')).toBeOnTheScreen()
 })
 
@@ -341,7 +366,7 @@ it('opens a separate session screen at 767 dp and returns to the sessions list',
   await fireEvent.press(button('First session'))
   expect(navigation.router.push).toHaveBeenLastCalledWith(sessionPath('first'))
   await showSession('first')
-  expect(screen.getByText('Transcript for first')).toBeOnTheScreen()
+  expect(await screen.findByText('Transcript for first')).toBeOnTheScreen()
   expect(screen.queryByRole('button', { name: 'Second session' })).toBeNull()
 
   await fireEvent.press(button('Back to sessions'))
@@ -368,7 +393,7 @@ it('keeps the gateway open through resizing the list with a session creation in 
   await act(() => created.resolve({ session_id: 'run-new', stored_session_id: 'new', messages: [] }))
   expect(navigation.router.push).toHaveBeenLastCalledWith(sessionPath('new'))
   await showSession('new')
-  expect(screen.getByText('Transcript for new')).toBeOnTheScreen()
+  expect(await screen.findByText('Transcript for new')).toBeOnTheScreen()
 
   await showSession(undefined)
   await act(() => setWidth(767))
@@ -456,10 +481,4 @@ it('keeps the composer shut until the session loads, and a draft through a lost 
 
   await fireEvent.press(button('Back to sessions'))
   expect(onBack).toHaveBeenCalledOnce()
-})
-
-it('names the desktop transcript, which the keyboard reaches when it scrolls', async () => {
-  Object.assign(Platform, { OS: 'web' })
-  await mount(<SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} />)
-  expect(screen.getByTestId('transcript').props['aria-label']).toBe('Conversation')
 })
