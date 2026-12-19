@@ -1,0 +1,237 @@
+# Builds the four packages of a version tag, waits for the maintainer to install and test them, then
+# publishes them as a pre-release (design 0009 §2, §6, §7).
+#
+# Only a tag starts this workflow: no pull request and no dispatch. Every job is gated to the
+# upstream repository, so a fork can never reach the signing key or the release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  # Validates the tag, writes the one release-metadata.json every other job versions from, and tells
+  # the maintainer what to download and test before approving the publish.
+  prepare:
+    name: Prepare
+    if: github.repository == 'AzaelCC/hermes-xolo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The ancestry check below needs main's history, not only the tagged commit.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag is on main
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse HEAD)
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::$TAG ($commit) is not in origin/main's history; a release is cut from reviewed main"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Write release-metadata.json
+        env:
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
+        run: |
+          set -euo pipefail
+          node scripts/release-metadata.mjs "$TAG" "$COMMIT" > release-metadata.json
+          cat release-metadata.json
+
+      - name: Upload the release metadata
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-metadata-${{ github.ref_name }}-${{ steps.tag.outputs.commit }}
+          path: release-metadata.json
+          if-no-files-found: error
+
+      # Written before the publish waits for approval, so the maintainer can see what to download
+      # and where to record the install walk (design 0009 §6).
+      - name: Write the run summary
+        env:
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Xolo \`$TAG\`"
+            echo
+            echo "Download these four artifacts from this run and install each on a fresh system (design 0009 §8)."
+            echo "Then approve \`release-publish\`. A build that fails or a walk that does not pass leaves the release unpublished."
+            echo
+            for target in macos-arm64 windows-x64 linux-x64 android-arm64-v8a; do
+              echo "- \`xolo-$target-$TAG-$COMMIT\`"
+            done
+            echo
+            echo "Record the results in the [smoke report on #22](https://github.com/AzaelCC/hermes-xolo/issues/22)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # electron-builder on each target's own runner (design 0009 §4). No native build folder, Metro or
+  # packaging cache is restored, so every installer is built from clean (design 0009 §2).
+  package_desktop:
+    name: Desktop (${{ matrix.target }})
+    if: github.repository == 'AzaelCC/hermes-xolo'
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # GitHub's Apple silicon image; package-release.mjs rejects a runner of any other architecture.
+          - target: macos-arm64
+            os: macos-latest
+          - target: windows-x64
+            os: windows-latest
+          - target: linux-x64
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Download the release metadata
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-metadata-${{ github.ref_name }}-${{ needs.prepare.outputs.commit }}
+          path: ${{ runner.temp }}/release-metadata
+      - run: pnpm install --frozen-lockfile
+      - name: Package the installer
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          METADATA: ${{ runner.temp }}/release-metadata/release-metadata.json
+        run: pnpm --filter @xolo/desktop run package:release -- "$TARGET" "$METADATA"
+      - name: Upload the installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xolo-${{ matrix.target }}-${{ github.ref_name }}-${{ needs.prepare.outputs.commit }}
+          # dist/release holds exactly the verified installer: package-release.mjs rejects anything else.
+          path: apps/desktop/dist/release/
+          if-no-files-found: error
+
+  # The unsigned release APK and its signing (design 0009 §5, §7). The java-version and the target
+  # ABI are the ones package:android and the Expo SDK build for.
+  package_android:
+    name: Android
+    if: github.repository == 'AzaelCC/hermes-xolo'
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The signing secrets live in this environment (design 0009 §7), which is restricted to release
+    # tags. Only the signing step's env hands them to a process.
+    environment: android-release
+    outputs:
+      min_sdk: ${{ steps.sign.outputs.min_sdk }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Download the release metadata
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-metadata-${{ github.ref_name }}-${{ needs.prepare.outputs.commit }}
+          path: ${{ runner.temp }}/release-metadata
+      - run: pnpm install --frozen-lockfile
+      # Builds start clean: expo prebuild generates the native project and Gradle runs without its
+      # build cache (design 0009 §2).
+      - name: Package the unsigned APK
+        env:
+          METADATA: ${{ runner.temp }}/release-metadata/release-metadata.json
+        run: pnpm --filter @xolo/app run package:android -- "$METADATA"
+      # The only step that receives the Android secrets. sign:android keeps the keystore in the
+      # runner's temporary directory and removes it before this step ends.
+      - name: Sign and verify the APK
+        id: sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+          UNSIGNED_APK: apps/app/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          METADATA: ${{ runner.temp }}/release-metadata/release-metadata.json
+          SIGNED_DIR: ${{ runner.temp }}/android
+        run: |
+          set -euo pipefail
+          # Echo the signing script's output whether it passes or fails, then keep its min_sdk line.
+          if ! output=$(pnpm --filter @xolo/app run sign:android -- "$UNSIGNED_APK" "$METADATA" "$SIGNED_DIR" 2>&1); then
+            printf '%s\n' "$output"
+            exit 1
+          fi
+          printf '%s\n' "$output"
+          min_sdk=$(printf '%s\n' "$output" | sed -n 's/^min_sdk=//p')
+          test -n "$min_sdk"
+          echo "min_sdk=$min_sdk" >> "$GITHUB_OUTPUT"
+      - name: Upload the APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xolo-android-arm64-v8a-${{ github.ref_name }}-${{ needs.prepare.outputs.commit }}
+          # Only the verified APK: the unsigned input and temporary signing material stay out.
+          path: ${{ runner.temp }}/android/
+          if-no-files-found: error
+
+  # Publishes the tested bytes (design 0009 §6). The environment waits for the maintainer's
+  # approval, and this is the only job allowed to write to the repository.
+  publish:
+    name: Publish the pre-release
+    if: github.repository == 'AzaelCC/hermes-xolo'
+    needs: [prepare, package_desktop, package_android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release-publish
+    permissions:
+      contents: write
+    steps:
+      # spec/hermes/contract.properties: the notes name the Hermes Agent commit of the tagged checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Download the four packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # download-artifact reads only this run's artifacts; the pattern selects this tag and
+          # commit's four packages, each in its xolo-<target>-<tag>-<commit> directory.
+          pattern: xolo-*-${{ github.ref_name }}-${{ needs.prepare.outputs.commit }}
+          path: ${{ runner.temp }}/artifacts
+      - name: Download the release metadata
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-metadata-${{ github.ref_name }}-${{ needs.prepare.outputs.commit }}
+          path: ${{ runner.temp }}/release-metadata
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          METADATA: ${{ runner.temp }}/release-metadata/release-metadata.json
+          ARTIFACTS: ${{ runner.temp }}/artifacts
+          MIN_SDK: ${{ needs.package_android.outputs.min_sdk }}
+        run: node scripts/release-publish.mjs "$METADATA" "$ARTIFACTS" "$MIN_SDK"

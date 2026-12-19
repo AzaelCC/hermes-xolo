@@ -132,8 +132,10 @@ output for the release notes. The notes also name the supported ABI.
 ## 6. Stage and publish
 
 R63 and R64. Each package job uploads its final file to GitHub Actions with the tag, commit
-and platform in the artifact metadata. The final job uses the artifact IDs from the package
-jobs of this workflow run. Each artifact name includes its target, tag and full commit. The run summary
+and platform in the artifact metadata, under a name that includes its target, tag and full commit.
+The final job downloads this run's artifacts by that name (`xolo-*-<tag>-<commit>`, with no
+`run-id`): a matrix job cannot expose one artifact ID per leg, and `release-publish.mjs` validates
+the names, directories and digests against the metadata. The run summary
 identifies the four files to download and links the smoke report on [feature issue #22](https://github.com/AzaelCC/hermes-xolo/issues/22).
 The maintainer tests those downloads (§8) before approving the `release-publish` environment,
 which requires the maintainer as a reviewer.
