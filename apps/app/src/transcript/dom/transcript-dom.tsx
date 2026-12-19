@@ -77,7 +77,6 @@ export default function TranscriptDom({ feed, vars, scheme, native, requestReset
       role="log"
       aria-label="Conversation"
       aria-live="off"
-      tabIndex={native ? undefined : 0}
       className={`xolo-transcript ${scheme === 'dark' ? 'dark' : ''}`}
       style={style}
     >

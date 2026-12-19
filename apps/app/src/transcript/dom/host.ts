@@ -11,7 +11,7 @@ export type HostFileResult =
 export type ActionResult = { ok: true } | { ok: false; message: string }
 
 // Viewers are added by the rich-content tasks. Until then this callback has no callers.
-export type ViewerContent = never
+export type ViewerContent = unknown
 
 /** The only actions available to the transcript document (design 0005 §5.2). */
 export interface TranscriptHost {
