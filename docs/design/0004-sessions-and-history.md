@@ -658,13 +658,13 @@ Sliced into tasks under [#16](https://github.com/AzaelCC/hermes-xolo/issues/16):
 | [#145](https://github.com/AzaelCC/hermes-xolo/issues/145) The Archived view and `SegmentedControl` | §4.5, §4.7, §12.2, §12.3 |
 | [#146](https://github.com/AzaelCC/hermes-xolo/issues/146) Search and `SearchField` | §6, §9.5, §12.2, §12.3, §14 |
 | [#147](https://github.com/AzaelCC/hermes-xolo/issues/147) Rename, archive and delete on screen | §7, §9.5, §11, §12.3 |
-| [#148](https://github.com/AzaelCC/hermes-xolo/issues/148) Opening sessions on the history window | §8; design 0005 §7.2 |
+| [#148](https://github.com/AzaelCC/hermes-xolo/issues/148) Opening sessions on the history window | §8 |
 | [#149](https://github.com/AzaelCC/hermes-xolo/issues/149) Offline copies on desktop | §9.6, §13 |
 | [#150](https://github.com/AzaelCC/hermes-xolo/issues/150) Offline copies on mobile | §9.6 |
 | [#151](https://github.com/AzaelCC/hermes-xolo/issues/151) The composer's draft | §10 |
 | [#152](https://github.com/AzaelCC/hermes-xolo/issues/152) Deletion with the host | §11 |
 | [#153](https://github.com/AzaelCC/hermes-xolo/issues/153) Events and reloads | §4.4, §5, §11 |
 | [#154](https://github.com/AzaelCC/hermes-xolo/issues/154) Saving and opening the offline copy | §8.1, §9.3, §9.4 |
-| [#155](https://github.com/AzaelCC/hermes-xolo/issues/155) Offline in the list and stored sessions | §9.5, §4.6 |
+| [#155](https://github.com/AzaelCC/hermes-xolo/issues/155) Offline in the list and stored sessions | §4.6, §4.7, §9.5 |
 | [#156](https://github.com/AzaelCC/hermes-xolo/issues/156) The live suite, and §17.1 question 1 | §15, §17.1 |
 | [#157](https://github.com/AzaelCC/hermes-xolo/issues/157) Wrap-up | The status line |
