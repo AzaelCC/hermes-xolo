@@ -217,7 +217,8 @@ export function createSessionStore(
         const open = current
         if (!open || open.hostId !== hostId) return
         open.detach()
-        // The new connection's first open emits no resync: load the session once it opens.
+        // The new connection's first open emits no resync: load the session once it opens. It
+        // starts with no working ids; the load after the first open sets them from the snapshot.
         open.needsLoad = true
         attach(open, gateway)
       })
