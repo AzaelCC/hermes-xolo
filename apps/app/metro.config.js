@@ -20,6 +20,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
       context.originModulePath.endsWith(path.join('expo', 'build', 'dom', 'webview', 'RNWebView.js')))) {
     return resolve(context, path.join(__dirname, 'src/transcript/dom/transcript-webview.tsx'), platform)
   }
+  if (platform === 'web' && moduleName === 'expo/dom/internal' &&
+      context.originModulePath.endsWith(path.join('expo', 'dom', 'entry.js'))) {
+    return resolve(context, path.join(__dirname, 'src/transcript/dom/register-dom.ts'), platform)
+  }
   if (moduleName.startsWith('.') && moduleName.endsWith('.js')) {
     try {
       return resolve(context, moduleName, platform)

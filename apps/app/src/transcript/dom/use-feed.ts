@@ -2,14 +2,14 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { applyFeed, EMPTY_FEED_STATE, type FeedState, type TranscriptFeed } from '../feed'
 import type { TranscriptHost } from './host'
 
-export function useFeed(feed: TranscriptFeed, requestReset: TranscriptHost['requestReset']): FeedState {
+export function useFeed(feed: TranscriptFeed | undefined, requestReset: TranscriptHost['requestReset']): FeedState {
   const [applied, setApplied] = useState(EMPTY_FEED_STATE)
   const lastReceived = useRef<number | undefined>(undefined)
   const waitingForReset = useRef(false)
 
   useLayoutEffect(() => {
     // Expo resends the latest feed when other props change or the document reports ready.
-    if (lastReceived.current === feed.seq) return
+    if (feed === undefined || lastReceived.current === feed.seq) return
     lastReceived.current = feed.seq
     if (waitingForReset.current && feed.reset === undefined) return
 

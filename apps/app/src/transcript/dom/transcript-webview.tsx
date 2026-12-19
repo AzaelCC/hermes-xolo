@@ -2,7 +2,18 @@ import { Paths } from 'expo-file-system'
 import { forwardRef } from 'react'
 import { Platform } from 'react-native'
 import { WebView as RNWebView, type WebViewProps } from 'react-native-webview'
+import { bootstrapEvent, initialProps } from './bootstrap'
 import { allowsDocumentNavigation } from './navigation'
+
+// RN WebView puts its bootstrap JSON into a JavaScript template literal. Send only fixed
+// metadata there. Expo resends the latest props as JSON after the DOM reports ready.
+const bootstrap = { EXPO_DOM_HOST_OS: Platform.OS, initialProps }
+const installBootstrap = `
+  window.$$EXPO_DOM_HOST_OS = ${JSON.stringify(Platform.OS)};
+  window.$$EXPO_INITIAL_PROPS ??= ${JSON.stringify(initialProps)};
+  window.dispatchEvent(new Event(${JSON.stringify(bootstrapEvent)}));
+  true;
+`
 
 // Metro uses this adapter only for Expo's DOM WebView. Expo still picks the document and
 // initializes the bridge. Its source, available here, is the sole allowed destination.
@@ -23,6 +34,12 @@ export const WebView = forwardRef<RNWebView<WebViewProps>, WebViewProps>(functio
         : props.allowingReadAccessToURL}
       // The wildcard routes all requests to the callback instead of opening other origins externally.
       originWhitelist={['*']}
+      injectedJavaScriptObject={bootstrap}
+      injectedJavaScriptBeforeContentLoaded={installBootstrap}
+      // Android can run the HTML before its document-start injection. Bootstrap again at load
+      // completion so the DOM entry can register as soon as its bridge exists.
+      injectedJavaScript={`${props.injectedJavaScript ?? ''}
+${installBootstrap}`}
       onShouldStartLoadWithRequest={request => allowsDocumentNavigation(documentUrl, request)}
       onOpenWindow={() => {}}
     />

@@ -23,7 +23,7 @@ export interface TranscriptDomProps extends TranscriptHost {
 
 const estimateRow = () => 64
 
-export default function TranscriptDom({ feed, vars, scheme, native, requestReset }: TranscriptDomProps) {
+export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset }: TranscriptDomProps) {
   const { items } = useFeed(feed, requestReset)
   const scroller = useRef<HTMLDivElement>(null)
   const getScrollElement = useCallback(() => scroller.current, [])

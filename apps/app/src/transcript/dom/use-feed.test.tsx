@@ -10,10 +10,13 @@ const second: TranscriptItem = { kind: 'user', id: 'u:2', ordinal: 1, text: 'Aft
 it('keeps the visible items until a reset arrives after a skipped batch', async () => {
   const requestReset = vi.fn(async () => {})
   const { result, rerender } = await renderHook(
-    ({ feed }: { feed: TranscriptFeed }) => useFeed(feed, requestReset),
-    { initialProps: { feed: { seq: 1, reset: [first] } } }
+    ({ feed }: { feed?: TranscriptFeed }) => useFeed(feed, requestReset),
+    { initialProps: {} }
   )
 
+  expect(result.current.items).toEqual([])
+  expect(requestReset).not.toHaveBeenCalled()
+  await rerender({ feed: { seq: 1, reset: [first] } })
   await rerender({ feed: { seq: 1, reset: [{ ...first }] } })
   expect(result.current.items[0]).toBe(first)
   expect(requestReset).not.toHaveBeenCalled()
