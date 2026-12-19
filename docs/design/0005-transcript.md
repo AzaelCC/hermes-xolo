@@ -455,7 +455,10 @@ export type HostFileRef =
 export type HostFileResult =
   | { ok: true; dataUrl: string; name: string; mimeType: string; size: number }
   | { ok: false; reason: 'notFound' | 'tooLarge' | 'refused' | 'unsupported' | 'offline' | 'failed' }
-export type ActionResult = { ok: true } | { ok: false; message: string }
+export type ActionResult =
+  | { ok: true }
+  | { ok: false; message: string }
+  | { ok: false; confirmTurns: number }   // a deep cut: the user must confirm this many turns (§7.3)
 ```
 
 Each callback validates its arguments on the native side as if they came from an untrusted page:
