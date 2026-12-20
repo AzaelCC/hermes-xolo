@@ -405,11 +405,15 @@ WebView on iOS and Android, rendered in the page on desktop (ADR 0005, Spike res
   scheme={theme.scheme}
   native={Platform.OS !== 'web'}
   connected={connected}        // false: retry and edit are disabled, with the reason (R19)
-  host={transcriptHost}        // TranscriptHost (§5.2)
+  {...transcriptHost}          // TranscriptHost methods (§5.2)
 />
 ```
 
-Props cross the WebView bridge as JSON on every change, so the items are not passed whole. A 2,000
+Expo marshals function props at the top level, so each `TranscriptHost` method is an individual
+prop. [ADR 0012](../adr/0012-guard-expo-dom-transcript.md) describes the mobile startup and
+navigation adapters.
+
+Data props cross the WebView bridge as JSON on every change, so the items are not passed whole. A 2,000
 message session would re-send megabytes for each streamed chunk. The store sends a feed:
 
 ```ts
@@ -427,7 +431,7 @@ export interface TranscriptFeed {
   shared) and batches the changes at most once per animation frame. While a reply streams, a batch
   is one turn item.
 - The DOM component applies batches in order. A batch whose `seq` is not the next one makes it
-  call `host.requestReset()`, and the next batch is a `reset`.
+  call the `requestReset()` prop, and the next batch is a `reset`.
 - On desktop the same feed is used. Passing the items whole would be cheap there, but one protocol
   keeps the two platforms the same.
 

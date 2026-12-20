@@ -16,4 +16,5 @@ that supersedes the old one. Start from [TEMPLATE.md](TEMPLATE.md). Add a line h
 | [0009](0009-package-desktop-pre-releases.md) | Package desktop pre-releases as DMG, NSIS and DEB | Accepted |
 | [0010](0010-keep-one-android-release-key.md) | Keep one Android release signing key for Xolo | Accepted |
 | [0011](0011-sandbox-preview-pages-and-load-host-files-through-the-trusted-runtime.md) | Sandbox `::preview` pages in an opaque origin, and load host files through the trusted runtime | Accepted |
+| [0012](0012-guard-expo-dom-transcript.md) | Guard the Expo DOM transcript at the Metro boundary | Accepted |
 | [0013](0013-keep-offline-transcripts-in-a-cache-store-of-their-own.md) | Keep offline transcripts in a cache store of their own | Accepted |
