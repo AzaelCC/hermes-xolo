@@ -23,4 +23,4 @@ description: Show where Xolo stands on its roadmap - current phase and features,
      answer, an `agent-ready` task whose design section changed since it was written);
    - the next thing worth doing, if it is not obvious from the lists.
 
-Do not change issues, labels or the board from this skill; it only reports.
+Do not change issues or labels from this skill; it only reports.

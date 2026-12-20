@@ -18,8 +18,8 @@ true; agents build; the maintainer decides and merges.
 - **Repo files change through a PR**, never on `main`: ROADMAP, PRDs, designs, ADRs, WORKFLOW and
   AGENTS go on a branch in a worktree of their own, as AGENTS.md's Git section says. The maintainer
   merges.
-- **Never** merge a PR, push to `main`, move board cards, write task lists or status into repo
-  files, touch another agent's branch, or remove `decision` before the maintainer has answered.
+- **Never** merge a PR, push to `main`, write task lists or status into repo files, touch another
+  agent's branch, or remove `decision` before the maintainer has answered.
 - **`agent-ready` is about the brief, not timing.** Never add or remove it because a blocker opened
   or closed; blocked-by links handle order.
 - Direction, scope and anything the designs leave to the maintainer are theirs. Bring them the
