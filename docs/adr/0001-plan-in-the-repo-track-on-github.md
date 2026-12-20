@@ -18,8 +18,12 @@ without maintaining that picture by hand.
 We keep durable thinking in the repo and live state on GitHub, each in exactly one place:
 `docs/ROADMAP.md` for phases, PRDs for what and why, design docs for how, ADRs for single decisions,
 `ARCHITECTURE.md` for the current system. Milestones, feature issues with task sub-issues, native
-blocked-by links and an automation-driven Project board hold the status. The full process is in
+blocked-by links and pull requests hold the status, which the planning reports read from there.
+A Project board, moved by GitHub's automation, shows it at a glance. The full process is in
 [WORKFLOW.md](../WORKFLOW.md).
+
+*Reworded 2026-12-20 for agent-workflow 0.4.0: the board no longer holds the status, it only
+shows it. The decision is otherwise unchanged.*
 
 ## Consequences
 

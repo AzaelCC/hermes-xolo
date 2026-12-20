@@ -39,11 +39,13 @@ or an ADR, stop and raise it on the issue instead of working around it.
 
 ## Tracking
 
-The project board updates itself from what you do on GitHub. Do not move cards, do not edit labels
-other than `decision`, and do not write task lists or status into repo files.
+Status lives on GitHub and follows from what you do there. Do not edit labels other than
+`decision`, and do not write task lists or status into repo files.
+The project board moves itself too: do not move its cards.
 
 1. As soon as you start, push your branch and **open a draft PR** whose body contains
-   `Closes #<issue>`. That links the PR and moves the card to In Progress.
+   `Closes #<issue>`. That links the PR to the issue and shows the task is taken.
+   On the board, the card moves to In Progress.
 2. When you need a decision only the maintainer can make, ask in one place only:
    - if someone is in your session, ask them there, and post nothing on GitHub yet;
    - if you run unattended, or the work cannot continue and nobody answers in the session, ask on
