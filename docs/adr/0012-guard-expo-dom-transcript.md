@@ -1,6 +1,6 @@
 # ADR 0012: Guard the Expo DOM transcript at the Metro boundary
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-19
 
 ## Context
