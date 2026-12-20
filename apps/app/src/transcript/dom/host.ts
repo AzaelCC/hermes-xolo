@@ -1,3 +1,4 @@
+import type { ActionResult } from '../actions'
 import type { ItemId } from '../model'
 
 export type HostFileRef =
@@ -8,7 +9,7 @@ export type HostFileResult =
   | { ok: true; dataUrl: string; name: string; mimeType: string; size: number }
   | { ok: false; reason: 'notFound' | 'tooLarge' | 'refused' | 'unsupported' | 'offline' | 'failed' }
 
-export type ActionResult = { ok: true } | { ok: false; message: string }
+export type { ActionResult }
 
 // Viewers are added by the rich-content tasks. Until then this callback has no callers.
 export type ViewerContent = unknown

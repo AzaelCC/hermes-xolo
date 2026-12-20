@@ -8,11 +8,19 @@
 // events of the open session are applied (§4.2), built by `applyEvent`; the events the vendored
 // client replays after a reconnect arrive around the call and are applied once, by `replayAfter`
 // (§4.4, R62).
-import type { GatewayEvent } from '@xolo/hermes-client/gateway'
+import { HermesError, type GatewayEvent } from '@xolo/hermes-client/gateway'
 import type { HostId } from '@xolo/hermes-client/host'
+import {
+  answeredRewrite,
+  beginRewrite,
+  failedRewrite,
+  truncateParams,
+  turnsAfter,
+  type ActionResult
+} from '../transcript/actions'
 import { readSessionAnswer } from '../transcript/answer'
 import { addNotice, applyEvent, dropNotice } from '../transcript/events'
-import type { TranscriptState, UserItem } from '../transcript/model'
+import type { ItemId, TranscriptState, UserItem } from '../transcript/model'
 import { repaint, replayAfter } from '../transcript/repaint'
 import type { ConnectionsStore } from './connections'
 import { isNotConnected, type Gateway } from './gateway'
@@ -58,6 +66,29 @@ interface OpenSession {
 }
 
 export const LOAD_FAILED_NOTICE = 'Xolo could not refresh this session. What is shown may be out of date.'
+export const RUNNING_REASON = 'Wait for the reply to finish, or stop it'
+export const NOT_CONNECTED_REASON = 'Not connected to the host'
+export const STALE_TARGET_MESSAGE = 'The session changed. Try again.'
+/** The host's refusal of an unconfirmed deep truncation (methods_prompt.py). */
+const DEEP_TRUNCATE_CODE = 4033
+/** A row id the session no longer holds: the session changed elsewhere (methods_prompt.py). */
+const STALE_TARGET_CODE = 4018
+
+function rpcCode(error: unknown): number | undefined {
+  return error instanceof HermesError && error.detail.kind === 'rpc' ? error.detail.code : undefined
+}
+
+function failureMessage(error: unknown): string {
+  if (error instanceof HermesError) {
+    return error.detail.kind === 'rpc' ? error.detail.message : error.message
+  }
+  return error instanceof Error ? error.message : String(error)
+}
+
+export interface ActionOptions {
+  /** The user confirmed replacing the later turns the host's deep-truncation refusal warned about. */
+  confirmed?: boolean
+}
 
 const IDLE: SessionState = { status: 'idle', transcript: { items: [] }, running: false }
 
@@ -208,9 +239,100 @@ export function createSessionStore(
     setState(IDLE)
   }
 
+  /**
+   * Retries a turn or edits a user message: one `prompt.submit` that truncates at the target
+   * (§7.2, §7.3). Refused while a turn runs or the host is not connected; a stale row id resyncs
+   * the session; a deep-truncation refusal asks the user to confirm.
+   */
+  async function rewrite(
+    kind: 'retry' | 'edit',
+    targetId: ItemId,
+    text: string | undefined,
+    action: ActionOptions
+  ): Promise<ActionResult> {
+    const open = current
+    if (open === undefined || open.closed) return { ok: false, message: NOT_CONNECTED_REASON }
+    const state = getState()
+    if (state.running || isRunning(state.transcript)) return { ok: false, message: RUNNING_REASON }
+    if (open.gateway.state.kind !== 'open' || open.runtimeId === undefined) {
+      return { ok: false, message: NOT_CONNECTED_REASON }
+    }
+    if (state.transcript.pendingAction !== undefined) return { ok: false, message: RUNNING_REASON }
+
+    let target: UserItem | undefined
+    if (kind === 'retry') {
+      const at = state.transcript.items.findIndex(
+        item => item.kind === 'turn' && item.id === targetId
+      )
+      if (at >= 0) {
+        for (let index = at - 1; index >= 0; index--) {
+          const item = state.transcript.items[index]
+          if (item?.kind === 'user') {
+            target = item
+            break
+          }
+        }
+      }
+    } else {
+      const item = state.transcript.items.find(
+        candidate => candidate.kind === 'user' && candidate.id === targetId
+      )
+      if (item?.kind === 'user') target = item
+    }
+    if (target === undefined) return { ok: false, message: STALE_TARGET_MESSAGE }
+    const nextText = kind === 'edit' ? text ?? target.text : target.text
+
+    const params = truncateParams(state.transcript.items, target, action)
+    setTranscript(open, beginRewrite(state.transcript, { kind, targetId: target.id, text: nextText }))
+    try {
+      const answer = await open.gateway.request('prompt.submit', {
+        session_id: open.runtimeId,
+        text: nextText,
+        ...params
+      })
+      if (current !== open) return { ok: false, message: NOT_CONNECTED_REASON }
+      setTranscript(open, answeredRewrite(getState().transcript, answer))
+      return { ok: true }
+    } catch (error) {
+      if (current !== open) return { ok: false, message: failureMessage(error) }
+      const restored = failedRewrite(getState().transcript)
+      setTranscript(open, restored)
+      if (rpcCode(error) === STALE_TARGET_CODE) {
+        void load(open)
+        return { ok: false, message: STALE_TARGET_MESSAGE }
+      }
+      if (rpcCode(error) === DEEP_TRUNCATE_CODE && action.confirmed !== true) {
+        const restoredTarget = restored.items.find(
+          (item): item is UserItem => item.kind === 'user' && item.id === targetId
+        )
+        const later = restoredTarget === undefined ? 0 : turnsAfter(restored.items, restoredTarget)
+        return { ok: false, confirmTurns: later + 1 }
+      }
+      return { ok: false, message: failureMessage(error) }
+    }
+  }
+
+  /** Reloads the session after a failed load. */
+  function reload(): void {
+    if (current) void load(current)
+  }
+
+  /** Retries a reply's turn with a truncating submit in its place (design 0005 §7.2). */
+  function retry(turnId: ItemId, action: ActionOptions = {}): Promise<ActionResult> {
+    return rewrite('retry', turnId, undefined, action)
+  }
+
+  /** Edits a user message with a truncating submit in its place (design 0005 §7.2). */
+  function edit(userItemId: ItemId, text: string, action: ActionOptions = {}): Promise<ActionResult> {
+    return rewrite('edit', userItemId, text, action)
+  }
+
   return {
     getState,
     subscribe,
+    reload,
+    retry,
+    edit,
 
     start(): () => void {
       const offReplaced = connections.onReplaced((hostId, gateway) => {
@@ -244,10 +366,6 @@ export function createSessionStore(
       setState({ hostId, sessionId, status: 'loading', transcript: { items: [] }, running: false })
       attach(open, gateway)
       return () => { if (current === open) close() }
-    },
-
-    retry(): void {
-      if (current) void load(current)
     },
 
     /**

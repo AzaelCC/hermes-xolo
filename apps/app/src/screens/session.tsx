@@ -97,7 +97,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
                 title="Retry"
                 disabled={reason !== undefined}
                 reason={reason}
-                onPress={() => session.retry()}
+                onPress={() => session.reload()}
               />
             </>
           )}

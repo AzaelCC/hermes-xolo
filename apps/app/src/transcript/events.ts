@@ -82,7 +82,7 @@ function withTurn(
   open: OpenTurn
 ): TranscriptState {
   const items = state.items.map(item => (item === previous ? turn : item))
-  return { items, openTurn: open }
+  return { ...state, items, openTurn: open }
 }
 
 /** The id a turn gets from its place in the items: after the user message it follows (§3.3). */
@@ -245,7 +245,7 @@ function onMessageStart(state: TranscriptState, payload: unknown, now: number): 
     turn.turnId = turnId
     open.turnId = turnId
   }
-  return { items: [...items, turn], openTurn: open }
+  return { ...state, items: [...items, turn], openTurn: open }
 }
 
 /**
@@ -668,7 +668,12 @@ function onMessageComplete(
   const next: TurnItem = { ...turn, parts: settledParts(parts, now), state: outcome, endedAt: now }
   if (outcome === 'failed') next.error = turnErrorOf(fields)
   // The turn is settled: the next events belong to the next one.
-  return { items: state.items.map(item => (item === turn ? next : item)) }
+  const settled: TranscriptState = {
+    ...state,
+    items: state.items.map(item => (item === turn ? next : item))
+  }
+  delete settled.openTurn
+  return settled
 }
 
 function turnStateOf(status: unknown): TurnItem['state'] {
