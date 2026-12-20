@@ -86,9 +86,9 @@ other than `decision`, and do not write task lists or status into repo files.
      `blocking` one in new commits; fix each `should-fix` one or reply saying why not;
    - judge each `nit` on its merits: fix it when it takes minutes and stays inside the task's
      scope. Leave the rest, then, once per review, post one comment on the PR listing each nit
-     of that review you left and why, one line each ("not worth it: …", "out of scope, opened #…"). A concern outside the task
-     goes into a new issue, as usual. Never leave a nit without saying so: if you would rather
-     fix it, fix it;
+     of that review you left and why, one line each ("not worth it: …", "out of scope, opened
+     #…"). A concern outside the task goes into a new issue, as usual. Never leave a nit without
+     saying so: if you would rather fix it, fix it;
    - push the fixes together: every push to a ready PR starts a new review, so wait for it
      and repeat until the latest review flags nothing new and CI is green. A finding that
      comes back after you answered it is left for the maintainer.
@@ -122,7 +122,8 @@ is whatever is checked out, and in a folder still on `main` that is `main`.
 
 Never work in a folder another agent or the maintainer is using. A new worktree shares nothing
 built: run `pnpm install` in it first. A dev server you start there (Metro, Electron) needs a port
-no other working copy is using.
+no other working copy is using. A phone or emulator connected to the maintainer's Mac is shared:
+only one agent may use it at a time.
 
 **While working:**
 
@@ -163,8 +164,8 @@ You need Node.js 26 and pnpm 12. Run every command from the repo root.
 
 | Command | What it does | Needs |
 |---|---|---|
-| `pnpm install` | Installs the workspace | |
 | `pnpm check` | Type-check, lint and unit tests for every package | |
+| `pnpm install` | Installs the workspace | |
 | `pnpm bundle` | Bundles the app for web, Android and iOS, as a release would | |
 | `pnpm test:live` | The live suite against a real Hermes Agent ([design 0001 §9](docs/design/0001-hermes-client.md#9-testing)); arrives with that task | `XOLO_LIVE_URL`, `XOLO_LIVE_TOKEN` |
 | `pnpm hermes:repin <checkout>` | Re-pins the vendored Hermes Agent files ([spec/hermes/](spec/hermes/README.md)) | A hermes-agent checkout |
@@ -179,7 +180,7 @@ for every push and PR. A PR is mergeable only when CI is green. Run the CI workf
 runner by hand, for release tags and on PRs that change the workflow, because its minutes cost ten times as much ([ADR 0005](docs/adr/0005-one-typescript-app-expo-and-electron.md),
 Spike results item 8).
 
-## Packages
+## Layout
 
 ```
 packages/hermes-vendored   @xolo/hermes-vendored   Hermes Agent's client files, copied unchanged (ADR 0006)

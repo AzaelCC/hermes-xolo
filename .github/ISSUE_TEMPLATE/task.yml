@@ -24,7 +24,7 @@ body:
     id: context
     attributes:
       label: Context
-      description: Only what the design does not already say. Ordering goes in GitHub's "blocked by" links, not here.
+      description: 'Only what the design does not already say. Ordering goes in GitHub''s "blocked by" links; for each one, add a line here saying why: `#N: why`.'
     validations:
       required: true
   - type: textarea
@@ -67,7 +67,7 @@ body:
     id: assessment
     attributes:
       label: Assessment
-      description: The first line rates the task on the scales in .claude/skills/plan/SKILL.md. Below it, what drives each rating, the risk, and what review should look at. Optional when filing; the planner fills it in before `agent-ready`.
+      description: The first line rates the task on the scales in .claude/skills/planner/SKILL.md. Below it, what drives each rating, the risk, and what review should look at. Optional when filing; the planner fills it in before `agent-ready`.
       value: |
         Size S/M/L · complexity low/medium/high · ambiguity low/medium/high · verification strong/partial/weak
 

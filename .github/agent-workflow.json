@@ -1,0 +1,14 @@
+{
+  "kit": {
+    "source": "https://github.com/AzaelCC/agent-workflow",
+    "version": "0.3.0",
+    "modules": ["core", "ui"]
+  },
+  "maintainer": "AzaelCC",
+  "hotspots": ["package.json", "pnpm-workspace.yaml", "NOTICE", "ARCHITECTURE.md"],
+  "flags": {
+    "device": "\\b(device|Xcode|Android SDK|expo run|simulator|emulator)\\b",
+    "live host": "\\b(XOLO_LIVE\\w*|live suite|live test|real Hermes)",
+    "native": "\\b(Swift|Kotlin|Expo module|native module)\\b"
+  }
+}
