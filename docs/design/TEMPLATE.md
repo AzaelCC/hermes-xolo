@@ -27,7 +27,7 @@ Secrets, trust boundaries, what is logged and what never is.
 
 ## N-2. Testing
 
-How each part is tested, which fakes exist, what needs a device or a real Hermes.
+How each part is tested, which fakes exist, what needs a device, a live service or a person to check.
 
 ## N-1. Alternatives considered
 

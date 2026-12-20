@@ -77,7 +77,7 @@ When each is needed:
 
 | Object | Meaning |
 |---|---|
-| Milestone | One phase of `ROADMAP.md`. Its progress bar is the phase's progress |
+| Milestone | One phase of `ROADMAP.md`. Its progress bar is the phase's progress. One more, **Maintenance**, is never closed: it holds tooling, CI and upkeep that no phase needs, so they don't count in a phase's progress |
 | Feature issue (`feature`) | One slice of a PRD, demonstrable to the maintainer. Links its PRD and design; its tasks are sub-issues |
 | Task issue (`task`) | One PR. Links the design section it implements |
 | Bug (`bug`) | Filed with the bug form; becomes a normal task once reproducible |
@@ -134,24 +134,24 @@ written and before any code:
 5. **Commit the chosen mockups** in the design's PR, in `docs/design/NNNN-name/` (the HTML and a
    PNG rendered from it, light and dark), and record each round's choice on the design task. The
    committed HTML is a plain static page, without the design canvas's controls, and its renders are
-   compared with what the maintainer chose before they are committed. The
-   design cites them; where a mockup's exact value differs from a token, the token wins.
+   compared with what the maintainer chose before they are committed. The design cites them; where
+   a mockup's exact value differs from a token, the token wins.
 
 ### 4. Slice it into tasks
 
 Claude creates the feature issue and its task sub-issues. A task:
 
 - is one PR, small enough for one agent session and about 30 minutes of review;
-- names the design section it implements, and the mockup it must match if it builds a screen,
-  and adds only what the design leaves open;
+- names the design section it implements, and adds only what the design leaves open;
+- names the mockup it must match, if it builds a screen;
 - states what is in scope, what is out, the acceptance criteria and the command that proves it;
 - is ordered with blocked-by links;
 - lists the **shared files** it will edit, from the hotspot list below, so tasks that run at the
   same time never both restructure the same file;
 - records its **assessment**: its size and how hard it is to get right (complexity), how much is
   left to decide (ambiguity) and how well tests prove it (verification), with what drives each,
-  the risk, and what review should look at. The scales are in the plan skill
-  (`.claude/skills/plan/SKILL.md`).
+  the risk, and what review should look at. The scales are in the planner skill
+  (`.claude/skills/planner/SKILL.md`).
 
 The assessment is made while slicing, because what it finds changes the slicing and the brief: an
 L that splits along design sections becomes two tasks; ambiguity above low is settled in the brief
@@ -170,9 +170,9 @@ Every feature ends with a **wrap-up task**: mark the design Implemented, reconci
 
 **Definition of ready** (the `agent-ready` label): the brief is self-contained, every link
 resolves on `main`, the verify command is stated, and the assessment is recorded with low
-ambiguity. The label is about the brief, not timing:
-blocked-by links decide when a ready task can start, so nobody relabels issues as blockers close.
-The maintainer skims new slices and can veto any of them.
+ambiguity. The label is about the brief, not timing: blocked-by links decide when a ready task can
+start, so nobody relabels issues as blockers close. The maintainer skims new slices and can veto
+any of them.
 
 ### 5. Build
 
@@ -196,16 +196,17 @@ The agent's loop:
 6. **Mark the PR ready for review.** This starts the Claude PR review, which skips drafts.
 7. **Wait for the review and act on it:** fix `blocking` findings, fix or answer `should-fix`
    ones on the PR, fix the `nit`s that are cheap and in scope, and push; one comment lists each
-   nit left and why ([REVIEW.md](REVIEW.md#3-severity)).
-   Each push to a ready PR starts a new review; the agent repeats until the latest one flags
-   nothing new and CI is green. A finding that comes back after it was answered is left for the
-   maintainer. The exact commands are in the Tracking section of `AGENTS.md`.
+   nit left and why ([REVIEW.md](REVIEW.md#3-severity)). Each push to a ready PR starts a new
+   review; the agent repeats until the latest one flags nothing new and CI is green. A finding
+   that comes back after it was answered is left for the maintainer. The exact commands are in the
+   Tracking section of `AGENTS.md`.
 
 ### 6. Review and merge
 
 CI must be green. The Claude PR review runs on its own when the PR leaves draft and again on every
 push after that, following [REVIEW.md](REVIEW.md); the maintainer reviews once the agent has dealt
 with its findings.
+
 **Definition of done:**
 
 - every acceptance criterion is met and the verify command passes;
@@ -242,9 +243,9 @@ deletes the branch, the issue closes and the card moves to Done.
 
 The wrap-up task marks the design Implemented (frozen from then on), reconciles `ARCHITECTURE.md`,
 and marks the PRD Shipped. The feature issue closes when all its sub-issues are closed. Lessons
-feed back: the same agent mistake twice becomes a rule in `AGENTS.md`, or in `DESIGN.md` when it
-is about how a screen looks; an assumption that proved
-wrong becomes a superseding ADR.
+feed back: the same agent mistake twice becomes a rule in `AGENTS.md`, and an assumption that
+proved wrong becomes a superseding ADR. A mistake about how a screen looks becomes a rule in
+`DESIGN.md` instead.
 
 ### 8. Close the phase
 
@@ -308,7 +309,7 @@ where each feature issue shows its sub-issue progress).
 | Why is X built like this? | Its design doc, then the ADRs it links |
 
 In Claude Code, `/progress` prints the same picture: the current phase and its progress, work in
-flight, what is waiting on the maintainer, and what can start next. `/plan` starts a planning
+flight, what is waiting on the maintainer, and what can start next. `/planner` starts a planning
 session (the "Claude, planning" role): it adds the dependency waves and critical path, finds
 what needs fixing on the tracker, and slices accepted designs into assessed tasks. It changes
 GitHub only in one batch the maintainer confirms.

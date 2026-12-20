@@ -1,0 +1,34 @@
+# What the /planner and /progress skills read from GitHub, in one request:
+#   gh api graphql -F query=@.claude/skills/planner/tracker.graphql -F owner='{owner}' -F repo='{repo}'
+# gh fills {owner} and {repo} from the checkout's remote. Add --jq "$(cat <filter>.jq)" to format.
+# Part of the agent-workflow kit (https://github.com/AzaelCC/agent-workflow).
+query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
+    name
+    milestones(first: 20, states: OPEN, orderBy: {field: NUMBER, direction: ASC}) {
+      nodes {
+        number title
+        open: issues(states: OPEN) { totalCount }
+        closed: issues(states: CLOSED) { totalCount }
+      }
+    }
+    issues(first: 100, states: OPEN) {
+      pageInfo { hasNextPage }
+      nodes {
+        number title body createdAt updatedAt lastEditedAt
+        labels(first: 20) { nodes { name } }
+        milestone { number title }
+        parent { number milestone { title } }
+        subIssuesSummary { total completed }
+        blockedBy(first: 30) { nodes { number state } }
+        comments(last: 1) { nodes { createdAt author { login } } }
+      }
+    }
+    pullRequests(first: 50, states: OPEN) {
+      nodes {
+        number title isDraft updatedAt
+        closingIssuesReferences(first: 5) { nodes { number } }
+      }
+    }
+  }
+}

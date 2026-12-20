@@ -19,7 +19,8 @@ We keep durable thinking in the repo and live state on GitHub, each in exactly o
 `docs/ROADMAP.md` for phases, PRDs for what and why, design docs for how, ADRs for single decisions,
 `ARCHITECTURE.md` for the current system. Milestones, feature issues with task sub-issues, native
 blocked-by links and an automation-driven Project board hold the status. The full process is in
-[WORKFLOW.md](../WORKFLOW.md).
+[WORKFLOW.md](../WORKFLOW.md), adopted from the
+[agent-workflow kit](https://github.com/AzaelCC/agent-workflow) at version 0.3.0.
 
 ## Consequences
 

@@ -1,5 +1,5 @@
 ---
-name: plan
+name: planner
 description: Act as Xolo's planner, the "Claude, planning" role in docs/WORKFLOW.md. Decide what to hand to agents next and in what order, estimate the scope and difficulty of issues, keep the tracker in order (labels, milestones, sub-issues, blocked-by links, briefs gone stale), start and draft the designs an accepted PRD needs, and slice an accepted design into a feature and its task issues. Use for "plan", "triage", "groom", "what can agents do next", "how big is #N", "draft the design for …", "slice design NNNN", or to start a planning session. For a quick status only, /progress is enough.
 ---
 
@@ -27,17 +27,46 @@ true; agents build; the maintainer decides and merges.
 
 ## Start of every session
 
-From the repo root (any checkout; this only reads):
+From the repo root (any checkout; this only reads). It needs only git and the GitHub CLI: `gh`
+runs the query and formats the answer with its built-in jq. Every file comes from `origin/main`,
+fetched first, so a checkout that is behind cannot run an old query, filter or config.
 
 ```shell
 git fetch origin -q
-python3 scripts/progress.py
-node scripts/plan.mjs
+export MSYS_NO_PATHCONV=1   # Git Bash on Windows; see below
+show() { git show "origin/main:$1"; }
+q=.claude/skills/planner/tracker.graphql
+show $q | gh api graphql -F query=@- -F owner='{owner}' -F repo='{repo}' \
+  --jq "$(show .claude/skills/progress/progress.jq)"
+show $q | AGENT_WORKFLOW="$(show .github/agent-workflow.json)" \
+  gh api graphql -F query=@- -F owner='{owner}' -F repo='{repo}' --jq "$(show .claude/skills/planner/plan.jq)"
 ```
 
-`plan.mjs` prints what can start now, the dependency waves, the critical path, triage findings and
-per-task signals (cited design sections, criteria and scope counts, hotspot files, and flags for
-device, native code or a live host), and each startable task's assessment line from its brief. Read the current phase in `docs/ROADMAP.md`.
+**On Windows**, run these in Git Bash. `MSYS_NO_PATHCONV=1` stops it from rewriting
+`origin/main:<path>` into a Windows path, which makes `git show` fail. If `gh` is not found, add
+its folder for the session: `export PATH="$PATH:/c/Program Files/GitHub CLI"`.
+
+The second command, **the plan report**, prints what can start now, the dependency waves, the
+critical path, the triage findings GitHub alone shows, and per-task signals (the assessment line
+from its brief, cited design sections, criteria and scope counts, the hotspot files it edits, and
+the `flags` of `.github/agent-workflow.json` its work matches).
+
+Its last list, **Check against main**, is what needs git: each `agent-ready` brief's date, the
+design sections it cites and the other docs it links. For each line:
+
+- every linked path exists on `main`: `git cat-file -e origin/main:<path>`; a missing one is a
+  finding ("links <path>, which is not on main");
+- each cited design changed after the brief:
+  `git log --oneline --since=<brief date> origin/main -- <design>`. If it did, read the change
+  (`git diff $(git rev-list -1 --before=<brief date> origin/main) origin/main -- <design>`) and see
+  whether it touches a cited section or one under it (§4 covers §4.2); "(whole)" means any change
+  counts. A touched section is a finding ("<design> §<n> changed on main after the brief was
+  written (<date>)");
+- for a feature whose sub-issues are all closed, the status line of its design on `main`
+  (`git show origin/main:<design> | grep -m1 Status`) says what to propose: Accepted, slice it;
+  Implemented, close the feature.
+
+Read the current phase in `docs/ROADMAP.md`.
 
 Report the progress output, then a short plan: what to hand off now (with each task's assessment from its brief), the triage
 findings worth acting on, and what waits on the maintainer. Then do what was asked.
@@ -50,9 +79,10 @@ findings worth acting on, and what waits on the maintainer. Then do what was ask
 - A hotspot clash (both tasks edit the same hotspot file) is fine when both only add lines, as the
   briefs' Shared files usually say ("a line, no restructuring"). If one restructures the file, run
   them one after the other.
-- Flags matter for who can run a task: `device` and `native` need the maintainer's Mac, phone or
-  SDKs; `live host` needs a Hermes Agent and `XOLO_LIVE_URL`/`XOLO_LIVE_TOKEN`. Say which tasks a
-  cloud agent can do alone.
+- Flags matter for who can run a task. They come from `flags` in `.github/agent-workflow.json`,
+  each a pattern matched against what the task does: `device` and `native` need the maintainer's
+  Mac, phone or SDKs; `live host` needs a Hermes Agent and `XOLO_LIVE_URL`/`XOLO_LIVE_TOKEN`. Say
+  which tasks a cloud agent can do alone.
 - For each recommended task, give the prompt that starts an agent on it, e.g.
   `Work on issue #36. Follow AGENTS.md.`
 
@@ -63,7 +93,7 @@ its brief's Assessment section, because what you find changes the slicing and th
 also when triage finds a ready brief without one, when a design section it cites has changed, and
 when asked ("how big is #N"). At hand-off, read the assessment from the brief; do not redo it.
 
-The signals from `plan.mjs` are hints. The evidence is the brief and the text of the design
+The signals in the plan report are hints. The evidence is the brief and the text of the design
 sections it cites, so read both.
 
 Size is how much work a task is:
@@ -86,7 +116,7 @@ Ambiguity is rated against what the task is for. A spike exists because somethin
 its ambiguity asks whether the question, the time box and the expected output are settled, not
 what the answer will be. A design task's is rated against its PRD ([below](#drafting-a-design)).
 
-The Assessment section's first line holds the ratings, in this form, which `plan.mjs` reads:
+The Assessment section's first line holds the ratings, in this form, which the plan report reads:
 
 ```
 Size M · complexity high · ambiguity low · verification partial
@@ -113,11 +143,12 @@ the brief is written, or in the batch for one that exists:
 
 ## Triage
 
-Act on each `plan.mjs` finding, plus anything you notice reading the issues:
+Act on each finding of the plan report and of Check against main, plus anything you notice reading the issues:
 
 | Finding | What to propose |
 |---|---|
-| No type, `area:*` or milestone | The labels and milestone the content and its feature point to |
+| No type, `area:*` or milestone | The labels and milestone the content and its feature point to: the phase's, or Maintenance for tooling, CI and upkeep that no phase needs |
+| Blocked by #N, reason not stated | Propose the line for its brief (`#N: why`), or removing the link if nothing explains it |
 | Implements a design but is not a sub-issue | Add it to its feature |
 | `agent-ready` but a brief section is empty, or a link is not on `main` | Fix the brief (edit the body), or remove `agent-ready` until it is fixed |
 | `agent-ready` but no assessment line | Assess it and propose writing the Assessment section into the brief |
@@ -134,7 +165,7 @@ Also look for complete briefs that lack `agent-ready`: propose the label when th
 definition of ready (WORKFLOW.md §4: self-contained, every link resolves on `main`, the verify
 command stated, the assessment recorded with low ambiguity). New bugs follow WORKFLOW.md's Special
 cases: once reproducible, triage rewrites the body in the task form's sections, keeping the report
-under Context, so `plan.mjs` checks it like any other ready brief.
+under Context, so the plan report checks it like any other ready brief.
 
 ## Drafting a design
 
@@ -177,8 +208,8 @@ schedules it, so you start it.
   there is none. A design for several features sits under the first, and the others link it.
   Blocked-by links name what the design must read first: the Hermes Agent pin it is written
   against, a spike it builds on, a design whose interfaces it uses. It gets `agent-ready` when its
-  brief meets the definition of ready, like any task, unless it is for a feature with screens
-  (above).
+  brief meets the definition of ready, like any task.
+  A design for a feature with screens is the exception (above).
 - **Writing it**, whoever drafts it (you in a session, or an agent on the task):
   1. Read the PRD, `docs/ARCHITECTURE.md`, the designs and ADRs it builds on, and Hermes Agent's
      source at the commit pinned in `spec/hermes/contract.properties`. Cite the files the design
@@ -217,9 +248,11 @@ Draft, stop and say so.
 4. Once the maintainer approves the table, write each brief in the sections of
    `.github/ISSUE_TEMPLATE/task.yml` (Goal, Design, Context, In scope, Shared files, Out of scope,
    Acceptance criteria, How to verify, Assessment), with issue #35 of `AzaelCC/xolo-archive` as the model. Add
-   only what the design leaves open. A task that builds a screen cites the mockup it must match,
-   and its acceptance criteria include the screenshots next to it. Every link points at `main`.
-5. Create everything, then run `node scripts/plan.mjs` and check the new waves match the table.
+   only what the design leaves open. Every link points at `main`. Each blocked-by link gets a
+   line in Context saying why, `#N: why` (`#12: both edit the same table.`); the plan report flags
+   a link its brief does not explain.
+   A task that builds a screen cites the mockup it must match, and its acceptance criteria include the screenshots next to it.
+5. Create everything, then run the plan report again and check the new waves match the table.
    The maintainer skims new slices and can veto any of them.
 
 ## GitHub commands
