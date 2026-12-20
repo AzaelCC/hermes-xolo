@@ -163,7 +163,8 @@ Hotspot files are the ones most tasks touch: the `package.json` files, `pnpm-wor
 `NOTICE` and `docs/ARCHITECTURE.md`. Adding sorted lines to them in parallel is fine (whoever
 merges second catches up with `main`); reorganising one is a task of its own that runs alone.
 `pnpm-lock.yaml` changes with every dependency but is never merged by hand: it is regenerated
-(see the Git section of `AGENTS.md`).
+(see the Git section of `AGENTS.md`). The planner reads the hotspot list from `hotspots` in
+`.github/agent-workflow.json`: a change to the list goes there too.
 
 Every feature ends with a **wrap-up task**: mark the design Implemented, reconcile
 `ARCHITECTURE.md` with what was built, mark the PRD Shipped.
