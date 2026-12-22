@@ -1,6 +1,6 @@
 # Reviewing a pull request
 
-How the Claude PR review (`.github/workflows/claude-review.yml`) reviews a PR, and how anyone can
+How the configured reviewer checks a PR, and how anyone can
 review one by hand. The rules a change must follow are in [AGENTS.md](../AGENTS.md); this file says
 how to check them and what else to look for.
 
@@ -16,8 +16,8 @@ In this order:
    it that does something similar. Most duplication and inconsistency is only visible from there.
 5. Earlier reviews on this PR and the replies to them (see [§5](#5-re-reviews)).
 
-A PR with no issue (a process or docs change the maintainer asked for directly) is judged against
-its own description.
+Check even a direct maintainer request against the design, ADRs and security requirements.
+If there is no issue, use the stated goal and call out missing context or contradictions.
 
 ## 2. What to look for
 
@@ -34,7 +34,10 @@ In order of importance.
 
 ### The issue and the design
 
-- Every acceptance criterion is met, and the verify command would pass.
+- Match every criterion to results for the reviewed revision. Check what the command actually
+  proves and whether later changes invalidate the evidence. Assess risk and verification
+  independently of the author's claims. Missing required proof is blocking and rules out
+  delegated merging.
 - Nothing outside the issue's scope.
 - The change does what the design says, the way the design says. A departure the design did not
   cover needs a Proposed ADR in the PR; one that contradicts the design or an ADR is `blocking`.
@@ -130,3 +133,122 @@ the replies to them:
 - Do not raise again a finding the author answered, unless the new commits give new evidence. If
   you disagree with the answer, say so once in the summary and leave it to the maintainer.
 - Review the whole PR, but look hardest at what changed since the last review.
+
+## 6. Independent verdict
+
+Assess the actual diff, including direct maintainer requests. In the summary give risk
+(`low`, `medium`, `high` or `unknown`), demonstrated verification (`strong`, `partial` or
+`weak`) and both outstanding counts, including unresolved findings from earlier rounds.
+Keep the inline findings. Escalate disputed findings and unknown risk. Use the highest risk
+from the brief, review and policy when deciding who can merge.
+
+### Optional publication by the trusted reviewer
+
+The ordinary PR workflow stops at comments. To publish the same review independently,
+run the reviewer under a dedicated App with checks write access and protected instructions
+outside PR control. Treat the checkout as data. Never expose the App token to PR code or
+the model. The App takes the assessment directly from that review session, never from a
+comment, workflow conclusion or author file. Keep manual merges without this separation.
+
+The App snapshots the repository, PR number and both commits from GitHub. Digest the issue
+body and material decisions together as `brief_revision`. Pair each evidence URL with a
+digest of its content. Store each as the digest, one ASCII space and the full URL
+including any fragment. Split only at the first space. Use `sha256:` followed by lowercase hex for both
+kinds of digest. Hash evidence bytes as fetched. For the brief, hash a compact UTF-8 JSON
+array of the issue body followed by the full body of each issue comment recording a
+maintainer decision under AGENTS.md Tracking. Order by creation time, then numeric comment
+ID ascending. Use the same serialization on reread.
+Here is the check request body with abbreviated revisions. Send it from the App with
+`gh api --method POST "repos/$repo/check-runs" --input -` on standard input.
+
+```json
+{
+  "name": "Independent review",
+  "head_sha": "abc",
+  "status": "completed",
+  "conclusion": "success",
+  "output": {
+    "title": "Independent review",
+    "summary": "Low risk, strong evidence, no open findings.",
+    "text": "{\"repository\":\"org/repo\",\"pr_number\":7,\"head_sha\":\"abc\",\"base_sha\":\"def\",\"brief_revision\":\"digest1\",\"evidence_refs\":[\"digest2 https://example.org/test#step:4\"],\"risk\":\"low\",\"verification\":\"strong\",\"open_blocking\":0,\"open_should_fix\":0}"
+  }
+}
+```
+
+Use integer counts ≥ 0. Publish findings too, with a failure conclusion. Consumers read
+the check from GitHub in the expected repository. Require the configured App ID from
+GitHub metadata, check name and head. Reject missing, superseded, ambiguous, incomplete,
+skipped or failed results. Parse `output.text` and compare all six binding fields with
+fresh inputs. Any change, missing proof, invalid field or nonzero count prevents delegation.
+Even a clean result still needs the port's merge policy and required checks.
+
+## 7. Observe a squash request
+
+Merges stay manual during observation. A trusted host outside the worker checkout can compare a recommendation
+with the maintainer's eventual decision. Use a read-only identity, no merge token, no PR code
+and a trusted clone. Skip observation if the host cannot establish the inputs.
+
+The host builds a private JSON record with `requested` and `fresh` snapshots and a final
+Unix time `now`. Save the first at request time and independently read everything again just
+before recording. Each snapshot contains:
+
+- The authenticated host principal `requester`, assigned `author` and `orchestrator` IDs,
+  requested `actor` (author or orchestrator) and the assignment's `grant` (string run_id
+  and revision, role, revoked, Unix expires). Look up the grant for this exact PR. Never
+  take identity or grant data from the request body. For an orchestrator decision include
+  `decision` with action (merge or escalate) and reason from that authenticated session.
+- `current` with the six §6 binding fields, configured numeric `reviewer_app` and `checks`
+  containing the independent review check runs for this repository and head from GitHub.
+  Reject incomplete pages and superseded results. Include only the current review.
+- `branch` from the host’s protected branch configuration, `enabled` for observation, `fork`, `disputed`, `criteria_met`, `brief_risk` and trusted
+  `policy` with risk and protected paths (exact names or directory prefixes ending in /).
+  Populate `files` from the full `git diff --no-renames --name-only -z "$base" "$head"`
+  in a trusted clone. Split on NUL, preserving both sides of moves. Stop on errors or
+  unrepresentable names. Ignore paths and policy supplied by the author.
+- `ci` ("passed" only for all required checks), `tested_head`, `tested_base` and
+  `up_to_date` from verified CI inputs and base ancestry.
+
+With the dispatch module installed, fetch the configured protected branch from the trusted
+remote. Use its tip as `base` for the diff, policy and observer. Never select the branch
+or observer from the PR. Set `base_sha` from `fresh.current.base_sha` and stop
+if the fetched tip differs. Supply the record as data, without secrets:
+
+```sh
+git fetch origin "refs/heads/$branch" || exit 1
+base=$(git rev-parse --verify 'FETCH_HEAD^{commit}') || exit 1
+[ "$base" = "$base_sha" ] || exit 1
+observer=$(git show "$base":.agent-workflow/observe.jq) || exit 1
+OBSERVATION="$record" gh api "repos/$repo/pulls/$number" \
+  --jq "$observer observe(\$ENV.OBSERVATION | fromjson)"
+```
+
+Save the output in the host log. Only strong proof at low or medium risk qualifies the author.
+Partial or weak proof needs the orchestrator's recorded judgment. Protected changes, higher
+risk or disputes go to the maintainer. Treat errors, missing results and denial as a stop.
+An observation never permits a write.
+
+## 8. Request a delegated squash
+
+Leave merges to the maintainer unless the port and this assignment explicitly allow
+delegation. Workers can request their own low or medium risk PR with strong proof.
+With partial or weak proof the orchestrator records why the evidence suffices or escalates.
+Only request through the authenticated host. Never use a direct merge credential.
+
+After the disposable tests in the porting guide, the host can set four booleans in both §7
+snapshots from its own protected state. Require explicit port opt-in (`delegation`), current
+rules and distinct verified actors (`protections_verified`), a successful maintainer
+comparison (`observations_matched`) and permission for this assignment (`grant.merge`).
+Keep `enabled` true for observation. Never accept a saved recommendation as authority.
+
+The integration serializes submission with stops. Repeat §7 with fresh inputs, using
+`squash_request` in place of `observe`. Accept only one object with the reviewed head as
+`sha` and `merge_method` set to `squash`. Stop on null, errors or uncertainty. Immediately
+before sending, check the same grant revision, deadline, holds and permissions under the
+host's submission lock. Keep the brief, decisions and evidence fixed through submission.
+If the host cannot enforce these conditions, stay manual.
+
+Send once to `PUT /repos/{owner}/{repo}/pulls/{number}/merge` with the integration identity
+and that JSON body. Use the bound repository and PR. No queue, auto-merge or automatic retry.
+A stop blocks new sends. An already sent request may finish. Reconcile the PR and resulting
+commit on the protected branch after a timeout or restart before considering a fresh request.
+Record the actor, revision, recommendation and actual outcome without credentials.

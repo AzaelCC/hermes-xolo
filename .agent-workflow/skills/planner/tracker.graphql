@@ -1,5 +1,5 @@
 # What the /planner and /progress skills read from GitHub, in one request:
-#   gh api graphql -F query=@.claude/skills/planner/tracker.graphql -F owner='{owner}' -F repo='{repo}'
+#   gh api graphql -F query=@.agent-workflow/skills/planner/tracker.graphql -F owner='{owner}' -F repo='{repo}'
 # gh fills {owner} and {repo} from the checkout's remote. Add --jq "$(cat <filter>.jq)" to format.
 # Part of the agent-workflow kit (https://github.com/AzaelCC/agent-workflow).
 query($owner: String!, $repo: String!) {

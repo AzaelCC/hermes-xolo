@@ -50,7 +50,7 @@ body:
     id: acceptance
     attributes:
       label: Acceptance criteria
-      description: A checklist. Each item should be checkable by reading the code or running something.
+      description: For each item name the expected result and the test, output or observation that will prove it.
       value: |
         - [ ] 
     validations:
@@ -67,10 +67,10 @@ body:
     id: assessment
     attributes:
       label: Assessment
-      description: The first line rates the task on the scales in .claude/skills/planner/SKILL.md. Below it, what drives each rating, the risk, and what review should look at. Optional when filing; the planner fills it in before `agent-ready`.
+      description: The first line rates the task on the scales in .agent-workflow/skills/planner/SKILL.md. Below it, what drives each rating, the risk, and what review should look at. Optional when filing; the planner fills it in before `agent-ready`.
       value: |
         Size S/M/L · complexity low/medium/high · ambiguity low/medium/high · verification strong/partial/weak
 
         - Drivers: 
-        - Risk: 
+        - Risk: low/medium/high/unknown and why
         - Review focus: 

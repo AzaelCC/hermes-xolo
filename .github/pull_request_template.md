@@ -4,7 +4,16 @@ Closes #
 
 ## How it was verified
 
-<!-- Commands run and their result, plus anything checked by hand. -->
+<!-- For each criterion give the reviewed commit, check and observed result or evidence link.
+After a push, refresh affected evidence. Name gaps. Redact private data. -->
+
+## Execution
+
+<!-- One object per attempt, including replacements and review fixes. Fill known values.
+Use null for unavailable fields. Link earlier issue records without copying them. -->
+```json
+[{"run_id":null,"issue_number":null,"role":"worker","attempt":1,"harness":null,"harness_version":null,"model":null,"effort":null,"outcome":null,"elapsed_seconds":null,"input_tokens":null,"output_tokens":null,"cost_usd":null}]
+```
 
 ## Definition of done
 

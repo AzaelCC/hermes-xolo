@@ -42,14 +42,15 @@ you would rather not publish your own address, use the `noreply` address GitHub 
 - **CI.** GitHub holds the workflow runs of a pull request from an outside contributor until the
   maintainer approves them, so CI starts once they have; a later push may need approving again. It
   must be green to merge.
-- **Review.** The automated Claude review runs only for branches of this repository: it uses a
+- **Review.** The maintainer reviews your changes.
+  The automated review runs only for branches of this repository: it uses a
   secret that a fork's pull request must never reach. So the maintainer pushes your commits to a
   branch of the repository to have them reviewed, and passes the findings on to you. Each finding
   is labelled `blocking`, `should-fix` or `nit`, as described in
   [docs/REVIEW.md](docs/REVIEW.md#3-severity); push fixes to your pull request. The maintainer
-  also reviews it. A change to anything under `.github/`, the package manifests, `scripts/` or the
-  agent instructions is not pushed that way, because a branch of the repository runs its own workflow
-  files with its secrets: the maintainer reviews such a change by hand.
+  also reviews it. A change to anything under `.github/`, `.agent-workflow/`, `.claude/`, the package
+  manifests, `scripts/` or the agent instructions is not pushed that way, because a branch of the
+  repository runs its own workflow files with its secrets: the maintainer reviews such a change by hand.
 - **Merge.** Only the maintainer merges, with a squash merge: your pull request becomes one commit
   on `main`, titled with the pull request's title, and you remain its author.
 
