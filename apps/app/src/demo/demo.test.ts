@@ -7,6 +7,7 @@ vi.hoisted(() => { delete process.env.EXPO_PUBLIC_XOLO_DEMO })
 import { createConnectionsStore } from '../state/connections'
 import { createSessionStore } from '../state/session'
 import { readSessionList } from '../state/session-list'
+import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { readSessionAnswer } from '../transcript/answer'
 import { DEMO_HOST, demoApi, demoMode, demoPlatform } from './demo'
 import { DEMO_CWD } from './fixtures'
@@ -26,6 +27,13 @@ it('is off unless the bundle sets EXPO_PUBLIC_XOLO_DEMO', () => {
   expect(demoMode).toBe(false)
 })
 
+it('refuses a demo gateway for a HostApi that demoApi did not make', () => {
+  const foreign = fakeAppApi().api.host(testHost.id)
+  expect(() => demoPlatform.buildGateway(foreign)).toThrow(
+    'The demo gateway needs a HostApi from demoApi().'
+  )
+})
+
 it('lists one signed-in host and the mockups’ sessions', async () => {
   const { api, gateway } = openDemo()
 
@@ -35,8 +43,14 @@ it('lists one signed-in host and the mockups’ sessions', async () => {
     identity: { userId: 'demo', displayName: 'Demo', provider: 'demo' }
   })
 
-  const rows = readSessionList(await gateway.request('session.list', {}))
-  expect(rows.map(row => row.title)).toEqual([
+  const answer = (await gateway.request('session.list', {
+    scope: 'stored',
+    limit: 50
+  })) as { sessions: Array<Record<string, unknown>>; scope: string; next_cursor: string | null }
+  const rows = readSessionList(answer)
+  expect(rows).toHaveLength(50)
+  expect(answer.next_cursor).toEqual(expect.any(String))
+  expect(rows.slice(0, 7).map(row => row.title)).toEqual([
     'Flaky upload test in CI',
     'Plan the kitchen renovation budget',
     'Summarise the Q3 reading list',
@@ -45,8 +59,17 @@ it('lists one signed-in host and the mockups’ sessions', async () => {
     'Compare two standing desks',
     LARGE_SESSION_TITLE
   ])
-  expect(rows[0]).toMatchObject({
-    sessionId: 's1',
+  expect(answer.sessions[0]).toMatchObject({
+    id: 's1',
+    session_id: 's1',
+    resolved_id: 's1',
+    title: 'Flaky upload test in CI',
+    source: 'local',
+    running: false
+  })
+  // The REST detail row carries the preview the stored picker feed does not.
+  expect(await api.host(DEMO_HOST.id).request('GET', '/api/sessions/s1')).toMatchObject({
+    id: 's1',
     preview: 'The retry wrapper hides the real failure: the upload resolves before the server writes the file.'
   })
 })
@@ -113,6 +136,45 @@ it('answers the host file routes from the demo’s fixtures', async () => {
   expect(
     await host.request('GET', `/api/files/read?path=${encodeURIComponent(`${DEMO_CWD}/timings.csv`)}`)
   ).toMatchObject({ name: 'timings.csv', mime_type: 'text/csv' })
+})
+
+it('shares the session data between HostApi and the gateway, and reports live states', async () => {
+  const { api, gateway } = openDemo()
+  const host = api.host(DEMO_HOST.id)
+  const events: GatewayEvent[] = []
+  gateway.onEvent(event => events.push(event))
+
+  const active = (await gateway.request('session.active_list', {})) as {
+    sessions: Array<{ id: string; status: string }>
+  }
+  expect(active.sessions.map(row => row.status).sort()).toEqual(['waiting', 'working'])
+
+  const created = (await gateway.request('session.create', { source: 'gui', request_id: 'id-1' })) as {
+    stored_session_id: string
+  }
+  expect(await host.request('GET', `/api/sessions/${created.stored_session_id}`)).toMatchObject({
+    id: created.stored_session_id,
+    profile: 'default',
+    is_default_profile: true
+  })
+
+  const deleted = await host.request(
+    'DELETE',
+    '/api/sessions/s4?request_id=del-1&expected_revision=0&expected_generation=0'
+  )
+  expect(deleted).toMatchObject({ ok: true, session_id: 's4', operation: 'delete', deleted_ids: ['s4'] })
+  expect(events.at(-1)).toMatchObject({
+    type: 'sessions.changed',
+    payload: {
+      profiles: ['default'],
+      changes: [{ profile: 'default', seq: 1, tree_changed: true, deleted_ids: ['s4'] }]
+    }
+  })
+  const rows = readSessionList(await gateway.request('session.list', { scope: 'stored', limit: 50 }))
+  expect(rows.some(row => row.sessionId === 's4')).toBe(false)
+  await expect(host.request('GET', '/api/sessions/s4')).rejects.toMatchObject({
+    detail: { kind: 'unexpected', status: 404 }
+  })
 })
 
 it('streams a brief scripted reply in every other session', async () => {
