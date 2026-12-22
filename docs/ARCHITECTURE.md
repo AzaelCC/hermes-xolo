@@ -77,6 +77,11 @@ The module also converts scaled line heights to layout sizes for the composer.
 maintainer's drawing traced to `apps/app/assets/mark.svg`, drawn tinted with the text colour, and
 `pnpm icons:render` makes the app icon, splash and window icon PNGs from that vector
 ([design 0003](design/0003-design-language.md#33-the-mexica-nod)).
+`ActionSheet`, `Menu` and `Dialog` are its layers: each draws into a platform `ModalLayer`, a native
+`Modal` on a phone and a portal on the web that makes the rest of the page `inert`, wraps Tab and
+gives focus back to the opener. What an item does is the screen's; the component closes and calls
+`onSelect`
+([design 0003](design/0003-design-language.md#68-sheet-dialog-and-menu)).
 
 Sessions shows cached rows first, then refreshes from the host. If the gateway returns a live
 list, the app also requests stored conversations, merges by session ID and caches the latest 50.

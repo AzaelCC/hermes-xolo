@@ -1,0 +1,137 @@
+import { useContext, useEffect, useState, type ReactNode, type RefObject } from 'react'
+import {
+  Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View
+} from 'react-native'
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
+import { useDragToDismiss } from './drag-to-dismiss'
+import { useReturnFocus, type ViewRef } from './focus'
+import { ModalLayer } from './ModalLayer'
+import { useStyles, useTheme, type Theme } from './theme'
+
+export type Presentation = 'sheet' | 'dialog'
+
+/** Sheets show as dialogs on a tablet and on desktop (design 0003 §6.8). */
+export function usePresentation(): Presentation {
+  const { desktop, layout } = useTheme()
+  const { width } = useWindowDimensions()
+  return desktop || width >= layout.wideBreakpoint ? 'dialog' : 'sheet'
+}
+
+interface OverlayProps {
+  visible: boolean
+  presentation: Presentation
+  /** The scrim, the Android back button, Escape and a screen reader's escape gesture. */
+  onRequestClose(): void
+  /** `alertdialog` for a destructive confirmation (design 0003 §6.8). */
+  role?: 'dialog' | 'alertdialog'
+  /** The ids of the text that names and describes it, for the web's accessibility tree. */
+  labelledBy?: string
+  describedBy?: string
+  returnFocusTo?: RefObject<ViewRef | null>
+  children: ReactNode
+}
+
+/**
+ * The surface an action sheet and a dialog stand on: a scrim, and a bottom sheet or a centred card
+ * over it. What goes inside is the caller's.
+ */
+export function Overlay({ visible, returnFocusTo, onRequestClose, ...surface }: OverlayProps) {
+  useReturnFocus(visible, returnFocusTo)
+  return (
+    <ModalLayer visible={visible} onRequestClose={onRequestClose}>
+      <Surface onRequestClose={onRequestClose} {...surface} />
+    </ModalLayer>
+  )
+}
+
+function Surface({
+  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, children
+}: Omit<OverlayProps, 'visible' | 'returnFocusTo'>) {
+  const theme = useTheme()
+  const styles = useStyles(makeStyles)
+  const insets = useContext(SafeAreaInsetsContext)
+  const { height } = useWindowDimensions()
+  const reveal = useReveal(presentation === 'sheet' ? theme.motion.slow : theme.motion.base, theme.motion.easing)
+  const sheet = presentation === 'sheet'
+  const drag = useDragToDismiss(onRequestClose, theme.motion.fast)
+  const maxHeight = height - (insets?.top ?? 0) - theme.space.xxl
+
+  // The web's accessibility tree gets the dialog; a phone's screen reader reads the header instead.
+  const semantics = theme.desktop ? {
+    role, 'aria-modal': true, 'aria-labelledby': labelledBy, 'aria-describedby': describedBy
+  } : { accessibilityRole: role === 'alertdialog' ? 'alert' as const : undefined }
+
+  return (
+    <KeyboardAvoidingView behavior="padding" style={[styles.root, sheet ? styles.sheetRoot : styles.dialogRoot]}>
+      <Animated.View style={[styles.scrim, { opacity: reveal }]}>
+        <Pressable accessible={false} tabIndex={-1} onPress={onRequestClose} style={StyleSheet.absoluteFill} />
+      </Animated.View>
+      <Animated.View style={sheet ? [styles.sheetDrag, { transform: [{ translateY: drag.offset }] }] : undefined}>
+      <Animated.View
+        {...semantics}
+        onAccessibilityEscape={onRequestClose}
+        onKeyDown={event => {
+          if (event.nativeEvent.key === 'Escape') onRequestClose()
+        }}
+        style={[
+          styles.panel, sheet ? styles.sheet : styles.dialog, { maxHeight },
+          sheet
+            ? { paddingBottom: Math.max(insets?.bottom ?? 0, theme.space.lg), transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] }
+            : { opacity: reveal }
+        ]}
+      >
+        <ScrollView
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+        >
+          {sheet && <View {...drag.handlers} style={styles.handle}><View style={styles.grabber} /></View>}
+          {children}
+        </ScrollView>
+      </Animated.View>
+      </Animated.View>
+    </KeyboardAvoidingView>
+  )
+}
+
+/** 0 to 1 over `duration`, once, as the layer opens. Zero under reduce motion. */
+function useReveal(duration: number, easing: string): Animated.Value {
+  const [progress] = useState(() => new Animated.Value(0))
+  useEffect(() => {
+    const animation = Animated.timing(progress, {
+      toValue: 1, duration, easing: bezier(easing), useNativeDriver: Platform.OS !== 'web'
+    })
+    animation.start()
+    return () => animation.stop()
+  }, [progress, duration, easing])
+  return progress
+}
+
+/** The theme's easing is a CSS `cubic-bezier(…)` for the web; React Native wants the four numbers. */
+function bezier(css: string): (value: number) => number {
+  const [x1, y1, x2, y2] = (/\(([^)]*)\)/.exec(css)?.[1] ?? '').split(',').map(Number)
+  return Easing.bezier(x1 ?? 0, y1 ?? 0, x2 ?? 1, y2 ?? 1)
+}
+
+const makeStyles = (t: Theme) => StyleSheet.create({
+  root: { flex: 1 },
+  sheetRoot: { justifyContent: 'flex-end' },
+  dialogRoot: { justifyContent: 'center', alignItems: 'center', padding: t.space.xl },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: t.colors.scrim },
+  panel: { backgroundColor: t.colors.surfaceRaised, boxShadow: t.elevation.overlay },
+  sheet: {
+    width: '100%', borderTopLeftRadius: t.radius.card, borderTopRightRadius: t.radius.card,
+    paddingTop: t.space.sm, paddingHorizontal: t.space.lg
+  },
+  dialog: { width: '100%', maxWidth: 440, borderRadius: t.radius.card, padding: t.space.xl },
+  // A scroller clips what it holds, and the web's focus ring is drawn 4 px outside the control: the
+  // scroller takes the room back from the panel's padding so the ring is not cut off.
+  scroll: { margin: -t.space.xs },
+  content: { padding: t.space.xs },
+  sheetDrag: { width: '100%' },
+  // The grabber is a small mark; the strip around it is what a thumb can take hold of.
+  handle: { alignItems: 'center', justifyContent: 'center', minHeight: t.space.xl + t.space.xs, marginTop: -t.space.sm, marginBottom: -t.space.xs },
+  grabber: { width: 36, height: 5, borderRadius: t.radius.full, backgroundColor: t.colors.borderQuiet }
+})
