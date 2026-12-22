@@ -137,7 +137,7 @@ function demoGateway(sessionHost: DemoSessionHost): Gateway {
     },
     'session.resume': params => {
       const stored = String(params.session_id)
-      const session = sessionHost.find(stored)
+      const session = sessionHost.open(stored)
       return {
         session_id: `run-${stored}`,
         stored_session_id: stored,
@@ -228,7 +228,8 @@ export const demoPlatform: StoresPlatform = (() => {
   return {
     buildGateway: host => {
       const sessionHost = sessionHosts.get(host)
-      return demoGateway(sessionHost ?? createDemoSessionHost())
+      if (!sessionHost) throw new Error('The demo gateway needs a HostApi from demoApi().')
+      return demoGateway(sessionHost)
     },
     randomId: () => `demo-${++ids}`,
     watchLifecycle: () => () => {}

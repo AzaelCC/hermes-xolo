@@ -8,7 +8,7 @@
 //   gateway/session_listing.py, gateway/session_active_list.py, gateway/session_controls.py,
 //   tui_gateway/change_watcher.py, tui_gateway/prompt_turn.py,
 //   hermes_cli/web_routers/sessions.py and hermes_cli/web_server_sessions.py.
-import type { GatewayEvent, TranscriptMessage } from '@xolo/hermes-client/gateway'
+import { HermesError, type GatewayEvent, type TranscriptMessage } from '@xolo/hermes-client/gateway'
 import { DEMO_CWD } from './fixtures'
 import {
   createDemoSessions,
@@ -26,11 +26,13 @@ export interface DemoHttpResponse {
 export interface DemoSessionHost {
   /** The session by stored id, or undefined once deleted. */
   find(sessionId: string): DemoSession | undefined
+  /** Marks a stored session live, as `session.resume` attaches one. */
+  open(sessionId: string): DemoSession | undefined
   /** A new stored session, as `session.create` makes one. */
   create(): DemoSession
   /** `session.list` (scope live by default, or the paged stored picker feed). */
   listSessions(params: Record<string, unknown>): unknown
-  /** `session.active_list`: the working and waiting live sessions. */
+  /** `session.active_list`: the sessions live in this run. */
   activeList(params: Record<string, unknown>): unknown
   /** One REST request, answering as the FastAPI routes do (`{status, body}`). */
   http(method: string, path: string, body?: unknown): DemoHttpResponse
@@ -43,9 +45,114 @@ const CLIENT_UPGRADE_REQUIRED =
   'client_upgrade_required: this app is out of sync (different versions) with the Hermes backend; update the app to edit sessions'
 
 const MAX_TITLE_LENGTH = 100
+const CURSOR_MAX_CHARS = 1024
+const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+const BASE64URL_INDEX = new Map(Array.from(BASE64URL, (character, index) => [character, index]))
+
+/** The gateway's refusal of invalid params at the pin (`gateway/session_controls.py` 4001). */
+function invalidParams(): HermesError {
+  return new HermesError({ kind: 'rpc', code: 4001, message: 'invalid_params' })
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Base64url without padding, for the ASCII JSON cursors `session.list` returns. */
+function base64UrlEncode(text: string): string {
+  const bytes: number[] = []
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index)
+    if (code > 0x7f) throw invalidParams()
+    bytes.push(code)
+  }
+  let out = ''
+  for (let index = 0; index < bytes.length; index += 3) {
+    const first = bytes[index] ?? 0
+    const second = bytes[index + 1]
+    const third = bytes[index + 2]
+    out += BASE64URL[first >> 2] ?? ''
+    out += BASE64URL[((first & 0x03) << 4) | ((second ?? 0) >> 4)] ?? ''
+    if (second === undefined) break
+    out += BASE64URL[((second & 0x0f) << 2) | ((third ?? 0) >> 6)] ?? ''
+    if (third === undefined) break
+    out += BASE64URL[third & 0x3f] ?? ''
+  }
+  return out
+}
+
+function base64UrlDecode(text: string): string | undefined {
+  if (!/^[A-Za-z0-9_-]+$/.test(text) || text.length % 4 === 1) return undefined
+  const bytes: number[] = []
+  for (let index = 0; index < text.length; index += 4) {
+    const first = BASE64URL_INDEX.get(text[index] ?? '')
+    const second = BASE64URL_INDEX.get(text[index + 1] ?? '')
+    const thirdChar = text[index + 2]
+    const fourthChar = text[index + 3]
+    if (first === undefined || second === undefined) return undefined
+    const third = thirdChar === undefined ? undefined : BASE64URL_INDEX.get(thirdChar)
+    const fourth = fourthChar === undefined ? undefined : BASE64URL_INDEX.get(fourthChar)
+    if ((thirdChar !== undefined && third === undefined) || (fourthChar !== undefined && fourth === undefined)) {
+      return undefined
+    }
+    bytes.push((first << 2) | (second >> 4))
+    if (third === undefined) break
+    bytes.push(((second & 0x0f) << 4) | (third >> 2))
+    if (fourth === undefined) break
+    bytes.push(((third & 0x03) << 6) | fourth)
+  }
+  let out = ''
+  for (const byte of bytes) {
+    if (byte > 0x7f) return undefined
+    out += String.fromCharCode(byte)
+  }
+  return out
+}
+
+/** A fixed 32-hex digest of a cursor's filters, standing in for the host's sha256 prefix. */
+function bindingDigest(binding: string): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+  let h3 = 0x85ebca6b
+  let h4 = 0xc2b2ae35
+  for (let index = 0; index < binding.length; index++) {
+    const code = binding.charCodeAt(index)
+    h1 = Math.imul(h1 ^ code, 0x01000193) >>> 0
+    h2 = Math.imul(h2 + code + (index & 0xff), 0x85ebca6b) >>> 0
+    h3 = Math.imul(h3 ^ (code + index * 31), 0x9e3779b9) >>> 0
+    h4 = Math.imul(h4 + (code ^ (index << 3)), 0xc2b2ae35) >>> 0
+  }
+  return [h1, h2, h3, h4].map(value => value.toString(16).padStart(8, '0')).join('')
+}
+
+function encodeCursor(offset: number, binding: string): string {
+  return base64UrlEncode(JSON.stringify(['l1', offset, bindingDigest(binding)]))
+}
+
+function decodeCursor(cursor: string, binding: string): number | undefined {
+  if (cursor.length > CURSOR_MAX_CHARS) return undefined
+  const text = base64UrlDecode(cursor)
+  if (text === undefined) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 3) return undefined
+  const [tag, offset, held] = parsed
+  if (
+    tag !== 'l1' ||
+    typeof offset !== 'number' ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    offset >= 2 ** 63 ||
+    typeof held !== 'string' ||
+    held !== bindingDigest(binding)
+  ) {
+    return undefined
+  }
+  return offset
 }
 
 function bodyOf(status: number, detail: unknown): DemoHttpResponse {
@@ -272,7 +379,11 @@ function liveRow(row: DemoSession): Record<string, unknown> {
 }
 
 /** The `session.active_list` row (gateway/session_active_list.py `_status` and `active_list`). */
-function activeRow(row: DemoSession, status: DemoLiveStatus, current: boolean): Record<string, unknown> {
+function activeRow(
+  row: DemoSession,
+  status: DemoLiveStatus | 'idle',
+  current: boolean
+): Record<string, unknown> {
   return {
     current,
     id: row.id,
@@ -297,6 +408,9 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
   const clock = options.now ?? Date.now
   const sessions = new Map<string, DemoSession>()
   for (const row of createDemoSessions(clock())) sessions.set(row.id, row)
+  // `authority.sessions`: the sessions live in this run. The mockups' two starts here; resume and
+  // create add to it. `session.list`'s live scope and `session.active_list` both read this set.
+  const liveSessions = new Set<string>(Object.keys(DEMO_LIVE_STATUS))
   const maxId = Math.max(
     ...Array.from(sessions.keys()).map(id => {
       const match = /^s(\d+)$/.exec(id)
@@ -360,40 +474,40 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
       'cursor'
     ])
     for (const key of Object.keys(params)) {
-      if (!allowed.has(key)) throw new Error('invalid_params')
+      if (!allowed.has(key)) throw invalidParams()
     }
     const rawLimit = params.limit === undefined ? 200 : params.limit
     if (typeof rawLimit !== 'number' || !Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) {
-      throw new Error('invalid_params')
+      throw invalidParams()
     }
     const limit = rawLimit
     const scope = params.scope === undefined ? 'live' : params.scope
-    if (scope !== 'live' && scope !== 'stored') throw new Error('invalid_params')
+    if (scope !== 'live' && scope !== 'stored') throw invalidParams()
     const picker = params.picker === undefined ? false : params.picker
-    if (typeof picker !== 'boolean') throw new Error('invalid_params')
+    if (typeof picker !== 'boolean') throw invalidParams()
     const includeHidden = params.include_hidden === undefined ? false : params.include_hidden
-    if (typeof includeHidden !== 'boolean') throw new Error('invalid_params')
+    if (typeof includeHidden !== 'boolean') throw invalidParams()
     const workspace = params.workspace ?? null
     if (workspace !== null && (typeof workspace !== 'string' || workspace === '')) {
-      throw new Error('invalid_params')
+      throw invalidParams()
     }
     if ('title' in params && ('scope' in params || workspace !== null || picker)) {
-      throw new Error('invalid_params')
+      throw invalidParams()
     }
     const query = params.query ?? null
     const cursor = params.cursor ?? null
     if (query !== null || cursor !== null) {
-      if (scope !== 'stored' || 'title' in params) throw new Error('invalid_params')
+      if (scope !== 'stored' || 'title' in params) throw invalidParams()
       if (query !== null && (typeof query !== 'string' || !query.trim() || query.length > 200)) {
-        throw new Error('invalid_params')
+        throw invalidParams()
       }
-      if (cursor !== null && typeof cursor !== 'string') throw new Error('invalid_params')
+      if (cursor !== null && typeof cursor !== 'string') throw invalidParams()
     }
 
     if (scope === 'live') {
       const rows = sortedByStartedAt(
         Array.from(sessions.values()).filter(
-          row => includeHidden || !row.archived
+          row => liveSessions.has(row.id) && (includeHidden || !row.archived)
         )
       )
       return { sessions: rows.slice(0, limit).map(liveRow), scope: 'live' }
@@ -417,16 +531,14 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
             source: found.source,
             started_at: found.started_at,
             message_count: found.message_count,
-            running: found.id in DEMO_LIVE_STATUS
+            running: liveSessions.has(found.id)
           }
         ],
         scope: 'stored'
       }
     }
 
-    let rows = Array.from(sessions.values()).filter(
-      row => includeHidden || !row.archived
-    )
+    let rows = Array.from(sessions.values()).filter(row => !row.archived)
     const trimmedQuery = typeof query === 'string' ? query.trim() : null
     if (trimmedQuery !== null) {
       const needle = trimmedQuery.toLowerCase()
@@ -439,28 +551,14 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
     const binding = JSON.stringify([workspace, trimmedQuery, includeHidden])
     let offset = 0
     if (cursor !== null) {
-      const parts = cursor.split('.')
-      if (parts.length !== 3 || parts[0] !== 'l1' || !/^\d+$/.test(parts[1] ?? '')) {
-        throw new Error('invalid_params')
-      }
-      let held: string
-      try {
-        held = decodeURIComponent(parts[2] ?? '')
-      } catch {
-        throw new Error('invalid_params')
-      }
-      if (held !== binding) throw new Error('invalid_params')
-      offset = Number(parts[1])
-      if (!Number.isSafeInteger(offset) || offset < 0 || offset >= 2 ** 63) {
-        throw new Error('invalid_params')
-      }
+      const decoded = decodeCursor(cursor, binding)
+      if (decoded === undefined) throw invalidParams()
+      offset = decoded
     }
     const page = rows.slice(offset, offset + limit)
     const nextOffset = offset + page.length
     const nextCursor =
-      nextOffset >= rows.length
-        ? null
-        : `l1.${nextOffset}.${encodeURIComponent(binding)}`
+      nextOffset >= rows.length ? null : encodeCursor(nextOffset, binding)
     return {
       sessions: page.map(row => pickerRow(row, picker)),
       scope: 'stored',
@@ -470,15 +568,15 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
 
   function activeList(params: Record<string, unknown>): unknown {
     for (const key of Object.keys(params)) {
-      if (key !== 'profile' && key !== 'current_session_id') throw new Error('invalid_params')
+      if (key !== 'profile' && key !== 'current_session_id') throw invalidParams()
     }
     const currentSessionId =
       typeof params.current_session_id === 'string' ? params.current_session_id : ''
     const rows: Record<string, unknown>[] = []
-    for (const [id, status] of Object.entries(DEMO_LIVE_STATUS)) {
+    for (const id of liveSessions) {
       const row = sessions.get(id)
       if (!row) continue
-      rows.push(activeRow(row, status, id === currentSessionId))
+      rows.push(activeRow(row, DEMO_LIVE_STATUS[id] ?? 'idle', id === currentSessionId))
     }
     return { sessions: rows }
   }
@@ -722,6 +820,7 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
     if (method === 'DELETE') {
       if (row.id in DEMO_LIVE_STATUS) return bodyOf(409, 'session_busy')
       sessions.delete(sessionId)
+      liveSessions.delete(sessionId)
       const result: Record<string, unknown> = {
         session_id: sessionId,
         revision: expectedRevision + 1,
@@ -885,11 +984,17 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
       runtime_generation: 0
     }
     sessions.set(id, row)
+    liveSessions.add(id)
     return row
   }
 
   return {
     find: sessionId => sessions.get(sessionId),
+    open: sessionId => {
+      const row = sessions.get(sessionId)
+      if (row) liveSessions.add(sessionId)
+      return row
+    },
     create: createSession,
     listSessions,
     activeList,

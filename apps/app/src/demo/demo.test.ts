@@ -7,6 +7,7 @@ vi.hoisted(() => { delete process.env.EXPO_PUBLIC_XOLO_DEMO })
 import { createConnectionsStore } from '../state/connections'
 import { createSessionStore } from '../state/session'
 import { readSessionList } from '../state/session-list'
+import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { readSessionAnswer } from '../transcript/answer'
 import { DEMO_HOST, demoApi, demoMode, demoPlatform } from './demo'
 import { DEMO_CWD } from './fixtures'
@@ -24,6 +25,13 @@ afterEach(() => vi.useRealTimers())
 
 it('is off unless the bundle sets EXPO_PUBLIC_XOLO_DEMO', () => {
   expect(demoMode).toBe(false)
+})
+
+it('refuses a demo gateway for a HostApi that demoApi did not make', () => {
+  const foreign = fakeAppApi().api.host(testHost.id)
+  expect(() => demoPlatform.buildGateway(foreign)).toThrow(
+    'The demo gateway needs a HostApi from demoApi().'
+  )
 })
 
 it('lists one signed-in host and the mockups’ sessions', async () => {

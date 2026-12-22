@@ -1,4 +1,4 @@
-import type { GatewayEvent } from '@xolo/hermes-client/gateway'
+import { HermesError, type GatewayEvent } from '@xolo/hermes-client/gateway'
 import { expect, it } from 'vitest'
 import {
   DEMO_ARCHIVED_COUNT,
@@ -62,6 +62,7 @@ it('pages a stored session list of 120 to its end, with host-shaped rows and age
       next_cursor: string | null
     }
     expect(answer.scope).toBe('stored')
+    if (answer.next_cursor !== null) expect(answer.next_cursor).toMatch(/^[A-Za-z0-9_-]+$/)
     pageSizes.push(answer.sessions.length)
     for (const row of answer.sessions) {
       first ??= row
@@ -153,6 +154,14 @@ it('serves the archived filter and one row in the REST shapes', () => {
   )
   expect(all.total).toBe(DEMO_SESSION_COUNT + DEMO_ARCHIVED_COUNT)
 
+  const storedHidden = host.listSessions({
+    scope: 'stored',
+    limit: 200,
+    include_hidden: true
+  }) as { sessions: Array<Record<string, unknown>> }
+  expect(storedHidden.sessions).toHaveLength(DEMO_SESSION_COUNT)
+  expect(storedHidden.sessions.some(row => row.id === 's121')).toBe(false)
+
   expect(host.http('GET', '/api/sessions?archived=maybe')).toEqual({
     status: 400,
     body: { detail: 'archived must be one of: exclude, only, include' }
@@ -207,7 +216,82 @@ it('reports one working and one waiting session on session.active_list', () => {
     sessions: Array<Record<string, unknown>>
   }
   expect(current.sessions.find(row => row.id === DEMO_WAITING_SESSION_ID)?.current).toBe(true)
-  expect(current.sessions.find(row => row.id === DEMO_WORKING_SESSION_ID)?.current).toBe(false)
+  expect(
+    current.sessions.find(row => row.id === DEMO_WORKING_SESSION_ID)?.current
+  ).toBe(false)
+})
+
+it('keeps the live session.list feed and active_list on the same live sessions', () => {
+  const host = createHost()
+  const live = (includeHidden = false): Array<Record<string, unknown>> =>
+    (
+      host.listSessions({
+        scope: 'live',
+        ...(includeHidden ? { include_hidden: true } : {})
+      }) as { sessions: Array<Record<string, unknown>>; scope: string }
+    ).sessions
+  const active = (): Array<Record<string, unknown>> =>
+    (host.activeList({}) as { sessions: Array<Record<string, unknown>> }).sessions
+
+  expect(live().map(row => row.id)).toEqual([DEMO_WORKING_SESSION_ID, DEMO_WAITING_SESSION_ID])
+  expect(live().every(row => row.running === true)).toBe(true)
+  expect(live().some(row => row.id === 's3')).toBe(false)
+
+  // session.resume attaches a stored session as an idle live session.
+  host.open('s3')
+  expect(live().map(row => row.id)).toEqual([DEMO_WORKING_SESSION_ID, DEMO_WAITING_SESSION_ID, 's3'])
+  expect(live().find(row => row.id === 's3')).toMatchObject({ running: false, title: 'Summarise the Q3 reading list' })
+  expect(active().find(row => row.id === 's3')).toMatchObject({ status: 'idle', current: false })
+  expect(active().find(row => row.id === DEMO_WORKING_SESSION_ID)).toMatchObject({ status: 'working' })
+  expect(active().find(row => row.id === DEMO_WAITING_SESSION_ID)).toMatchObject({ status: 'waiting' })
+
+  // session.create adds a live idle session too.
+  const created = host.create()
+  expect(live().map(row => row.id)).toContain(created.id)
+  expect(live().find(row => row.id === created.id)).toMatchObject({ running: false, title: '' })
+  expect(active().find(row => row.id === created.id)).toMatchObject({ status: 'idle' })
+
+  // Archiving hides a live row from the default live feed, not with include_hidden; active_list
+  // still reports it, as the host's does.
+  expect(
+    host.http('PATCH', '/api/sessions/s3', {
+      request_id: 'archive-live',
+      expected_revision: 0,
+      archived: true
+    }).status
+  ).toBe(200)
+  expect(live().map(row => row.id)).not.toContain('s3')
+  expect(live(true).map(row => row.id)).toContain('s3')
+  expect(active().find(row => row.id === 's3')).toMatchObject({ status: 'idle' })
+  // The stored scope never lists archived rows, even with include_hidden.
+  const stored = (
+    host.listSessions({ scope: 'stored', limit: 200, include_hidden: true }) as {
+      sessions: Array<Record<string, unknown>>
+    }
+  ).sessions
+  expect(stored.some(row => row.id === 's3' || row.id === 's121')).toBe(false)
+})
+
+it('refuses invalid gateway params as rpc errors and treats cursors as opaque', () => {
+  const host = createHost()
+  const answer = host.listSessions({ scope: 'stored', limit: 50 }) as {
+    next_cursor: string
+  }
+  expect(answer.next_cursor).toMatch(/^[A-Za-z0-9_-]+$/)
+  expect(answer.next_cursor).not.toContain('.')
+
+  const refusal = (): unknown => {
+    try {
+      host.listSessions({ scope: 'stored', limit: 50, cursor: 'not a demo cursor' })
+      return undefined
+    } catch (error) {
+      return error
+    }
+  }
+  const caught = refusal()
+  expect(caught).toBeInstanceOf(HermesError)
+  expect(caught).toMatchObject({ detail: { kind: 'rpc', code: 4001, message: 'invalid_params' } })
+  expect(() => host.activeList({ bogus: true })).toThrow(HermesError)
 })
 
 it('searches titles and message text across archived rows, with >>> <<< snippets', () => {
