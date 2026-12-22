@@ -34,6 +34,16 @@ or an ADR, stop and raise it on the issue instead of working around it.
 
 ## Picking up work
 
+**Enabled dispatch modes** — supervised.
+
+For an approved run follow the [dispatcher](.agent-workflow/skills/dispatcher/SKILL.md).
+Workers use only their assigned claim. A local-only worker returns commits and evidence
+to the maintainer for all GitHub writes. This handoff replaces the worker's push, draft
+and tracking steps below. The maintainer merges by default.
+With separate port and assignment permission on a trusted host, an author with strong
+proof may request a squash through [REVIEW §8](docs/REVIEW.md#8-request-a-delegated-squash).
+Never merge directly.
+
 - Take an open issue labelled `agent-ready` that no other issue blocks (GitHub shows "blocked by"
   on the issue). Its brief has the goal, the design section, the scope, acceptance criteria and the
   command that proves it is done.
@@ -85,10 +95,9 @@ The project board moves itself too: do not move its cards.
 
      If no review shows up in that time, say so on the PR and stop. A review cancelled by a
      newer push is not a result: wait for the newer one;
-   - a `review` check that fails saying this PR changes `.github/workflows/claude-review.yml` is
-     expected: the action does not run on a PR that edits its own workflow, and the check now
-     fails instead of passing silently. Say so on the PR and stop, as for a review that never
-     shows up; the first PR after this one merges is reviewed with the new file;
+   - a `review` check that fails because this PR changes `.github/workflows/claude-review.yml` is
+     expected. The workflow refuses to review its own changes. Say so on the PR and stop.
+     The first PR after this one merges is reviewed with the new file.
    - `gh pr view <pr> --comments` shows the summary, and
      `gh api repos/{owner}/{repo}/pulls/<pr>/comments` shows the inline comments;
    - each finding is labelled ([docs/REVIEW.md](docs/REVIEW.md#3-severity)): fix every
@@ -114,8 +123,10 @@ keep yourself.
 
 ### Claiming work
 
-Dispatch is off by default. When enabled, **every starter**, manual or automated, uses
-this procedure instead of the slug and first push. The orchestrator claims before launch.
+Dispatch is off by default. With any mode enabled, **every starter**, manual or automated,
+uses this procedure instead of the slug and first push, even between runs. Coordinate all
+starts through one session unless the port has verified competing starters. The orchestrator
+claims before launch. For local-only work the maintainer performs the GitHub steps.
 
 1. Read the individual issue and every relevant page of blockers, links and comments.
    Require an open, in-scope, unblocked `agent-ready` issue, current authority and no
@@ -137,8 +148,8 @@ this procedure instead of the slug and first push. The orchestrator claims befor
    throughout. Push by name and open a draft with `Closes #N` at the first commit.
    Keep the claim visible until the draft takes over. A delayed draft never frees a claim.
 
-For handoff, read the issue, PR and branch again. Require proof from the host that the
-previous writer stopped and can no longer write. Record any pre-PR attempt on the issue.
+For handoff, read the issue, PR and branch again. Require proof from the supervising maintainer or host
+that the previous writer stopped and can no longer write. Record any pre-PR attempt on the issue.
 Only an explicit transfer by the current authority permits a replacement. Record the new
 owner and attempt, recheck eligibility allowing only the transferred claim and its own PR,
 and verify the agreed checkpoint at the branch tip. Resume on the same branch and PR.

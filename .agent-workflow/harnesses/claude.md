@@ -4,6 +4,9 @@ Read AGENTS.md and follow its planner or progress link from the repository root.
 The /planner and /progress shortcuts point to those files. Check effective settings
 and retain the local denies on main pushes, force pushes and merges.
 
+For supervised dispatch, use the live session's worker controls as the dispatcher
+describes. The process group and wake instructions below apply to unattended runs.
+
 ## One assignment
 
 Run `claude --version` and `claude --help`. Resolve the requested role from the
@@ -28,7 +31,7 @@ so it cannot prove the port's deny rules.
 
 On a job event or timer the host starts a fresh coordinator with the dispatcher skill
 when installed. Pass the existing job record on every wake to prevent a second launch.
-Without a proven host and dispatcher, stay supervised.
+Without these controls, decline unattended work.
 
 For each run, issue and attempt the host retains a handle to the `claude -p`
 process group. Track process state and the worker checkpoint.

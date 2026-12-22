@@ -142,23 +142,50 @@ Assess the actual diff, including direct maintainer requests. In the summary giv
 Keep the inline findings. Escalate disputed findings and unknown risk. Use the highest risk
 from the brief, review and policy when deciding who can merge.
 
-### Optional publication by the trusted reviewer
+### Merge tiers
 
-The ordinary PR workflow stops at comments. To publish the same review independently,
-run the reviewer under a dedicated App with checks write access and protected instructions
-outside PR control. Treat the checkout as data. Never expose the App token to PR code or
-the model. The App takes the assessment directly from that review session, never from a
-comment, workflow conclusion or author file. Keep manual merges without this separation.
+Report a recommendation even with manual merges. Start with the current diff, brief,
+independent assessment, required CI and proof for every criterion. Missing or stale
+inputs, failing checks, unmet criteria or open blocking or should-fix findings mean
+**wait**. Escalate disputes to the maintainer first, even while the finding is open.
+Reassess after resolution. Never infer approval from a green review job.
 
-The App snapshots the repository, PR number and both commits from GitHub. Digest the issue
-body and material decisions together as `brief_revision`. Pair each evidence URL with a
+| Highest risk and evidence | Who acts |
+|---|---|
+| Low or medium, strong proof | Author recommends squash |
+| Low or medium, partial or weak proof | Orchestrator explains why the proof suffices or escalates |
+| High, unknown, protected, disputed or fork | Maintainer decides |
+
+Record the tier, reason and next action on the PR. Without §8 authorization the
+maintainer performs every merge. A recommendation grants no permission.
+
+### Independent review for delegation
+
+The ordinary PR workflow stops at comments. For §7 and §8 choose one source in trusted
+policy. Run a separate reviewer under protected instructions with read-only access to
+the change. Treat the checkout as data. Keep all publishing and merge credentials away
+from PR code and the model. Take the verdict directly from the review session. Never
+accept an author file, comment, job conclusion or requester-supplied identity.
+
+**Direct session, no App.** The host authenticates the assigned reviewer and captures
+the final verdict privately from that isolated session. Bind it to the assignment
+before launch. Invalidate it on a new review, cancellation or loss of trust. Retain
+findings and a redacted assessment on GitHub. If the host cannot distinguish actors
+or protect the result, stay manual.
+
+**Existing reviewer App.** The host can instead read an independent check run published
+by a dedicated App with checks write access. Use the same verdict in both cases.
+
+The trusted publisher snapshots the repository, PR number and both commits from GitHub.
+Digest the issue body and material decisions together as `brief_revision`. Pair each evidence URL with a
 digest of its content. Store each as the digest, one ASCII space and the full URL
 including any fragment. Split only at the first space. Use `sha256:` followed by lowercase hex for both
 kinds of digest. Hash evidence bytes as fetched. For the brief, hash a compact UTF-8 JSON
 array of the issue body followed by the full body of each issue comment recording a
 maintainer decision under AGENTS.md Tracking. Order by creation time, then numeric comment
 ID ascending. Use the same serialization on reread.
-Here is the check request body with abbreviated revisions. Send it from the App with
+For a direct session use the decoded JSON object in `output.text` below. Only an App
+sends this check request (abbreviated revisions) with
 `gh api --method POST "repos/$repo/check-runs" --input -` on standard input.
 
 ```json
@@ -175,7 +202,7 @@ Here is the check request body with abbreviated revisions. Send it from the App 
 }
 ```
 
-Use integer counts ≥ 0. Publish findings too, with a failure conclusion. Consumers read
+Use integer counts ≥ 0. The App publishes findings with a failure conclusion. Consumers read
 the check from GitHub in the expected repository. Require the configured App ID from
 GitHub metadata, check name and head. Reject missing, superseded, ambiguous, incomplete,
 skipped or failed results. Parse `output.text` and compare all six binding fields with
@@ -197,9 +224,16 @@ before recording. Each snapshot contains:
   and revision, role, revoked, Unix expires). Look up the grant for this exact PR. Never
   take identity or grant data from the request body. For an orchestrator decision include
   `decision` with action (merge or escalate) and reason from that authenticated session.
-- `current` with the six §6 binding fields, configured numeric `reviewer_app` and `checks`
-  containing the independent review check runs for this repository and head from GitHub.
-  Reject incomplete pages and superseded results. Include only the current review.
+- `current` with the six §6 binding fields. Require exactly one current result from
+  the configured source. Reject incomplete pages, superseded results and mixed sources.
+  - For a direct session take `reviewer`, `integration` and `review_session` from the
+    protected assignment. Require distinct authenticated IDs for all four roles.
+    Populate `reviews` with one record from the host's private job history. Its
+    `principal` must match `reviewer`, its `session` must match `review_session` and
+    the job must have `status` completed and `conclusion` success. Only the nested
+    `verdict` comes from the model.
+  - For the App take numeric `reviewer_app` from trusted policy and `checks` from
+    GitHub's independent review check runs for this repository and head.
 - `branch` from the host’s protected branch configuration, `enabled` for observation, `fork`, `disputed`, `criteria_met`, `brief_risk` and trusted
   `policy` with risk and protected paths (exact names or directory prefixes ending in /).
   Populate `files` from the full `git diff --no-renames --name-only -z "$base" "$head"`
