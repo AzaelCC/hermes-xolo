@@ -20,4 +20,7 @@ Built with: <!-- agent and model; link earlier attempts, if any -->
 
 ## Notes for the reviewer
 
-<!-- Trade-offs, follow-ups filed as issues, anything the diff does not make obvious. -->
+**Look hardest at:** <!-- Where this is most likely to be wrong, and how it would show. Be specific: a
+file, a case, an assumption. "Nothing" is rarely true. -->
+
+<!-- Then trade-offs, follow-ups filed as issues, anything the diff does not make obvious. -->

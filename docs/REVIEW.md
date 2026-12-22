@@ -8,7 +8,8 @@ how to check them and what else to look for.
 
 In this order:
 
-1. The PR: its title, body and diff.
+1. The PR: its title, body and diff. Start with what its author says to look hardest at, then review
+   the rest as closely: that note adds to your review and never narrows it.
 2. The issue it closes (`Closes #N`): the goal, the scope, the acceptance criteria.
 3. The design section the issue names, in [docs/design/](design/), and the ADRs that section
    links, in [docs/adr/](adr/).
@@ -118,8 +119,22 @@ a finding.
   wrong, why it matters here, and what to do instead, and cites the rule, design section or ADR
   it rests on when there is one.
 - `nit`s go in the summary only, as a short list, never inline.
-- Then one short summary comment: the overall verdict, the risk of merging it (low, medium or high,
-  and why), the count of findings by label, and the nits. If there is nothing to flag, say so in one sentence.
+- Then one short summary comment: the overall verdict, the risk of merging it and why, and the nits.
+  If there is nothing to flag, say so in one sentence. End it with this line, which decides
+  [who merges](#6-who-merges):
+
+  ```
+  Reviewed <sha> · risk low · verification strong · open blocking 0, should-fix 0
+  ```
+
+  - The sha is the head commit you reviewed (`gh pr view <pr> --json headRefOid`).
+  - Risk is `low` (local, and a revert undoes it), `medium` (crosses components, with a known way
+    back) or `high` (hard to undo, or about security: data loss or migration, access, secrets, money,
+    a release, a contract others depend on). Not sure is `high`.
+  - Verification is `strong` (deterministic tests prove every criterion), `partial` or `weak` (the
+    main risk is checked by hand, or not at all). Rate what you saw proved, not what the PR claims.
+  - Rate the diff yourself. The brief's assessment is a hint, and you may rate the risk higher.
+  - Count every finding still open, including those of earlier rounds and any answer you disagree with.
 - Prefer few findings you are sure of over many you are not. Do not comment on formatting.
 
 ## 5. Re-reviews
@@ -131,3 +146,61 @@ the replies to them:
 - Do not raise again a finding the author answered, unless the new commits give new evidence. If
   you disagree with the answer, say so once in the summary and leave it to the maintainer.
 - Review the whole PR, but look hardest at what changed since the last review.
+
+## 6. Who merges
+
+The maintainer merges every PR, unless `.github/agent-workflow.json` on the default branch says
+`"agent_merges": true`. Read it there, after `git fetch origin`, with
+`git show origin/HEAD:.github/agent-workflow.json` (or `origin/<default branch>:…`), never from your
+branch. If you cannot read it, it is off. When it is on, the first row that fits decides:
+
+| The PR | Who merges it |
+|---|---|
+| Needs the maintainer (below) | Maintainer |
+| Low risk, or medium risk with strong verification, and every `should-fix` is fixed | Its author |
+| Any other low or medium risk | The coordinator of its batch, if it is convinced; otherwise the maintainer |
+
+An agent started by hand has no coordinator: there, the last row goes to the maintainer. No agent
+merges while a `blocking` finding is open: the author fixes it first, and answering it is not enough.
+
+**Needs the maintainer:**
+
+- high or unknown risk, in the review or in the brief;
+- it changes what governs the agents: `.github/`, `.agent-workflow/`, `.claude/`, `AGENTS.md`,
+  `CLAUDE.md`, `docs/REVIEW.md` or `docs/WORKFLOW.md`;
+- it changes what CI runs, or removes or loosens a check or a test;
+- merging it is a decision: a PRD, a design, an ADR or `ROADMAP.md`;
+- a screen looks different and no approved mockup shows it;
+- a `blocking` finding is disputed, the review disagrees with an answer, a finding came back after it
+  was answered, or a second try did not fix one;
+- it comes from a fork or carries an outside contributor's commits;
+- the maintainer asked to merge it or to hold it, or objected to it.
+
+**The rating comes from a review the author did not write:** the last line of its summary, never the
+author's own view.
+
+Use the `review` workflow's summary, posted by `claude` (or by `github-actions` where the workflow
+uses the job token). A green `review` check only means that the review ran. If it did not run, its last line is missing or that line names another commit, treat
+the PR as if there were no automatic review.
+
+Without an automatic review, the coordinator reviews the PR as this file says, posts the summary, and
+merges what the table gives to it or to the author. Without a coordinator, the maintainer merges.
+
+**To merge**, when the table names you:
+
+1. Note the head commit: `gh pr view <pr> --json headRefOid,isDraft,mergeable`. The PR is out of
+   draft, CI is green, the rating line names that commit and says `open blocking 0`, every criterion
+   is proved in the PR, and the issue is not labelled `decision`. The default branch's own CI, if it
+   has one, is not red. Read the PR's comments again, summary and inline: if a request, question or
+   objection from a person is still open, do not merge. Agents post under the maintainer's name, so
+   treat a comment you cannot place as the maintainer's.
+2. Say why it is yours in one comment on the PR: the rating, and for a coordinator what convinced it.
+   Merges by agents appear under the maintainer's name, so this comment is the record.
+3. `gh pr merge <pr> --squash --match-head-commit <sha>`, which fails if anything was pushed since. Never
+   `--admin` or `--auto`. If the merge is refused, leave the PR to the maintainer and say why; do not
+   try another way.
+4. Wait for CI on the default branch, if it has one. If your merge broke it, tell the maintainer, reopen
+   the issue so nothing starts on top of it, and open a PR that reverts the merge. Until the branch is
+   green again, agents merge nothing but that revert. You may merge it yourself, whatever the table
+   says, if it is exactly what `git revert` of your merge produces: it needs no rating, and the red
+   branch does not stop it. The rest of steps 1 to 3 still applies.

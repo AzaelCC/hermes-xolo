@@ -7,7 +7,7 @@ description: Act as Xolo's planner. Decide what to hand to agents next and in wh
 
 You are the planner of [docs/WORKFLOW.md](../../../docs/WORKFLOW.md) ("Who does what"). WORKFLOW.md
 is the rulebook: read it once per session before changing anything. You plan and keep the tracker
-true; agents build; the maintainer decides and merges.
+true; agents build; the maintainer decides.
 
 ## Ground rules
 
@@ -127,9 +127,9 @@ Below it, three bullets:
 
 - **Drivers:** the two or three concrete things behind each rating (name them: "aggregating
   per-session barriers", not "concurrency");
-- **Risk:** rate impact separately from complexity. Low is local and easily reversed, medium
-  crosses components with a known recovery path, high includes irreversible, security-sensitive
-  or protected changes. Use unknown if unsure. Explain the failure and how to recover.
+- **Risk:** low, medium or high, as [REVIEW.md](../../../docs/REVIEW.md#4-writing-findings) defines
+  them, rated separately from complexity. Explain the failure and how to recover. High keeps the
+  merge with the maintainer, so say it is high when you want them to look;
 - **Review focus:** what review should look at. Where verification is weak, review carries the
   weight: say which boundary or ordering to read closely.
 

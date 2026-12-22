@@ -21,6 +21,8 @@ jobs:
       contents: read
       pull-requests: write
       issues: read
+      # The action proves with this that it runs in this repository, and gets the Claude App's token.
+      id-token: write
       # Lets the action read CI status and job logs for the PR.
       actions: read
       checks: read
@@ -29,7 +31,8 @@ jobs:
         with:
           fetch-depth: 1
 
-      # Keep this guard even when using the job token. A changed reviewer needs manual review.
+      # With the Claude App, the action skips a PR that changes this file and still passes, which
+      # reads as "reviewed, no findings". Fail here instead. Keep this with the job token too.
       - name: Fail when this PR changes this workflow file
         run: |
           base="${{ github.event.repository.default_branch }}"
@@ -42,7 +45,8 @@ jobs:
 
       - uses: anthropics/claude-code-action@v1
         with:
-          github_token: ${{ github.token }}
+          # Posts as the Claude GitHub App. To post as github-actions without the App, add
+          # `github_token: ${{ github.token }}` here and drop `id-token: write` above.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           track_progress: true
           prompt: |

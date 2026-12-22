@@ -33,10 +33,10 @@ Two things follow from this:
 
 | Who | Role | Never |
 |---|---|---|
-| Maintainer | Sets direction, approves specs, reviews and merges PRs | Tracks status by hand |
+| Maintainer | Sets direction, approves specs, merges what needs their judgement | Tracks status by hand |
 | Planner | Drafts PRDs, designs and ADRs; slices work into issues; reviews agent PRs | Merges |
-| Coordinator ([dispatch](../.agent-workflow/skills/dispatch/SKILL.md)) | Runs one approved batch: starts a worker per issue, checks each PR, reports what is ready | Merges; adds issues to the batch |
-| Coding agents | Build one task each, with tests, and open a PR | Merge; leave the task's scope; track status by hand |
+| Coordinator ([dispatch](../.agent-workflow/skills/dispatch/SKILL.md)) | Runs one approved batch: starts a worker per issue, checks each PR, merges those [REVIEW.md](REVIEW.md#6-who-merges) gives it, reports the rest | Merges anything else; adds issues to the batch |
+| Coding agents | Build one task each, with tests, and open a PR; merge it if [REVIEW.md](REVIEW.md#6-who-merges) says so | Merge anything else; leave the task's scope; track status by hand |
 | Outside contributors | File bugs with the bug form; open PRs from a fork ([`CONTRIBUTING.md`](../CONTRIBUTING.md)) | Merge; start the configured review |
 | CI | Builds, tests and lints every push and PR | (Nothing red is merged) |
 
@@ -206,7 +206,9 @@ The agent's loop:
 
 ### 6. Review and merge
 
-CI must be green, and the maintainer decides. [REVIEW.md](REVIEW.md) says what a review checks.
+CI must be green. [REVIEW.md](REVIEW.md) says what a review checks and
+[who merges](REVIEW.md#6-who-merges): the maintainer, or, where they turned it on, an agent for work
+that is low risk or well proven.
 
 The PR review skips drafts. It starts automatically when the PR leaves draft and on every
 push after that, following [REVIEW.md](REVIEW.md). Resolve findings before a merge decision.
@@ -222,7 +224,7 @@ push after that, following [REVIEW.md](REVIEW.md). Resolve findings before a mer
 - a Proposed ADR in the PR is accepted or removed;
 - nothing outside the task's scope.
 
-The maintainer squash-merges: one commit per issue on `main`, titled with the PR title. GitHub
+Merges are squashed: one commit per issue on `main`, titled with the PR title. GitHub
 deletes the branch and the issue closes.
 On the board, the card moves to Done.
 
@@ -285,18 +287,19 @@ When the exit criteria in `ROADMAP.md` are met, the maintainer confirms, the mil
 - GitHub enforces three rules on `main`, through a ruleset: it changes only through a PR whose CI
   is green, it cannot be force-pushed, and it cannot be deleted. The ruleset covers `main` only
   and is silent on who merges, so the rest is still written down: `AGENTS.md` states the rules
-  (one working copy and one branch per agent, never another task's branch, only the
-  maintainer merges).
+  (one working copy and one branch per agent, never another task's branch, no merge
+  that REVIEW.md does not allow).
 
 **Several issues at once.** You can start each agent yourself, or name the issues in one session and
 let the [dispatch skill](../.agent-workflow/skills/dispatch/SKILL.md) start and follow the workers.
 Either way each worker does the whole loop above with the GitHub access the session already has,
-and you are left with merging.
+and you are left with the merges that need you.
 
-Agents that use your `gh` login can do what you can, so "only the maintainer merges" is a written
-rule for every agent, not a lock. Where `.claude/settings.json` is installed, Claude Code also
-refuses the usual merge, force-push and push-to-`main` commands, as a safety net; other agents have
-only the written rule.
+Agents that use your `gh` login can do what you can, so who merges is a written rule for every agent,
+not a lock. Where `.claude/settings.json` is installed, Claude Code also refuses the usual force-push
+and push-to-`main` commands, and `gh pr merge` while agent merges are off, as a safety net; other
+agents have only the written rule. To stop agent merges at any time, say so in the session, and set
+`agent_merges` to `false` in `.github/agent-workflow.json`.
 
 ## The board
 

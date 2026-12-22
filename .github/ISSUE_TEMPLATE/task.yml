@@ -72,5 +72,5 @@ body:
         Size S/M/L · complexity low/medium/high · ambiguity low/medium/high · verification strong/partial/weak
 
         - Drivers: 
-        - Risk: low/medium/high/unknown and why
+        - Risk: low/medium/high and why
         - Review focus: 
