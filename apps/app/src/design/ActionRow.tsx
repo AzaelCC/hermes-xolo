@@ -60,7 +60,12 @@ export function ActionRow({ item, size, reason, tabIndex, ref, onPress, onActive
         setFocused(true)
         onActive?.()
       }}
-      onBlur={() => setFocused(false)}
+      onBlur={() => {
+        setFocused(false)
+        // A menu's pointer rest moves focus to the row, so focus leaving ends its hover too: the
+        // keyboard moving on to another row must not leave two rows filled.
+        if (compact) setHovered(false)
+      }}
       style={({ pressed }) => [
         styles.row, compact && styles.menuRow,
         !disabled && (pressed || hovered || focused) && (destructive ? styles.dangerActive : styles.active),

@@ -179,7 +179,7 @@ Three layers, all in `apps/app/src/design/tokens.ts`:
 | `accentFill` | The primary action, send, the connected dot, the fret | `#2B7470` | `#7DC4BC` |
 | `accentFillPressed` | `accentFill` pressed or hovered | `#215B58` | `#9AD3CC` |
 | `focusRing` | The keyboard focus ring | `#2B7470` | `#7DC4BC` |
-| `scrim` | The dimming behind a sheet, a dialog and a menu; no text sits on it, so §4.3 has no pair for it | `rgba(0, 0, 0, 0.4)` | `rgba(0, 0, 0, 0.6)` |
+| `scrim` | The dimming behind a sheet and a dialog (a menu has none); no text sits on it, so §4.3 has no pair for it | `rgba(0, 0, 0, 0.4)` | `rgba(0, 0, 0, 0.6)` |
 | `dangerText`, `dangerSurface` | Errors and destructive actions | `#A3392B`, `#F8EAE7` | `#F0A496`, `#2A1916` |
 | `warningText`, `warningSurface` | Warnings | `#7F5600`, `#FBF1DC` | `#E8B75A`, `#2A2110` |
 | `diffAddedText`, `diffAddedSurface` | Added lines in a diff ([design 0005 §6.8](0005-transcript.md#68-tool-rows-and-the-fold-r29-r30)) | `#2D6A3A`, `#E3F0E5` | `#8FD19E`, `#16261A` |

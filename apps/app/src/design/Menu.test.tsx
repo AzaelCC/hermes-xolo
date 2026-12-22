@@ -288,6 +288,24 @@ it.each(['light', 'dark'] as const)('draws the %s menu on surfaceRaised, with th
   expect(row(2)).toHaveStyle({ backgroundColor: colors.dangerSurface })
 })
 
+it('fills one row at a time when the keyboard moves on from the row the pointer rests on', async () => {
+  asPlatform('web')
+  setWindow(1000)
+  await render(<Harness items={makeItems().items} />)
+  await openMenu()
+  const { surfacePressed } = colorRoles.light
+
+  await fireEvent(row(0), 'hoverIn')
+  await fireEvent(row(0), 'focus')
+  expect(row(0)).toHaveStyle({ backgroundColor: surfacePressed })
+
+  // ArrowDown: focus leaves the row the pointer is still over.
+  await fireEvent(row(0), 'blur')
+  await fireEvent(row(1), 'focus')
+  expect(row(1)).toHaveStyle({ backgroundColor: surfacePressed })
+  expect(styleOf(row(0)).backgroundColor).toBeUndefined()
+})
+
 it('draws no hairline when the destructive item comes first', async () => {
   asPlatform('web')
   setWindow(1000)

@@ -91,6 +91,8 @@ function OpenLayer({ onRequestClose, children }: Omit<ModalLayerProps, 'visible'
       layers.splice(layers.indexOf(layer), 1)
       layer.remove()
       syncInert()
+      // `useReturnFocus` also puts focus back, on the opener the caller names, which is this same
+      // control. This one is the web's own guarantee, for a layer whose caller names none.
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
     }
   }, [layer])

@@ -92,6 +92,7 @@ function MenuPanel({ label, anchor, items, reason, onClose }: Omit<MenuProps, 'v
           else if (key === 'ArrowUp') handled(nextEnabled(items, active, -1))
           else if (key === 'Home') handled(nextEnabled(items, -1, 1))
           else if (key === 'End') handled(nextEnabled(items, items.length, -1))
+          // For a hardware keyboard on native: on the web the layer has already closed on Escape.
           else if (key === 'Escape') onClose()
           else if (key === ' ') {
             // react-native-web's own press handling covers Enter, but not Space on a menu item.

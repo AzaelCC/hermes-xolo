@@ -68,6 +68,8 @@ function Surface({
       {...semantics}
       onAccessibilityEscape={onRequestClose}
       onKeyDown={event => {
+        // For a hardware keyboard on native. On the web the layer's capture-phase listener has closed
+        // the layer and stopped the key before it gets here.
         if (event.nativeEvent.key === 'Escape') onRequestClose()
       }}
       style={[
