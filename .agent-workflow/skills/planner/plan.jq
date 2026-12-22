@@ -3,7 +3,7 @@
 # and the briefs to check against main with git. Runs inside gh (--jq), so it needs nothing else.
 # The project's settings come in through the environment, as the skill runs it:
 #   AGENT_WORKFLOW="$(git show origin/main:.github/agent-workflow.json)" \
-#     gh api graphql ... --jq "$(git show origin/main:.claude/skills/planner/plan.jq)"
+#     gh api graphql ... --jq "$(git show origin/main:.agent-workflow/skills/planner/plan.jq)"
 # Part of the agent-workflow kit (https://github.com/AzaelCC/agent-workflow).
 
 # ---- Settings: hotspots, flags ({name: pattern}) and the maintainer; empty without the file.

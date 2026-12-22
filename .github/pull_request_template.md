@@ -4,7 +4,10 @@ Closes #
 
 ## How it was verified
 
-<!-- Commands run and their result, plus anything checked by hand. -->
+<!-- For each acceptance criterion: what you ran or looked at, and the result. Name what is not
+proved. -->
+
+Built with: <!-- agent and model; link earlier attempts, if any -->
 
 ## Definition of done
 
@@ -17,4 +20,7 @@ Closes #
 
 ## Notes for the reviewer
 
-<!-- Trade-offs, follow-ups filed as issues, anything the diff does not make obvious. -->
+**Look hardest at:** <!-- Where this is most likely to be wrong, and how it would show. Be specific: a
+file, a case, an assumption. "Nothing" is rarely true. -->
+
+<!-- Then trade-offs, follow-ups filed as issues, anything the diff does not make obvious. -->

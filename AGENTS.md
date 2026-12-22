@@ -3,6 +3,15 @@
 Read this before changing anything. It applies to people and coding agents alike. The full process
 behind it is in [docs/WORKFLOW.md](docs/WORKFLOW.md).
 
+Three skills run the process, in any coding agent: read the file and follow it from the repository
+root.
+
+- [progress](.agent-workflow/skills/progress/SKILL.md): where the project stands.
+- [planner](.agent-workflow/skills/planner/SKILL.md): decide what comes next, write and slice the
+  work.
+- [dispatch](.agent-workflow/skills/dispatch/SKILL.md): run a batch of ready issues with several
+  workers at once.
+
 Xolo is a client for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on iPhone, iPad,
 Android, Windows, macOS and Linux: one TypeScript app, built with Expo for mobile and packaged in
 Electron for desktop ([ADR 0005](docs/adr/0005-one-typescript-app-expo-and-electron.md)).
@@ -35,6 +44,9 @@ or an ADR, stop and raise it on the issue instead of working around it.
   production code.
 - One issue, one branch, one pull request. Branch name: `<issue number>-<short-slug>`; how to
   branch is under [Git](#git).
+- Check that nobody has it: no open PR linked to the issue, and nothing printed by
+  `git ls-remote --heads origin "<issue>-*"`. If there is something, leave it alone unless you were
+  asked to continue it.
 - Stay inside the issue's scope. Anything else you notice goes into a new issue, not into the PR.
 
 ## Tracking
@@ -52,17 +64,17 @@ The project board moves itself too: do not move its cards.
      the issue and add the `decision` label.
 
    Stop if the work cannot continue without the answer. Once you have it, record it in one comment
-   on the issue: the question, the answer, and where it was given. Any design edit or ADR the
-   answer calls for goes in your PR, as usual.
+   on the issue: the question, the answer and the reason, without private details. Any design edit
+   or ADR the answer calls for goes in your PR, as usual.
 3. When you take a decision the design did not cover and that would be costly to reverse, add an
    ADR with status **Proposed** to your PR (template in `docs/adr/TEMPLATE.md`, plus a line in
    `docs/adr/README.md`).
 4. When you are stuck, or the task turns out to be wrong, leave the PR as a draft, explain on the
    issue and add the `decision` label, so the task can be re-sliced. Do not work around it.
-5. When you are done, **mark the PR ready for review** (`gh pr ready <pr>`). That starts the
-   Claude PR review (`.github/workflows/claude-review.yml`), which skips drafts.
+5. When you are done, **mark the PR ready for review** (`gh pr ready <pr>`) and wait
+   for CI to pass. Treat any feedback by severity ([REVIEW.md](docs/REVIEW.md#3-severity)).
 6. **Wait for the review and act on it** before you finish:
-   - wait for CI and the `review` job. Right after a push the new commit has no review yet,
+   - Wait for the `review` job. Right after a push the new commit has no review yet,
      and right after `gh pr ready` the draft-time one still shows as skipped, so `--watch`
      alone would return at once. First wait, for at most ten minutes, until it shows
      something else:
@@ -78,10 +90,9 @@ The project board moves itself too: do not move its cards.
 
      If no review shows up in that time, say so on the PR and stop. A review cancelled by a
      newer push is not a result: wait for the newer one;
-   - a `review` check that fails saying this PR changes `.github/workflows/claude-review.yml` is
-     expected: the action does not run on a PR that edits its own workflow, and the check now
-     fails instead of passing silently. Say so on the PR and stop, as for a review that never
-     shows up; the first PR after this one merges is reviewed with the new file;
+   - a `review` check that fails because this PR changes `.github/workflows/claude-review.yml` is
+     expected. The workflow refuses to review its own changes. Say so on the PR and stop.
+     The first PR after this one merges is reviewed with the new file.
    - `gh pr view <pr> --comments` shows the summary, and
      `gh api repos/{owner}/{repo}/pulls/<pr>/comments` shows the inline comments;
    - each finding is labelled ([docs/REVIEW.md](docs/REVIEW.md#3-severity)): fix every
@@ -91,9 +102,12 @@ The project board moves itself too: do not move its cards.
      of that review you left and why, one line each ("not worth it: …", "out of scope, opened
      #…"). A concern outside the task goes into a new issue, as usual. Never leave a nit without
      saying so: if you would rather fix it, fix it;
-   - push the fixes together: every push to a ready PR starts a new review, so wait for it
-     and repeat until the latest review flags nothing new and CI is green. A finding that
+   - push the fixes together. Wait for re-review after each push until the latest review
+     flags nothing new and CI is green. A finding that
      comes back after you answered it is left for the maintainer.
+
+**Then see who merges it**, in [REVIEW.md](docs/REVIEW.md#6-who-merges). If that is you, merge it the
+way that section says. If not, stop there and say who it waits for.
 
 ## Git
 
@@ -143,8 +157,8 @@ only one agent may use it at a time.
 
 - push to `main`, force-push (`--force`, `-f`, `--force-with-lease`), or push to another task's
   branch;
-- merge a PR (`gh pr merge` or the web button): the maintainer merges, and PRs are squash-merged,
-  so your branch history does not need tidying;
+- merge a PR that [REVIEW.md](docs/REVIEW.md#6-who-merges) does not give to you, or merge in any
+  other way than the one it describes;
 - commit generated code, `node_modules`, signing material or any secret.
 
 **After the merge** GitHub deletes the branch. Remove your worktree:
@@ -155,7 +169,7 @@ only one agent may use it at a time.
 - Every acceptance criterion in the issue is met and its verify command passes.
 - Tests come with the change.
 - CI is green.
-- Every finding of the Claude PR review is fixed or answered on the PR.
+- Every finding of the PR review is fixed or answered on the PR.
 - `docs/ARCHITECTURE.md` is updated in the same PR if the change alters how the system works.
 - Any Proposed ADR in the PR is accepted or removed before merge.
 - Nothing outside the task's scope.
@@ -239,15 +253,16 @@ The screens are written once, in `apps/app`. Its react-native-web build is the d
 - Title: imperative, under 70 characters. Body (the template asks for it): what changed, why, how
   it was verified, and `Closes #<issue>`.
 - Keep commits focused; do not reformat unrelated code.
-- Do not merge your own PR. The maintainer reviews and squash-merges it; the PR title becomes the
-  commit subject on `main`.
+- PRs are squash-merged by whoever [REVIEW.md](docs/REVIEW.md#6-who-merges) names. The PR title
+  becomes the commit subject on `main`, and your branch history does not need tidying.
 - Outside contributors send PRs from forks ([CONTRIBUTING.md](CONTRIBUTING.md)). CI runs on one
-  once the maintainer approves the workflow run. The Claude review does not: `claude-review.yml`
+  once the maintainer approves the workflow run.
+- The configured review does not run on fork PRs. `claude-review.yml`
   skips forks. To have it reviewed, the maintainer reads its diff, then pushes its commits to a
   branch of this repository and opens a PR from there, which is reviewed like any other. A PR from
   such a branch runs its own workflow files with the repository's secrets, so the maintainer does
-  not push one that changes `.github/`, the package manifests, `scripts/` or the agent
-  instructions ([WORKFLOW.md](docs/WORKFLOW.md#6-review-and-merge)).
+  not push one that changes `.github/`, `.agent-workflow/`, `.claude/`, the package manifests,
+  `scripts/` or the agent instructions ([WORKFLOW.md](docs/WORKFLOW.md#6-review-and-merge)).
 
 ## Reference material
 

@@ -1,10 +1,11 @@
 {
   "kit": {
     "source": "https://github.com/AzaelCC/agent-workflow",
-    "version": "0.4.0",
-    "modules": ["core", "ui", "board"]
+    "version": "0.8.0",
+    "modules": ["core", "ui", "board", "claude", "review"]
   },
   "maintainer": "AzaelCC",
+  "agent_merges": true,
   "hotspots": ["package.json", "pnpm-workspace.yaml", "NOTICE", "ARCHITECTURE.md"],
   "flags": {
     "device": "\\b(device|Xcode|Android SDK|expo run|simulator|emulator)\\b",
