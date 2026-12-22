@@ -35,6 +35,7 @@ Two things follow from this:
 |---|---|---|
 | Maintainer | Sets direction, approves specs, reviews and merges PRs | Tracks status by hand |
 | Planner | Drafts PRDs, designs and ADRs; slices work into issues; reviews agent PRs | Merges |
+| Coordinator ([dispatch](../.agent-workflow/skills/dispatch/SKILL.md)) | Runs one approved batch: starts a worker per issue, checks each PR, reports what is ready | Merges; adds issues to the batch |
 | Coding agents | Build one task each, with tests, and open a PR | Merge; leave the task's scope; track status by hand |
 | Outside contributors | File bugs with the bug form; open PRs from a fork ([`CONTRIBUTING.md`](../CONTRIBUTING.md)) | Merge; start the configured review |
 | CI | Builds, tests and lints every push and PR | (Nothing red is merged) |
@@ -181,9 +182,8 @@ The agent's loop:
 
 1. Pick an open `agent-ready` task that nothing blocks.
 2. Read `AGENTS.md`, the design section the task names, and the ADRs that section links.
-3. With dispatch enabled, follow [Claiming work](../AGENTS.md#claiming-work) for every
-   manual or dispatched start and handoff. Otherwise branch `<issue>-<slug>` from a fresh
-   `origin/main` in an isolated copy (see Git in `AGENTS.md`), push and **open a draft PR
+3. Branch `<issue>-<slug>` from a fresh `origin/main` in a working copy of its own (see Git in
+   `AGENTS.md`), push and **open a draft PR
    with `Closes #<issue>`** straight away.
    The board moves the card to In Progress.
 4. Build with tests; run the verify command. A task that changes a screen also **checks it by
@@ -193,10 +193,10 @@ The agent's loop:
 5. When the specs do not cover something:
    - a question only the maintainer can answer: ask in the session if someone is there and
      answers, otherwise on the issue with `decision`; stop if the work cannot continue without it,
-     and record the decision as [AGENTS.md](../AGENTS.md#tracking) directs;
+     and record the answer as [AGENTS.md](../AGENTS.md#tracking) says;
    - a decision small enough to take: take it, and add a **Proposed** ADR to the PR;
    - work outside the task: open a new issue. It never goes into this PR.
-6. **Mark the PR ready for review.**
+6. **Mark the PR ready for review** and wait for CI to pass.
 7. **Wait for the review and act on it:** fix `blocking` findings, fix or answer `should-fix`
    ones on the PR, fix the `nit`s that are cheap and in scope, and push; one comment lists each
    nit left and why ([REVIEW.md](REVIEW.md#3-severity)). Each push automatically starts another review.
@@ -206,11 +206,7 @@ The agent's loop:
 
 ### 6. Review and merge
 
-CI must be green.
-
-Use the [merge tiers](REVIEW.md#merge-tiers) to report who should act. By default the
-maintainer makes the final decision. Only an explicitly authorized integration
-may carry out a delegated squash after the independent review and checks in REVIEW §8.
+CI must be green, and the maintainer decides. [REVIEW.md](REVIEW.md) says what a review checks.
 
 The PR review skips drafts. It starts automatically when the PR leaves draft and on every
 push after that, following [REVIEW.md](REVIEW.md). Resolve findings before a merge decision.
@@ -226,7 +222,7 @@ push after that, following [REVIEW.md](REVIEW.md). Resolve findings before a mer
 - a Proposed ADR in the PR is accepted or removed;
 - nothing outside the task's scope.
 
-By default the maintainer squash-merges one commit per issue on `main`, titled with the PR title. GitHub
+The maintainer squash-merges: one commit per issue on `main`, titled with the PR title. GitHub
 deletes the branch and the issue closes.
 On the board, the card moves to Done.
 
@@ -257,30 +253,8 @@ feed back: the same agent mistake twice becomes a rule in `AGENTS.md`, and an as
 proved wrong becomes a superseding ADR. A mistake about how a screen looks becomes a rule in
 `DESIGN.md` instead.
 
-Before closing, post a short retrospective on the feature issue using only linked issues,
-PRs, reviews and checks. Count each attempt once across issue and PR records by run, issue,
-role and attempt. Include abandoned work. Compare similar tasks by model, harness and effort.
-Report elapsed feature time, waiting, maintainer interventions, retries, fixes or reverts
-and known cost. Flag missing data. For every partial or weak result, even a success, name
-what would strengthen the proof or why judgment remains. Test a proposed check against a
-past failure before relying on it.
-
-**Example.** Two similar export changes in one run. Both workers used medium effort.
-Times are minutes from the first start. Review counts as work. Only waiting for maintainer
-approval is idle here. Each PR links to its issue.
-
-| GitHub record | Worker attempt | Minutes | Cost | Evidence |
-|---|---|---|---|---|
-| Issue 1 | 1, model A on X | 0–4 | null | Interrupted before PR |
-| PR 3 for issue 1 | 2, model B on Y | 4–10 | $0.06 | Links attempt 1. Partial. Header test passed, review caught broken quoting on a comma. |
-| PR 3 review fix | 3, model B on Y | 10–13 | $0.03 | Reviewer confirmed corrected sample. No quoting test. Merged at 13. |
-| PR 4 for issue 2 | 1, model A on X | 13–20 | $0.05 | Weak. Maintainer approved the column order from a preview after a wait from 20 to merge at 25. |
-
-Two merges in 25 minutes, five waiting, one intervention, one retry and one review fix.
-Four attempts cost $0.14 plus one unknown. A/X had one interruption and one success,
-B/Y a retry and its fix. Too little evidence to change routing. For PR 3, round-trip a
-field containing a comma and show the test fails before the fix. For PR 4, column order
-still needs product judgment until the maintainer specifies a stable order.
+Before closing, post a short retrospective on the feature issue: what needed the maintainer, what
+was redone and why, and which test or rule would have caught it sooner.
 
 ### 8. Close the phase
 
@@ -311,12 +285,18 @@ When the exit criteria in `ROADMAP.md` are met, the maintainer confirms, the mil
 - GitHub enforces three rules on `main`, through a ruleset: it changes only through a PR whose CI
   is green, it cannot be force-pushed, and it cannot be deleted. The ruleset covers `main` only
   and is silent on who merges, so the rest is still written down: `AGENTS.md` states the rules
-  (one working copy and one branch per agent, never another task's branch, maintainer
-  merges by default).
+  (one working copy and one branch per agent, never another task's branch, only the
+  maintainer merges).
 
-Check the selected harness and host before assigning work. Claude's optional denies match
-command text and can miss combined flags or implicit pushes. Assume no local guards for
-other harnesses. Require host enforcement for missing protections as AGENTS.md describes.
+**Several issues at once.** You can start each agent yourself, or name the issues in one session and
+let the [dispatch skill](../.agent-workflow/skills/dispatch/SKILL.md) start and follow the workers.
+Either way each worker does the whole loop above with the GitHub access the session already has,
+and you are left with merging.
+
+Agents that use your `gh` login can do what you can, so "only the maintainer merges" is a written
+rule for every agent, not a lock. Where `.claude/settings.json` is installed, Claude Code also
+refuses the usual merge, force-push and push-to-`main` commands, as a safety net; other agents have
+only the written rule.
 
 ## The board
 

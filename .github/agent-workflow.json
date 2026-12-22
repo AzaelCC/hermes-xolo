@@ -1,8 +1,8 @@
 {
   "kit": {
     "source": "https://github.com/AzaelCC/agent-workflow",
-    "version": "0.6.0",
-    "modules": ["core", "ui", "board", "dispatch", "claude", "codex", "opencode", "review"]
+    "version": "0.7.0",
+    "modules": ["core", "ui", "board", "claude", "review"]
   },
   "maintainer": "AzaelCC",
   "hotspots": ["package.json", "pnpm-workspace.yaml", "NOTICE", "ARCHITECTURE.md"],
