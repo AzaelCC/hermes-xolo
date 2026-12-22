@@ -43,6 +43,7 @@ export function Dialog({
       labelledBy={titleId}
       describedBy={text ? textId : undefined}
       returnFocusTo={returnFocusTo}
+      footer={<View style={styles.actions}>{actions}</View>}
       onRequestClose={onDismiss}
     >
       <View style={styles.body}>
@@ -55,7 +56,6 @@ export function Dialog({
             <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text>
           </View>
         )}
-        <View style={styles.actions}>{actions}</View>
       </View>
     </Overlay>
   )
@@ -69,5 +69,5 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // The glyph is 16 dp beside a 20 dp line: it sits level with the first line's middle.
   errorGlyph: { paddingTop: t.space.xxs },
   errorText: { ...t.type.small, color: t.colors.dangerText, flex: 1, flexShrink: 1 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: t.space.sm, paddingTop: t.space.sm }
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: t.space.sm, paddingTop: t.space.md + t.space.sm }
 })

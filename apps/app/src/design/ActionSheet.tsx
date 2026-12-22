@@ -3,11 +3,14 @@ import { StyleSheet, Text, View } from 'react-native'
 import { ActionRow, type ActionItem } from './ActionRow'
 import type { ViewRef } from './focus'
 import { Overlay, usePresentation } from './Overlay'
-import { useStyles, type Theme } from './theme'
+import { useStyles, useTheme, type Theme } from './theme'
+
+/** From this text scale up, the title may take three lines: cut to one it would hide which session this is. */
+const largeText = 1.3
 
 interface ActionSheetProps {
   visible: boolean
-  /** The thing the actions are for, and the sheet's name. One line; the whole title is read out. */
+  /** The thing the actions are for, and the sheet's name. One line, three at large text sizes; the whole title is read out. */
   title: string
   caption?: string
   /** Why some items are disabled: under the title, and read out as each disabled item's hint. */
@@ -24,6 +27,7 @@ interface ActionSheetProps {
  */
 export function ActionSheet({ visible, title, caption, reason, items, returnFocusTo, onClose }: ActionSheetProps) {
   const styles = useStyles(makeStyles)
+  const { fontScale } = useTheme()
   const titleId = useId()
 
   return (
@@ -35,7 +39,7 @@ export function ActionSheet({ visible, title, caption, reason, items, returnFocu
       onRequestClose={onClose}
     >
       <View style={styles.header}>
-        <Text nativeID={titleId} accessibilityRole="header" numberOfLines={1} style={styles.title}>{title}</Text>
+        <Text nativeID={titleId} accessibilityRole="header" numberOfLines={fontScale > largeText ? 3 : 1} style={styles.title}>{title}</Text>
         {!!caption && <Text style={styles.caption}>{caption}</Text>}
         {!!reason && <Text style={styles.reason}>{reason}</Text>}
       </View>

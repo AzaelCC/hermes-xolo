@@ -79,6 +79,16 @@ it.each(['light', 'dark'] as const)('draws a confirmation as a centred card with
   expect(within(actions).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Cancel', 'Delete'])
 })
 
+it('puts the card straight into the view that centres it, with no view of its own between them', async () => {
+  // On an iPhone a plain wrapper there left the card as wide as the screen, with no padding or radius.
+  asPlatform('ios')
+  setWindow(390)
+  await render(dialog())
+
+  const card = panelOf(screen.getByRole('header', { name: title }))
+  expect(styleOf(card.parent as TestInstance)).toMatchObject({ justifyContent: 'center', alignItems: 'center', padding: 24 })
+})
+
 it('is read out as an alert on a phone when it destroys something, and as a plain dialog otherwise', async () => {
   asPlatform('android')
   setWindow(390)
@@ -244,4 +254,17 @@ it('lets its text and actions grow with the text size, and the actions wrap belo
   expect(screen.getByText(text)).not.toHaveProp('numberOfLines')
   expect(screen.getByRole('header', { name: title })).not.toHaveProp('numberOfLines')
   expect(styleOf(actionsRow()).flexWrap).toBe('wrap')
+})
+
+it('keeps its actions out of the scroller, so they stay in reach when the text fills the screen', async () => {
+  asPlatform('android')
+  setWindow(390, 2)
+  await render(dialog())
+
+  const scroller = screen.getByRole('header', { name: title }).parent as TestInstance
+  let node: TestInstance | null = scroller
+  while (node && String(node.type) !== 'RCTScrollView') node = node.parent
+  expect(node).not.toBeNull()
+  expect(within(node as TestInstance).queryByRole('button', { name: 'Cancel' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeOnTheScreen()
 })

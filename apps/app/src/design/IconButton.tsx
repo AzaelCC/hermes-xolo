@@ -27,6 +27,7 @@ export function IconButton({ icon, label, onPress, disabled = false, expanded, r
       accessibilityLabel={label}
       accessibilityState={{ disabled, expanded }}
       aria-haspopup={desktop && expanded !== undefined ? 'menu' : undefined}
+      aria-expanded={expanded}
       disabled={disabled}
       onPress={onPress}
       onHoverIn={desktop ? () => setHovered(true) : undefined}

@@ -28,6 +28,8 @@ interface OverlayProps {
   labelledBy?: string
   describedBy?: string
   returnFocusTo?: RefObject<ViewRef | null>
+  /** Pinned under what scrolls, so a dialog's actions stay in reach at the largest text size. */
+  footer?: ReactNode
   children: ReactNode
 }
 
@@ -45,7 +47,7 @@ export function Overlay({ visible, returnFocusTo, onRequestClose, ...surface }: 
 }
 
 function Surface({
-  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, children
+  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, children
 }: Omit<OverlayProps, 'visible' | 'returnFocusTo'>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
@@ -61,37 +63,41 @@ function Surface({
     role, 'aria-modal': true, 'aria-labelledby': labelledBy, 'aria-describedby': describedBy
   } : { accessibilityRole: role === 'alertdialog' ? 'alert' as const : undefined }
 
+  const panel = (
+    <Animated.View
+      {...semantics}
+      onAccessibilityEscape={onRequestClose}
+      onKeyDown={event => {
+        if (event.nativeEvent.key === 'Escape') onRequestClose()
+      }}
+      style={[
+        styles.panel, sheet ? styles.sheet : styles.dialog, { maxHeight },
+        sheet
+          ? { paddingBottom: Math.max(insets?.bottom ?? 0, theme.space.lg), transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] }
+          : { opacity: reveal }
+      ]}
+    >
+      <ScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+      >
+        {sheet && <View {...drag.handlers} style={styles.handle}><View style={styles.grabber} /></View>}
+        {children}
+      </ScrollView>
+      {footer}
+    </Animated.View>
+  )
+
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.root, sheet ? styles.sheetRoot : styles.dialogRoot]}>
       <Animated.View style={[styles.scrim, { opacity: reveal }]}>
         <Pressable accessible={false} tabIndex={-1} onPress={onRequestClose} style={StyleSheet.absoluteFill} />
       </Animated.View>
-      <Animated.View style={sheet ? [styles.sheetDrag, { transform: [{ translateY: drag.offset }] }] : undefined}>
-      <Animated.View
-        {...semantics}
-        onAccessibilityEscape={onRequestClose}
-        onKeyDown={event => {
-          if (event.nativeEvent.key === 'Escape') onRequestClose()
-        }}
-        style={[
-          styles.panel, sheet ? styles.sheet : styles.dialog, { maxHeight },
-          sheet
-            ? { paddingBottom: Math.max(insets?.bottom ?? 0, theme.space.lg), transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] }
-            : { opacity: reveal }
-        ]}
-      >
-        <ScrollView
-          bounces={false}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          style={styles.scroll}
-          contentContainerStyle={styles.content}
-        >
-          {sheet && <View {...drag.handlers} style={styles.handle}><View style={styles.grabber} /></View>}
-          {children}
-        </ScrollView>
-      </Animated.View>
-      </Animated.View>
+      {sheet ? (
+        <Animated.View style={[styles.sheetDrag, { transform: [{ translateY: drag.offset }] }]}>{panel}</Animated.View>
+      ) : panel}
     </KeyboardAvoidingView>
   )
 }
@@ -128,7 +134,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   dialog: { width: '100%', maxWidth: 440, borderRadius: t.radius.card, padding: t.space.xl },
   // A scroller clips what it holds, and the web's focus ring is drawn 4 px outside the control: the
   // scroller takes the room back from the panel's padding so the ring is not cut off.
-  scroll: { margin: -t.space.xs },
+  scroll: { margin: -t.space.xs, flexShrink: 1 },
   content: { padding: t.space.xs },
   sheetDrag: { width: '100%' },
   // The grabber is a small mark; the strip around it is what a thumb can take hold of.

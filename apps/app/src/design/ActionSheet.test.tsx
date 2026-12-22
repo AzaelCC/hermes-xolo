@@ -285,7 +285,9 @@ it('keeps its rows as tall as their text at the largest text size', async () => 
     expect(row).toHaveStyle({ minHeight: 48 })
     expect(row).not.toHaveStyle({ height: 48 })
   }
-  // Only the title is cut to a line; what the sheet says about the session wraps.
+  // The title gets three lines rather than one, so the session can still be told; the caption and
+  // the reason wrap.
+  expect(screen.getByRole('header', { name: title })).toHaveProp('numberOfLines', 3)
   expect(screen.getByText(caption)).not.toHaveProp('numberOfLines')
   expect(screen.getByText('These need Studio Mac, which is offline.')).not.toHaveProp('numberOfLines')
 })
