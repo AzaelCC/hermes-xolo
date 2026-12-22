@@ -15,8 +15,8 @@
       "Bash(git -C * push * -f)",
       "Bash(git -C * push * -f *)",
       "Bash(git -C * push * +*)",
-      "Bash(gh pr merge)",
-      "Bash(gh pr merge *)",
+      "Bash(gh pr merge *--admin*)",
+      "Bash(gh pr merge *--auto*)",
       "Bash(gh api *pulls/*/merge*)"
     ]
   }

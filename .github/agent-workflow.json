@@ -5,7 +5,7 @@
     "modules": ["core", "ui", "board", "claude", "review"]
   },
   "maintainer": "AzaelCC",
-  "agent_merges": false,
+  "agent_merges": true,
   "hotspots": ["package.json", "pnpm-workspace.yaml", "NOTICE", "ARCHITECTURE.md"],
   "flags": {
     "device": "\\b(device|Xcode|Android SDK|expo run|simulator|emulator)\\b",
