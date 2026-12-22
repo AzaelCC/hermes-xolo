@@ -179,6 +179,7 @@ Three layers, all in `apps/app/src/design/tokens.ts`:
 | `accentFill` | The primary action, send, the connected dot, the fret | `#2B7470` | `#7DC4BC` |
 | `accentFillPressed` | `accentFill` pressed or hovered | `#215B58` | `#9AD3CC` |
 | `focusRing` | The keyboard focus ring | `#2B7470` | `#7DC4BC` |
+| `scrim` | The dimming behind a sheet and a dialog (a menu has none); no text sits on it, so §4.3 has no pair for it | `rgba(0, 0, 0, 0.4)` | `rgba(0, 0, 0, 0.6)` |
 | `dangerText`, `dangerSurface` | Errors and destructive actions | `#A3392B`, `#F8EAE7` | `#F0A496`, `#2A1916` |
 | `warningText`, `warningSurface` | Warnings | `#7F5600`, `#FBF1DC` | `#E8B75A`, `#2A2110` |
 | `diffAddedText`, `diffAddedSurface` | Added lines in a diff ([design 0005 §6.8](0005-transcript.md#68-tool-rows-and-the-fold-r29-r30)) | `#2D6A3A`, `#E3F0E5` | `#8FD19E`, `#16261A` |
@@ -478,6 +479,25 @@ Not prototyped; built by the first task that needs one.
   target tall, `surfacePressed` under the pointer or focus, destructive items in `dangerText`.
 - **Focus:** moves in on open and back to the opener on close; Tab stays inside; one Escape closes
   one thing (PRD R60). A destructive confirmation has the `alert` role.
+
+Built in `apps/app/src/design/` as `ActionSheet`, `Menu` and `Dialog`. How they behave where this
+section is silent:
+
+- A sheet and a dialog stand on one internal `Overlay`. It is dismissed by the scrim, Escape,
+  Android's back button, a screen reader's escape gesture and, for a sheet, a drag down on its
+  grabber (a flick or 96 dp lets go of it).
+- A sheet shows as a dialog from `layout.wideBreakpoint` up and on desktop. A `Dialog` is a centred
+  card on every device; `phoneSheet` makes the one that holds a field (rename) a bottom sheet on
+  a phone, so the keyboard does not cover it.
+- A `Menu` is controlled, and opens under the `anchor` it is given (its trigger) or above it when
+  there is no room. Arrow keys, Home and End move between its items, skipping disabled ones, and
+  Space or Enter chooses; only the item that has the keyboard is a Tab stop. Escape and a press
+  outside close it.
+- Choosing an item closes the layer first and then runs the item, so what the item opens takes
+  focus after the opener has it back.
+- On the web the layer is a portal: everything else is made `inert`, Tab wraps inside it, and the
+  element that had focus gets it back on close. On a phone it is a native `Modal`, and the opener
+  is handed to the screen reader as well.
 
 ### 6.9 The transcript (DOM, prototyped)
 
