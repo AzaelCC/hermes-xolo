@@ -263,6 +263,34 @@ export function createSessionListStore(
       return loadMore()
     },
 
+    /**
+     * Design 0004 §7: a successful rename or archive answer. The row is replaced with the host's
+     * row; an archived row leaves the main list for the Archived one. A list showing another host
+     * is left alone.
+     */
+    applyRow(hostId: HostId, row: SessionRow): void {
+      if (getState().hostId !== hostId) return
+      const { rows } = getState()
+      if (row.archived) {
+        liveIds.delete(row.sessionId)
+        if (rows) setState({ ...getState(), rows: rows.filter(entry => entry.sessionId !== row.sessionId) })
+        return
+      }
+      const next = [...(rows ?? []).filter(entry => entry.sessionId !== row.sessionId), row]
+      next.sort(compareRows)
+      setState({ ...getState(), rows: next })
+    },
+
+    /** Design 0004 §7: a deleted row, or one the host reported gone. Another host's list is left alone. */
+    removeRow(hostId: HostId, sessionId: string): void {
+      if (getState().hostId !== hostId) return
+      liveIds.delete(sessionId)
+      const { rows } = getState()
+      if (!rows) return
+      const next = rows.filter(row => row.sessionId !== sessionId)
+      if (next.length !== rows.length) setState({ ...getState(), rows: next })
+    },
+
     /** Creates a session on the host and returns its stored id. Without close_on_disconnect. */
     async create(): Promise<string> {
       const { hostId } = getState()

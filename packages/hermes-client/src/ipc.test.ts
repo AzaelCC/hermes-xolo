@@ -117,13 +117,13 @@ describe('desktop HostApi IPC', () => {
     const { proxy, sent } = wire(new Map([[CONFIG.id, host]]))
     await proxy.signInWithBrowser()
     expect(host.signInWithBrowser).toHaveBeenCalledWith(undefined)
-    for (const verb of ['GET', 'POST', 'PUT', 'DELETE'] as const) {
+    for (const verb of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const) {
       await proxy.request(verb, '/api/example')
       expect(host.request).toHaveBeenCalledWith(verb, '/api/example', undefined)
     }
     expect(sent).toEqual([
       { hostId: CONFIG.id, method: 'signInWithBrowser', args: [] },
-      ...['GET', 'POST', 'PUT', 'DELETE'].map(verb => ({ hostId: CONFIG.id, method: 'request', args: [verb, '/api/example'] }))
+      ...['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map(verb => ({ hostId: CONFIG.id, method: 'request', args: [verb, '/api/example'] }))
     ])
   })
 
@@ -147,6 +147,8 @@ describe('desktop HostApi IPC', () => {
     { kind: 'cleartextRefused' }, { kind: 'signInFailed' }, { kind: 'unauthorized' },
     { kind: 'sessionExpired' }, { kind: 'rateLimited' }, { kind: 'rateLimited', retryAfterMs: 2500 },
     { kind: 'server', status: 503 }, { kind: 'unexpected', status: 403 },
+    { kind: 'unexpected', status: 409, code: 'revision_conflict' },
+    { kind: 'server', status: 503, code: 'storage_unavailable' },
     { kind: 'malformed', detail: 'Missing version' }, { kind: 'notConnected' },
     { kind: 'rpc', code: -32000, message: 'Request refused' }, { kind: 'timeout' }, { kind: 'invalidPath' }
   ]
@@ -168,7 +170,7 @@ describe('desktop HostApi IPC', () => {
     ['providers', [null]], ['authState', [1]], ['signOut', [true]], ['mintTicket', [{}]], ['socketPrep', [0]],
     ['cancelSignIn', [true]], ['signInWithToken', []], ['signInWithToken', [123]], ['signInWithToken', ['token', 'extra']],
     ['signInWithBrowser', [null]], ['signInWithBrowser', ['password', {}]],
-    ['request', ['PATCH', '/api/x']], ['request', ['GET']], ['request', ['GET', 1]],
+    ['request', ['TRACE', '/api/x']], ['request', ['GET']], ['request', ['GET', 1]],
     ['request', ['GET', '/api/x', null, 'extra']], ['status', {}], [null, []]
   ])('rejects invalid IPC calls to %s before invoking the session', async (method, args) => {
     const host = stub()
@@ -236,6 +238,7 @@ describe('desktop HostApi IPC', () => {
     ['missing status', { ok: false, error: { kind: 'server' } }],
     ['nonnumber status', { ok: false, error: { kind: 'unexpected', status: TEST_TOKEN } }],
     ['nonfinite status', { ok: false, error: { kind: 'server', status: NaN } }],
+    ['nonstring host refusal code', { ok: false, error: { kind: 'unexpected', status: 409, code: { value: TEST_TOKEN } } }],
     ['missing malformed detail', { ok: false, error: { kind: 'malformed' } }],
     ['invalid RPC code', { ok: false, error: { kind: 'rpc', code: TEST_TOKEN, message: 'Failed' } }],
     ['nonfinite RPC code', { ok: false, error: { kind: 'rpc', code: Infinity, message: 'Failed' } }],

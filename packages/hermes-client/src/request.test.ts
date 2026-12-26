@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HttpRequest } from './adapters'
 import type { HostConfig } from './config'
 import { HermesError, type HermesErrorDetail } from './errors'
-import { CONNECT_TIMEOUT_MS, RESPONSE_TIMEOUT_MS, hostUrl, sendRequest } from './request'
+import { CONNECT_TIMEOUT_MS, RESPONSE_TIMEOUT_MS, hostUrl, refusalCode, sendRequest } from './request'
 import { Secret } from './secret'
 import { FakeTransport, jsonResponse } from './testing'
 import { TEST_TOKEN } from './test-token'
@@ -206,6 +206,16 @@ describe('headers', () => {
 })
 
 describe('HTTP outcomes (§3.5)', () => {
+  it.each([
+    ['an identifier', { detail: 'session_busy' }, 'session_busy'],
+    ['prose', { detail: 'Title too long' }, undefined],
+    ['an object detail', { detail: { code: 'busy' } }, undefined],
+    ['no detail', { error: 'other' }, undefined],
+    ['a non-object body', 'session_busy', undefined]
+  ])('reads a refusal code from %s', (_name, body, code) => {
+    expect(refusalCode(body)).toBe(code)
+  })
+
   it('returns a 2xx body parsed as JSON', async () => {
     const transport = new FakeTransport(jsonResponse(200, { a: [1] }), jsonResponse(204, ''), jsonResponse(200, ' \n'))
     expect(await sendRequest(transport, config(), { method: 'GET', path: '/api/x' })).toEqual({ a: [1] })
@@ -226,10 +236,16 @@ describe('HTTP outcomes (§3.5)', () => {
     ['500', jsonResponse(500, {}), { kind: 'server', status: 500 }],
     ['502', jsonResponse(502, 'Bad Gateway'), { kind: 'server', status: 502 }],
     ['503', jsonResponse(503, { detail: 'no auth providers registered' }), { kind: 'server', status: 503 }],
+    ['503 refusal code', jsonResponse(503, { detail: 'storage_unavailable' }), { kind: 'server', status: 503, code: 'storage_unavailable' }],
+    ['503 object detail', jsonResponse(503, { detail: { code: 'busy' } }), { kind: 'server', status: 503 }],
     ['599', jsonResponse(599, {}), { kind: 'server', status: 599 }],
     ['400', jsonResponse(400, {}), { kind: 'unexpected', status: 400 }],
+    ['400 refusal code', jsonResponse(400, { detail: 'invalid_params' }), { kind: 'unexpected', status: 400, code: 'invalid_params' }],
+    ['400 prose detail', jsonResponse(400, { detail: 'Title too long' }), { kind: 'unexpected', status: 400 }],
     ['403', jsonResponse(403, {}), { kind: 'unexpected', status: 403 }],
     ['404', jsonResponse(404, {}), { kind: 'unexpected', status: 404 }],
+    ['409 refusal code', jsonResponse(409, { detail: 'revision_conflict' }), { kind: 'unexpected', status: 409, code: 'revision_conflict' }],
+    ['409 with non-JSON body', jsonResponse(409, 'conflict'), { kind: 'unexpected', status: 409 }],
     ['418', jsonResponse(418, {}), { kind: 'unexpected', status: 418 }],
     ['302 (redirects are not followed)', jsonResponse(302, '', { Location: 'https://evil.example/' }), { kind: 'unexpected', status: 302 }],
     ['304', jsonResponse(304, ''), { kind: 'unexpected', status: 304 }],
