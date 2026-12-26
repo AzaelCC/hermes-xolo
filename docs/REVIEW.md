@@ -218,8 +218,8 @@ A design edit is a record, and does not by itself need the maintainer, when all 
   mockup or look, settles no open question, picks none of the options the design left open, and
   reverses nothing the design says. A contrast row for a pair the PR draws from existing colour
   roles, as the design or its mockups ask, changes no look;
-- the summary of the automatic review says "design edit: record". A coordinator's own review does
-  not count here.
+- the automatic review's summary says "design edit: record", in the one whose rating line names the
+  head commit. A coordinator's own review does not count here.
 
 Anything else is a decision, and so is an edit you are unsure about or the review does not name.
 Every other row of the list above still applies to a PR with a record in it.
