@@ -118,6 +118,11 @@ export function offlineTranscriptBytes(copy: OfflineTranscript): number {
   return utf8ByteLength(JSON.stringify(copy))
 }
 
+/** Checks a copy and applies §9.2's row and size cut; used by the store and the desktop proxy. */
+export function fitOfflineTranscript(value: unknown): OfflineTranscript {
+  return applyLimits(validateOfflineTranscript(value))
+}
+
 function decodeTranscript(raw: string, hostId: HostId, sessionId: string): OfflineTranscript | undefined {
   let value: unknown
   try {
@@ -281,8 +286,8 @@ export class OfflineTranscriptStore {
     })
   }
 
-  put(input: OfflineTranscript): Promise<void> {
-    const copy = applyLimits(validateOfflineTranscript(input))
+  async put(input: OfflineTranscript): Promise<void> {
+    const copy = fitOfflineTranscript(input)
     const body = JSON.stringify(copy)
     return serialize(this, async () => {
       await this.#requireHost(copy.hostId)

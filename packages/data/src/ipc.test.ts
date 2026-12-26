@@ -358,8 +358,10 @@ describe('AppApi over IPC', () => {
       const tooLarge = offlineCopy(id, {
         rows: [offlineRow('user', 'x'.repeat(MAX_OFFLINE_COPY_BYTES))]
       })
-      expect(await kindOf(proxy.offline.put(tooManyRows))).toBe('invalidDocument')
-      expect(await kindOf(proxy.offline.put(tooLarge))).toBe('invalidDocument')
+      expect(await raw('offline.put', [tooManyRows]))
+        .toEqual({ ok: false, error: { kind: 'invalidDocument' } })
+      expect(await raw('offline.put', [tooLarge]))
+        .toEqual({ ok: false, error: { kind: 'invalidDocument' } })
       expect(await raw('offline.put', [{ ...offlineCopy(id), rows: ['not an object'] }]))
         .toEqual({ ok: false, error: { kind: 'invalidDocument' } })
       expect(await raw('offline.put', [{ ...offlineCopy(id), title: 7 }]))
@@ -369,6 +371,32 @@ describe('AppApi over IPC', () => {
       expect(await raw('offline.get', [id]))
         .toEqual({ ok: false, error: { kind: 'ipc' } })
       expect(put).not.toHaveBeenCalled()
+    })
+
+    it('cuts an over-limit copy through the proxy just as mobile does', async () => {
+      const { proxy } = wire(mainApi().api)
+      const id = await proxy.hosts.add(draft())
+      const tooManyRows = offlineCopy(id, {
+        firstOrdinal: 5,
+        rows: Array.from({ length: MAX_OFFLINE_ROWS + 1 }, (_, index) =>
+          offlineRow(index % 2 === 0 ? 'user' : 'assistant', `${index}`))
+      })
+      await proxy.offline.put(tooManyRows)
+
+      const saved = await proxy.offline.get(id, tooManyRows.sessionId)
+      expect(saved?.complete).toBe(false)
+      expect(saved?.rows).toHaveLength(MAX_OFFLINE_ROWS - 1)
+      expect(saved?.rows[0]?.role).toBe('user')
+      expect(saved?.firstOrdinal).toBe(6)
+
+      const tooLarge = offlineCopy(id, {
+        sessionId: 'big',
+        rows: [offlineRow('user', 'x'.repeat(MAX_OFFLINE_COPY_BYTES))]
+      })
+      await proxy.offline.put(tooLarge)
+      const fitted = await proxy.offline.get(id, 'big')
+      expect(fitted?.complete).toBe(false)
+      expect(fitted?.rows).toEqual([])
     })
   })
 

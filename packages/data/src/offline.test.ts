@@ -83,6 +83,14 @@ describe('OfflineTranscriptStore', () => {
     expect(await cache.list(OTHER)).toEqual([])
   })
 
+  it('rejects an invalid copy instead of throwing synchronously', async () => {
+    const { store: cache } = store()
+    const invalid = { ...copy(), title: 7 } as unknown as OfflineTranscript
+    const pending = cache.put(invalid)
+    expect(pending).toBeInstanceOf(Promise)
+    await expect(pending).rejects.toMatchObject({ kind: 'invalidDocument' })
+  })
+
   it('refuses unknown hosts for every host-scoped call', async () => {
     const { store: cache } = store()
     expect(await kindOf(cache.get('missing', 's-1'))).toBe('unknownHost')

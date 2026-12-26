@@ -8,6 +8,7 @@ import { DataError, isDataErrorKind, type DataErrorKind } from './errors'
 import type { HostDraft } from './hosts'
 import { sessionListSchema, type SessionListDocument } from './model'
 import {
+  fitOfflineTranscript,
   MAX_OFFLINE_COPY_BYTES,
   MAX_OFFLINE_ROWS,
   offlineTranscriptBytes,
@@ -316,7 +317,7 @@ export function createAppApiProxy(bridge: AppApiBridge): AppApi {
     },
     offline: {
       get: (hostId, sessionId) => call('offline.get', [hostId, sessionId]),
-      put: copy => call('offline.put', [copy]),
+      put: async copy => call('offline.put', [fitOfflineTranscript(copy)]),
       touch: (hostId, sessionId, openedAt) => call('offline.touch', [hostId, sessionId, openedAt]),
       list: hostId => call('offline.list', [hostId]),
       delete: (hostId, sessionId) => call('offline.delete', [hostId, sessionId])
