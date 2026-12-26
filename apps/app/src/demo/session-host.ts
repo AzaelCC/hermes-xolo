@@ -652,7 +652,7 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
     if (order === 'latest') {
       // Pages run back from the newest row, `limit` rows at a time, with boundaries wherever the
       // count lands: a page can start inside a turn, as the host's can. The cursor is the index
-      // of the next older page's last row, so rows added at the end do not shift it.
+      // the next older page ends before, so rows added at the end do not shift it.
       const end = pageEdge === undefined ? stored.length : Math.min(pageEdge, stored.length)
       const start = Math.max(0, end - limit)
       const page = stored.slice(start, end)

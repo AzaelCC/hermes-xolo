@@ -253,9 +253,17 @@ it('serves session.transcript pages, oldest or latest, and refuses bad cursors a
   })()
   expect(missing).toMatchObject({ detail: { kind: 'rpc', code: 4001, message: 'not_found' } })
   // The cursor is checked before the session lookup, as the host does.
-  expect(() =>
-    host.transcript({ session_id: 'missing', order: 'latest', cursor: 'not a cursor' })
-  ).toThrow(HermesError)
+  const badCursor = (() => {
+    try {
+      host.transcript({ session_id: 'missing', order: 'latest', cursor: 'not a cursor' })
+      return undefined
+    } catch (error) {
+      return error
+    }
+  })()
+  expect(badCursor).toMatchObject({
+    detail: { kind: 'rpc', code: 4001, message: 'invalid_params' }
+  })
 
   expect(
     host.transcript({ session_id: 's8', subagent_id: 'child-1', order: 'latest' })
