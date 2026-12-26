@@ -155,8 +155,11 @@ export class DocumentDraftStore implements DraftStore {
     checkSessionId(sessionId)
     if (typeof text !== 'string') throw new DataError('invalidDocument')
     if (text.length > MAX_DRAFT_CHARS) throw new DataError('tooLarge')
+    const generation = this.#hosts.generation(hostId)
     await this.#hosts.exclusive(async () => {
-      if (!await this.#hosts.has(hostId)) throw new DataError('unknownHost')
+      if (!await this.#hosts.has(hostId) || this.#hosts.generation(hostId) !== generation) {
+        throw new DataError('unknownHost')
+      }
       if (text === '') return this.#deleteDraft(hostId, sessionId)
       await this.#writeDraft(hostId, sessionId, text)
     })

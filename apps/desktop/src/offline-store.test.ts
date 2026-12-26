@@ -39,7 +39,8 @@ function hostsFor(...ids: string[]): OfflineTranscriptHosts {
   const known = new Set(ids)
   return {
     has: async id => known.has(id),
-    exclusive: async work => work()
+    exclusive: async work => work(),
+    generation: () => 0
   }
 }
 

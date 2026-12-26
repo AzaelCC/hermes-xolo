@@ -6,7 +6,7 @@
 // without `EXPO_PUBLIC_XOLO_DEMO=1` never constructs any of this. Only `app/_layout.tsx` imports it.
 import { MemoryOfflineTranscriptBackend, OfflineTranscriptStore, type AppApi, type HostSummary } from '@xolo/data'
 import type { ConnectionState, GatewayEvent, ServerRequest } from '@xolo/hermes-client/gateway'
-import { HermesError, type AuthState, type HostApi, type HostId } from '@xolo/hermes-client/host'
+import { HermesError, refusalCode, type AuthState, type HostApi, type HostId } from '@xolo/hermes-client/host'
 import { DEMO_CWD, demoFileAnswer } from './fixtures'
 import { createDemoSessionHost, type DemoSessionHost } from './session-host'
 import { CHUNK_MS, demoTurnScript, SETTLE_MS } from './turn'
@@ -33,11 +33,14 @@ const STREAMED_REPLY =
 
 const unsupported = (): Promise<never> => Promise.reject(new Error('Not in the demo host.'))
 
-function responseError(status: number): HermesError {
+function responseError(response: { status: number; body: unknown }): HermesError {
+  const { status, body } = response
+  const code = refusalCode(body)
+  const withCode = code === undefined ? {} : { code }
   if (status === 401) return new HermesError({ kind: 'unauthorized' })
   if (status === 429) return new HermesError({ kind: 'rateLimited' })
-  if (status >= 500) return new HermesError({ kind: 'server', status })
-  return new HermesError({ kind: 'unexpected', status })
+  if (status >= 500) return new HermesError({ kind: 'server', status, ...withCode })
+  return new HermesError({ kind: 'unexpected', status, ...withCode })
 }
 
 async function demoRequest(
@@ -51,7 +54,7 @@ async function demoRequest(
   if (route === '/api/media' || route === '/api/files/read') return demoFileAnswer(method, path)
   const response = sessionHost.http(method, path, body)
   if (response.status >= 200 && response.status < 300) return response.body
-  throw responseError(response.status)
+  throw responseError(response)
 }
 
 function demoHostApi(sessionHost: DemoSessionHost): HostApi {
@@ -211,7 +214,8 @@ export function demoApi(): AppApi {
     backend: new MemoryOfflineTranscriptBackend(),
     hosts: {
       has: async id => id === DEMO_HOST.id,
-      exclusive: async work => work()
+      exclusive: async work => work(),
+      generation: () => 0
     }
   })
   return {
