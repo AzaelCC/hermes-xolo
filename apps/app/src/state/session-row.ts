@@ -16,7 +16,7 @@ const optionalText = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value : undefined
 
 /** The first line with text, cut by code point so no character is split. */
-function titleFromPreview(preview: string): string {
+export function titleFromPreview(preview: string): string {
   const line = preview.trim().split(/\r?\n/, 1)[0] ?? ''
   return Array.from(line).slice(0, TITLE_FROM_PREVIEW_MAX).join('').trim()
 }

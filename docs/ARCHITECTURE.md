@@ -165,6 +165,15 @@ reload is dropped. `sessionRowFrom` builds one row from either shape the host re
 one, which `cached()` treats as absent. [Design
 0004 §4](design/0004-sessions-and-history.md#4-the-session-list-r8r10-r14-r16)
 
+`SessionActions` renames, archives and deletes sessions through the host's REST routes. Each action
+reads `GET /api/sessions/{id}/mutation-snapshot`, sends `PATCH` or `DELETE` with a fresh
+`request_id` and the expected revision (delete also its generation), retries once from a fresh
+snapshot on `revision_conflict` or `stale_generation`, maps refusals to fixed messages naming only
+the host's display name, and applies the host's row to `SessionListStore` ([design
+0004 §7](design/0004-sessions-and-history.md#7-rename-archive-and-delete-r13r15)). REST refusals
+keep the host's identifier-shaped refusal code on `HermesErrorDetail`'s `unexpected` and `server`
+details, never its prose ([ADR 0014](adr/0014-carry-rest-refusal-codes-on-hermes-errors.md)).
+
 A tool call is a row on the turn's rail that opens in place to its arguments, diff and output, and a
 completed turn folds its rows into one chip. What is open is kept above the virtual rows, keyed by
 part and turn id, so it survives a row scrolling away and a repaint ([design
