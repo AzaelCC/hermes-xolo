@@ -1,8 +1,10 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { fakePlatform } from '../testing/fake-gateway'
 import { createConnectionsStore } from './connections'
 import { createSessionListStore, SESSION_LIVE_LIMIT, SESSION_PAGE_SIZE } from './session-list'
+
+afterEach(() => { vi.useRealTimers() })
 
 function setup() {
   const fake = fakeAppApi()
@@ -246,22 +248,27 @@ it('drops a page asked for before a newer reload', async () => {
   // The reload asks for the page again itself: the row is still on screen.
   await list.refresh()
   await vi.waitFor(() => expect(ids(list)).toHaveLength(100))
+  vi.useFakeTimers()
   late.resolve({ scope: 'stored', sessions: [{ id: 'stale', last_active_at: 1 }], next_cursor: null })
-  // The store's own wait on this answer started first, so it has run by now.
-  await late.promise
+  // Runs every pending microtask, so the store has handled the answer.
+  await vi.advanceTimersByTimeAsync(0)
   expect(ids(list)).not.toContain('stale')
 })
 
 it('drops a page for a host no longer shown', async () => {
-  const { list, fake } = await shownFeed(120)
+  const { list, fake, api } = await shownFeed(120)
   const late = Promise.withResolvers<unknown>()
   fake.answer('session.list', () => late.promise)
   list.reach('s49')
   list.show('another-host')
+  api.sessions.store.mockClear()
+  vi.useFakeTimers()
   late.resolve({ scope: 'stored', sessions: [{ id: 'stale' }], next_cursor: null })
-  await late.promise
+  await vi.advanceTimersByTimeAsync(0)
   expect(list.getState()).toMatchObject({ hostId: 'another-host', loadingMore: false })
   expect(list.getState().rows).toBeUndefined()
+  // Nor is the old host's cache written with it.
+  expect(api.sessions.store).not.toHaveBeenCalled()
 })
 
 it('keeps loaded rows past a reload until a page covers them again', async () => {
