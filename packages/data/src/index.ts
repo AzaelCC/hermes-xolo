@@ -35,7 +35,9 @@ export {
   type DraftsDocument,
   type HostsDocument,
   type InstallDocument,
+  type CachedRow,
   type SessionListDocument,
+  type SessionRow,
   type StoredHost
 } from './model'
 export {
