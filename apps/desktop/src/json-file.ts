@@ -20,6 +20,26 @@ function isMissing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
+/** Writes a file through a private temporary file beside it, then renames it into place. */
+export async function writeFileAtomically(
+  file: string,
+  contents: string,
+  files: FileOperations = fs
+): Promise<void> {
+  const temporary = `${file}.${randomUUID()}.tmp`
+  try {
+    await files.mkdir(path.dirname(file), { recursive: true })
+    // A private, exclusive temporary file is on the same filesystem as the destination.
+    await files.writeFile(temporary, contents, { mode: 0o600, flag: 'wx' })
+    await files.rename(temporary, file)
+  } catch {
+    throw new DataError('storage')
+  } finally {
+    // Also remove partial writes. A process killed here can leave only a private temporary file.
+    await files.unlink(temporary).catch(() => undefined)
+  }
+}
+
 /** Each owner runs reads and read-modify-writes through its single queue. */
 export class JsonFile {
   constructor(readonly file: string, private readonly files: FileOperations = fs) {}
@@ -46,17 +66,6 @@ export class JsonFile {
   }
 
   async write(values: Map<string, string>): Promise<void> {
-    const temporary = `${this.file}.${randomUUID()}.tmp`
-    try {
-      await this.files.mkdir(path.dirname(this.file), { recursive: true })
-      // A private, exclusive temporary file is on the same filesystem as the destination.
-      await this.files.writeFile(temporary, JSON.stringify(Object.fromEntries(values)), { mode: 0o600, flag: 'wx' })
-      await this.files.rename(temporary, this.file)
-    } catch {
-      throw new DataError('storage')
-    } finally {
-      // Also remove partial writes. A process killed here can leave only a private temporary file.
-      await this.files.unlink(temporary).catch(() => undefined)
-    }
+    await writeFileAtomically(this.file, JSON.stringify(Object.fromEntries(values)), this.files)
   }
 }
