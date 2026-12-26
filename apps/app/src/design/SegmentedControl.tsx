@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useStyles, useTheme, type Theme } from './theme'
+import { typeScale } from './tokens'
 
 interface SegmentedControlProps<Value extends string> {
   /** The tab list's accessible name. */
@@ -9,7 +10,8 @@ interface SegmentedControlProps<Value extends string> {
   onChange(value: Value): void
 }
 
-// Design 0004 §12.2: the track's inset and the least height of a tab. A tab grows with its text.
+// Design 0004 §12.2: the track's inset and the least height of a tab. A tab grows with its text, and
+// takes a line of its own when the labels no longer fit side by side, so no word is split.
 const TRACK_INSET = 3
 const TAB_HEIGHT = { desktop: 28, phone: 32 }
 
@@ -20,8 +22,12 @@ export function SegmentedControl<Value extends string>({ label, options, value, 
   const minHeight = theme.desktop ? TAB_HEIGHT.desktop : TAB_HEIGHT.phone
   const extraTarget = Math.max(0, (theme.hitTarget - minHeight) / 2)
 
+  // The track's corners stay round one tab's, so they still fit when the tabs stack.
+  const oneLine = Math.max(minHeight, typeScale.body.lineHeight * theme.fontScale + 2 * theme.space.xxs)
+
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={label} style={styles.track}>
+    <View accessibilityRole="tablist" accessibilityLabel={label}
+      style={[styles.track, { borderRadius: oneLine / 2 + TRACK_INSET }]}>
       {options.map(option => {
         const selected = option.value === value
         return (
@@ -52,11 +58,11 @@ export function SegmentedControl<Value extends string>({ label, options, value, 
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   track: {
-    flexDirection: 'row', gap: t.space.xxs, padding: TRACK_INSET, borderRadius: t.radius.full,
+    flexDirection: 'row', flexWrap: 'wrap', gap: t.space.xxs, padding: TRACK_INSET,
     backgroundColor: t.colors.surfacePressed
   },
   tab: {
-    flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: t.space.sm,
+    flexGrow: 1, flexShrink: 1, flexBasis: 'auto', alignItems: 'center', justifyContent: 'center', paddingHorizontal: t.space.sm,
     paddingVertical: t.space.xxs, borderRadius: t.radius.full
   },
   selected: { backgroundColor: t.colors.surfaceRaised },

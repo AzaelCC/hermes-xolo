@@ -63,6 +63,16 @@ it.each([
   }
 })
 
+it('stacks its tabs rather than splitting a word, with corners that still fit one', async () => {
+  Object.assign(Platform, { OS: 'ios' })
+  vi.spyOn(fontScale, 'useFontScale').mockReturnValue(3)
+  await mount()
+  // A tab keeps its label's width, so two that do not fit take a line each.
+  expect(tab('Archived')).toHaveStyle({ flexBasis: 'auto', flexGrow: 1 })
+  // Half of a 24 dp line at 3x and its padding, plus the track's inset.
+  expect(screen.getByLabelText('Session lists')).toHaveStyle({ flexWrap: 'wrap', borderRadius: 41 })
+})
+
 it('is chosen with Space on desktop', async () => {
   Object.assign(Platform, { OS: 'web' })
   await mount()
