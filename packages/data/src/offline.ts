@@ -1,5 +1,6 @@
 // Design 0004 §9 and ADR 0013: offline transcripts in a cache store of their own.
 import type { HostId, StoredTranscriptRow } from '@xolo/hermes-client/host'
+import { isSessionId } from './drafts'
 import { DataError } from './errors'
 import { serialize } from './queue'
 import { isRecord, versionOf } from './schema'
@@ -93,7 +94,7 @@ const isStoredRow = (value: unknown): value is StoredTranscriptRow => isRecord(v
 /** Checks a copy's shape (not its row and byte limits) and keeps only its own fields. */
 export function validateOfflineTranscript(value: unknown): OfflineTranscript {
   if (!isRecord(value) || value.schema !== 1 ||
-      typeof value.hostId !== 'string' || typeof value.sessionId !== 'string' ||
+      typeof value.hostId !== 'string' || !isSessionId(value.sessionId) ||
       typeof value.title !== 'string' || !isTimestamp(value.savedAt) || !isTimestamp(value.openedAt) ||
       typeof value.complete !== 'boolean' ||
       typeof value.firstOrdinal !== 'number' || !Number.isSafeInteger(value.firstOrdinal) ||
@@ -275,6 +276,7 @@ export class OfflineTranscriptStore {
 
   get(hostId: HostId, sessionId: string): Promise<OfflineTranscript | undefined> {
     return serialize(this, async () => {
+      if (!isSessionId(sessionId)) throw new DataError('invalidDocument')
       await this.#requireHost(hostId)
       const raw = await this.#backend.read(hostId, sessionId)
       if (raw === null) return undefined
@@ -317,7 +319,7 @@ export class OfflineTranscriptStore {
   }
 
   touch(hostId: HostId, sessionId: string, openedAt: number): Promise<void> {
-    if (!isTimestamp(openedAt)) return Promise.reject(new DataError('invalidDocument'))
+    if (!isSessionId(sessionId) || !isTimestamp(openedAt)) return Promise.reject(new DataError('invalidDocument'))
     return serialize(this, async () => {
       await this.#requireHost(hostId)
       const raw = await this.#backend.read(hostId, sessionId)
@@ -361,6 +363,7 @@ export class OfflineTranscriptStore {
 
   delete(hostId: HostId, sessionId: string): Promise<void> {
     return serialize(this, async () => {
+      if (!isSessionId(sessionId)) throw new DataError('invalidDocument')
       await this.#hosts.exclusive(async () => {
         if (!isHostId(hostId) || !await this.#hosts.has(hostId)) throw new DataError('unknownHost')
         await this.#backend.delete(hostId, sessionId)

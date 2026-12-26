@@ -91,6 +91,16 @@ describe('OfflineTranscriptStore', () => {
     await expect(pending).rejects.toMatchObject({ kind: 'invalidDocument' })
   })
 
+  it('refuses a session id outside 1 to 256 characters on every call', async () => {
+    const { store: cache } = store()
+    expect(await kindOf(cache.put(copy({ sessionId: '' })))).toBe('invalidDocument')
+    expect(await kindOf(cache.put(copy({ sessionId: 'x'.repeat(257) })))).toBe('invalidDocument')
+    expect(await kindOf(cache.get(HOST, ''))).toBe('invalidDocument')
+    expect(await kindOf(cache.touch(HOST, 'x'.repeat(257), 1))).toBe('invalidDocument')
+    expect(await kindOf(cache.delete(HOST, ''))).toBe('invalidDocument')
+    await expect(cache.get(HOST, 'x'.repeat(256))).resolves.toBeUndefined()
+  })
+
   it('refuses unknown hosts for every host-scoped call', async () => {
     const { store: cache } = store()
     expect(await kindOf(cache.get('missing', 's-1'))).toBe('unknownHost')

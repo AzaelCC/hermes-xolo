@@ -383,10 +383,12 @@ describe('AppApi over IPC', () => {
       ['empty', ''],
       ['over 256 characters', 'x'.repeat(257)]
     ])('refuses a session id that is %s', async (_name, sessionId) => {
-      const { proxy } = wire(mainApi().api)
+      const { proxy, raw } = wire(mainApi().api)
       const id = await proxy.hosts.add(draft())
       expect(await kindOf(proxy.offline.get(id, sessionId))).toBe('ipc')
-      expect(await kindOf(proxy.offline.put(offlineCopy(id, { sessionId })))).toBe('ipc')
+      expect(await kindOf(proxy.offline.put(offlineCopy(id, { sessionId })))).toBe('invalidDocument')
+      expect(await raw('offline.put', [offlineCopy(id, { sessionId })]))
+        .toEqual({ ok: false, error: { kind: 'ipc' } })
       expect(await kindOf(proxy.offline.touch(id, sessionId, 1))).toBe('ipc')
       expect(await kindOf(proxy.offline.delete(id, sessionId))).toBe('ipc')
       // 256 characters is the allowed maximum.

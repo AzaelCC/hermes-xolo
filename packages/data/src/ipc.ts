@@ -164,13 +164,13 @@ async function dispatch(api: AppApi, method: unknown, args: unknown[]): Promise<
       return api.offline.delete(readHostId(args[0]), readSessionId(args[1]))
     case 'drafts.get':
       arity(args, 2)
-      return api.drafts.get(readHostId(args[0]), readDraftSessionId(args[1]))
+      return api.drafts.get(readHostId(args[0]), readSessionId(args[1]))
     case 'drafts.set':
       arity(args, 3)
-      return api.drafts.set(readHostId(args[0]), readDraftSessionId(args[1]), readDraftText(args[2]))
+      return api.drafts.set(readHostId(args[0]), readSessionId(args[1]), readDraftText(args[2]))
     case 'drafts.delete':
       arity(args, 2)
-      return api.drafts.delete(readHostId(args[0]), readDraftSessionId(args[1]))
+      return api.drafts.delete(readHostId(args[0]), readSessionId(args[1]))
     case 'secretsPersist':
       arity(args, 0)
       return api.secretsPersist()
@@ -233,17 +233,12 @@ function readTimestamp(value: unknown): number {
 }
 
 function readOfflineTranscript(value: unknown): OfflineTranscript {
+  if (isRecord(value)) readSessionId(value.sessionId)
   const copy = validateOfflineTranscript(value)
-  readSessionId(copy.sessionId)
   if (copy.rows.length > MAX_OFFLINE_ROWS || offlineTranscriptBytes(copy) > MAX_OFFLINE_COPY_BYTES) {
     throw new DataError('invalidDocument')
   }
   return copy
-}
-
-function readDraftSessionId(value: unknown): string {
-  if (!isSessionId(value)) throw invalidCall()
-  return value
 }
 
 function readDraftText(value: unknown): string {
