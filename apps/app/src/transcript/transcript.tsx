@@ -8,6 +8,7 @@ import type { SessionState } from '../state/session'
 import type { TranscriptHost } from './dom/host'
 import TranscriptDom from './dom/transcript-dom'
 import { createFeedBatcher, type TranscriptFeed } from './feed'
+import { openLink } from './open-link'
 
 interface TranscriptProps {
   session: {
@@ -27,7 +28,7 @@ const copy: TranscriptHost['copy'] = async text => {
 
 const hostActions = {
   loadEarlier: noop,
-  openLink: noop,
+  openLink,
   copy,
   loadHostFile: async () => ({ ok: false, reason: 'unsupported' }),
   handOffFile: noop,

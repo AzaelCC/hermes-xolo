@@ -3,8 +3,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { DesktopBridge } from '@xolo/data/ipc'
 import {
-  AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, REGISTER_PREVIEW_CHANNEL, RELEASE_PREVIEW_CHANNEL,
-  RESUME_CHANNEL
+  AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, OPEN_LINK_CHANNEL, REGISTER_PREVIEW_CHANNEL,
+  RELEASE_PREVIEW_CHANNEL, RESUME_CHANNEL
 } from './channels'
 
 /** Subscribes to one channel; the handler never receives Electron's event, which reaches into ipcRenderer. */
@@ -22,7 +22,8 @@ const bridge: DesktopBridge = {
   onAuthState: handler => listen<[unknown, unknown]>(AUTH_STATE_CHANNEL, (hostId, state) => handler(hostId, state)),
   onResume: handler => listen(RESUME_CHANNEL, () => handler()),
   registerPreview: html => ipcRenderer.invoke(REGISTER_PREVIEW_CHANNEL, html),
-  releasePreview: url => ipcRenderer.invoke(RELEASE_PREVIEW_CHANNEL, url)
+  releasePreview: url => ipcRenderer.invoke(RELEASE_PREVIEW_CHANNEL, url),
+  openLink: url => ipcRenderer.invoke(OPEN_LINK_CHANNEL, url)
 }
 
 contextBridge.exposeInMainWorld('xoloDesktop', bridge)

@@ -1,3 +1,3 @@
 export default {
-  plugins: { '@tailwindcss/postcss': {} }
+  plugins: { '@tailwindcss/postcss': {}, './plugins/postcss-katex-fonts.js': {} }
 }
