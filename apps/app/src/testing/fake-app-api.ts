@@ -60,6 +60,11 @@ export function fakeAppApi(initial: HostSummary[] = [testHost]) {
       cached: vi.fn<AppApi['sessions']['cached']>(async () => undefined),
       store: vi.fn<AppApi['sessions']['store']>(async () => {})
     },
+    drafts: {
+      get: vi.fn<AppApi['drafts']['get']>(async () => undefined),
+      set: vi.fn<AppApi['drafts']['set']>(async () => {}),
+      delete: vi.fn<AppApi['drafts']['delete']>(async () => {})
+    },
     host: (_hostId: HostId) => host,
     onAuthState(listener: (hostId: HostId, state: AuthState) => void) {
       authChanges.add(listener)
