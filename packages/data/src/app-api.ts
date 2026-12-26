@@ -9,6 +9,7 @@ import {
   type Random
 } from '@xolo/hermes-client/host'
 import type { DocumentStore } from './documents'
+import { DocumentDraftStore, type DraftStore } from './drafts'
 import { DataError } from './errors'
 import { DocumentHostRepository, validateDraft, type HostRepository } from './hosts'
 import type { SessionListDocument } from './model'
@@ -26,6 +27,7 @@ export interface AppApi {
   /** False when secrets last only until the app quits (Linux without a keyring, §4.2). */
   secretsPersist(): Promise<boolean>
   reset(): Promise<void>
+  drafts: DraftStore
 }
 
 export interface AppApiOptions {
@@ -77,6 +79,7 @@ export function createAppApi(options: AppApiOptions): AppApi {
     documents, secrets, random: adapters.random, ...(options.now ? { now: options.now } : {})
   })
   const cache = new SessionCache(documents, repository)
+  const drafts = new DocumentDraftStore(documents, repository, options.now ? { now: options.now } : {})
   const live = new Map<HostId, Live>()
   const authHandlers = new Set<(hostId: HostId, state: AuthState) => void>()
   const changeHandlers = new Set<() => void>()
@@ -226,6 +229,7 @@ export function createAppApi(options: AppApiOptions): AppApi {
       for (const hostId of [...live.keys()]) await signOutAndDrop(hostId)
       await repository.reset()
       for (const hostId of [...live.keys()]) await signOutAndDrop(hostId)
-    }
+    },
+    drafts
   }
 }

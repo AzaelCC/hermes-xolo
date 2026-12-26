@@ -213,6 +213,11 @@ export function demoApi(): AppApi {
       cached: async () => undefined,
       store: async () => {}
     },
+    drafts: {
+      get: async () => undefined,
+      set: async () => {},
+      delete: async () => {}
+    },
     host: (_hostId: HostId) => hostApi,
     onAuthState(handler: (hostId: HostId, state: AuthState) => void) {
       handler(DEMO_HOST.id, { kind: 'signedIn', identity: IDENTITY })
