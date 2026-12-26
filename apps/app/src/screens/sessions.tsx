@@ -1,14 +1,18 @@
-// Design 0002 §7.6 (Sessions) and design 0004 §4, §5 and §12.3: every session of the host, from the
-// cache first; refresh on open and on pull; a page at a time; new session. Narrow windows show it as a screen, wide ones as the sidebar beside
-// the open session (design 0003 §6.4 and §6.5).
+// Design 0002 §7.6 (Sessions) and design 0004 §4, §5 and §12.3: every session of the host, and the
+// archived ones behind a switch, from the cache first; refresh on open and on pull; a page at a
+// time; new session. Narrow windows show it as a screen, wide ones as the sidebar beside the open
+// session (design 0003 §6.4 and §6.5).
 import type { HostSummary, SessionRow } from '@xolo/data'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { StyleSheet, View } from 'react-native'
 import {
-  Button, EmptyState, ListEnd, ListRow, Notice, PlaceholderRows, Screen, SectionTitle, Sidebar, useTheme, type RowState
+  Button, EmptyState, ListEnd, ListRow, Notice, PlaceholderRows, Screen, SectionTitle, SegmentedControl,
+  Sidebar, useStyles, useTheme, type RowState, type Theme
 } from '../design'
 import { isMissingSecret } from '../state/hosts'
 import type { LiveState } from '../state/live-states'
 import { useStores } from '../state/provider'
+import type { SessionView } from '../state/session-list'
 import { ConnectionBanner } from './connection-banner'
 import { MissingHeaderBanner } from './missing-header-banner'
 import { formatAge, isToday, useNow } from './session-age'
@@ -28,6 +32,11 @@ const ROW_STATES: Record<LiveState, RowState> = {
   needsYou: { tone: 'warning', label: 'Needs you', name: 'needs your answer' }
 }
 
+const VIEWS: readonly { value: SessionView; label: string }[] = [
+  { value: 'sessions', label: 'Sessions' },
+  { value: 'archived', label: 'Archived' }
+]
+
 /** What the phone list draws under its notices. */
 type ListItem =
   | { key: string; heading: string }
@@ -38,12 +47,14 @@ function section(heading: string, rows: SessionRow[]): ListItem[] {
   return [{ key: `heading:${heading}`, heading }, ...rows.map(row => ({ key: row.sessionId, row }))]
 }
 
-/** What the screen and the sidebar share: the host's rows, and what can be done with them. */
+/** What the screen and the sidebar share: the rows of the list shown, and what can be done with them. */
 function useHostSessions({ host, focused, onOpen }: SessionsProps) {
   const { auth, connections, liveStates, sessionList } = useStores()
   const live = useSyncExternalStore(liveStates.subscribe, liveStates.getState)
-  const { rows, refreshing, failed, loadingMore, moreFailed } =
-    useSyncExternalStore(sessionList.subscribe, sessionList.getState)
+  const [view, setView] = useState<SessionView>('sessions')
+  const lists = useSyncExternalStore(sessionList.subscribe, sessionList.getState)
+  const { rows, refreshing, failed, loadingMore, moreFailed, unsupported } =
+    view === 'archived' ? lists.archived : lists
   const open = useSyncExternalStore(
     connections.subscribe,
     () => connections.getState().byHost.get(host.id)?.kind === 'open'
@@ -100,7 +111,19 @@ function useHostSessions({ host, focused, onOpen }: SessionsProps) {
   const loading = rows === undefined && !failed && !headerMissing
 
   return {
+    view,
+    views: {
+      value: view,
+      options: VIEWS,
+      onChange: (next: string) => setView(next === 'archived' ? 'archived' : 'sessions')
+    },
     rows,
+    /** What the list says when the host has nothing for it. */
+    empty: unsupported
+      ? `${host.displayName} doesn’t list archived sessions.`
+      : rows?.length !== 0
+        ? undefined
+        : view === 'archived' ? 'No archived sessions.' : 'No sessions yet.',
     stateOf(row: SessionRow): RowState | undefined {
       const state = live.hostId === host.id ? live.byId.get(row.sessionId) : undefined
       return state && ROW_STATES[state]
@@ -117,11 +140,11 @@ function useHostSessions({ host, focused, onOpen }: SessionsProps) {
           loading: loadingMore,
           failed: moreFailed,
           failure: 'Couldn’t load more sessions.',
-          onRetry: () => { void sessionList.retryMore() }
+          onRetry: () => { void sessionList.retryMore(view) }
         }
       : undefined,
-    reach: sessionList.reach,
-    refresh: { refreshing, onRefresh: () => { void sessionList.refresh() } }
+    reach: (sessionId: string) => sessionList.reach(sessionId, view),
+    refresh: { refreshing, onRefresh: () => { void sessionList.refresh(view) } }
   }
 }
 
@@ -147,11 +170,14 @@ export function SessionsScreen(props: SessionsProps) {
   const sessions = useHostSessions(props)
   const now = useNow()
   const { desktop } = useTheme()
+  const styles = useStyles(makeStyles)
   const rows = sessions.rows ?? []
-  const items: ListItem[] = [
-    ...section('Today', rows.filter(row => isToday(row.lastActiveAt, now))),
-    ...section('Earlier', rows.filter(row => !isToday(row.lastActiveAt, now)))
-  ]
+  const items: ListItem[] = sessions.view === 'archived'
+    ? rows.map(row => ({ key: row.sessionId, row }))
+    : [
+        ...section('Today', rows.filter(row => isToday(row.lastActiveAt, now))),
+        ...section('Earlier', rows.filter(row => !isToday(row.lastActiveAt, now)))
+      ]
 
   return (
     <Screen
@@ -180,10 +206,13 @@ export function SessionsScreen(props: SessionsProps) {
         footer: sessions.more && <ListEnd {...sessions.more} />
       }}
     >
-      <Button title="New session" icon="plus" block onPress={sessions.create} disabled={sessions.createDisabled} />
+      <View style={styles.controls}>
+        <Button title="New session" icon="plus" block onPress={sessions.create} disabled={sessions.createDisabled} />
+        <SegmentedControl label="Session lists" {...sessions.views} />
+      </View>
       <SessionNotices {...props} sessions={sessions} />
       {sessions.loading && <PlaceholderRows label="Loading sessions…" />}
-      {sessions.rows?.length === 0 && <EmptyState message="No sessions yet." />}
+      {sessions.empty !== undefined && <EmptyState message={sessions.empty} />}
     </Screen>
   )
 }
@@ -202,6 +231,7 @@ export function SessionsSidebar(props: SessionsProps) {
     id: row.sessionId, title: row.title, age: formatAge(row.lastActiveAt, now), state: sessions.stateOf(row)
   })
   const rows = sessions.rows ?? []
+  const archived = sessions.view === 'archived'
 
   return (
     <Sidebar
@@ -209,13 +239,15 @@ export function SessionsSidebar(props: SessionsProps) {
       connected={sessions.open}
       today={rows.filter(row => isToday(row.lastActiveAt, now)).map(entry)}
       earlier={rows.filter(row => !isToday(row.lastActiveAt, now)).map(entry)}
+      archived={archived ? rows.map(entry) : undefined}
+      views={sessions.views}
       selectedId={selectedId}
       onSwitchHost={onBack}
       onNewSession={sessions.create}
       newSessionDisabled={sessions.createDisabled}
       onSelectSession={onOpen}
       refresh={sessions.refresh}
-      message={sessions.rows?.length === 0 ? 'No sessions yet.' : undefined}
+      message={sessions.empty}
       placeholder={sessions.loading && <PlaceholderRows label="Loading sessions…" />}
       more={sessions.more}
       onLastVisible={sessions.reach}
@@ -224,3 +256,7 @@ export function SessionsSidebar(props: SessionsProps) {
     </Sidebar>
   )
 }
+
+const makeStyles = (t: Theme) => StyleSheet.create({
+  controls: { gap: t.space.md }
+})

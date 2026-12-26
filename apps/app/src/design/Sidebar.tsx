@@ -5,6 +5,7 @@ import { Icon } from './icons'
 import { ListEnd, type MoreRows } from './ListEnd'
 import { Mark } from './Mark'
 import { SectionTitle } from './SectionTitle'
+import { SegmentedControl } from './SegmentedControl'
 import { STACKED_META_AT, StatePill, type RowState } from './StatePill'
 import { useStyles, useTheme, type Theme } from './theme'
 import { useLastVisible } from './use-last-visible'
@@ -24,6 +25,14 @@ interface SidebarProps {
   connected: boolean
   today: readonly SidebarSession[]
   earlier: readonly SidebarSession[]
+  /** The archived list, which is not grouped by day. */
+  archived?: readonly SidebarSession[]
+  /** The switch under the search field, and which side of it is shown (design 0004 §12.3). */
+  views?: {
+    value: string
+    options: readonly { value: string; label: string }[]
+    onChange(value: string): void
+  }
   selectedId?: string
   onSwitchHost(): void
   onNewSession(): void
@@ -53,7 +62,7 @@ const section = (heading: string, sessions: readonly SidebarSession[]): SidebarI
 
 /** Its children sit above the sessions: the connection's banner and whatever failed. */
 export function Sidebar({
-  hostName, connected, today, earlier, selectedId, onSwitchHost, onNewSession, newSessionDisabled,
+  hostName, connected, today, earlier, archived, views, selectedId, onSwitchHost, onNewSession, newSessionDisabled,
   onSelectSession, onSettings, refresh, message, placeholder, more, onLastVisible, children
 }: PropsWithChildren<SidebarProps>) {
   const theme = useTheme()
@@ -64,7 +73,9 @@ export function Sidebar({
   const desktopRefresh = theme.desktop ? refresh : undefined
   useRefreshShortcut(desktopRefresh)
   const visible = useLastVisible<SidebarItem>(item => 'session' in item ? item.id : undefined, onLastVisible)
-  const items = [...section('Today', today), ...section('Earlier', earlier)]
+  const items: SidebarItem[] = archived
+    ? archived.map(session => ({ id: session.id, session }))
+    : [...section('Today', today), ...section('Earlier', earlier)]
 
   return (
     <View style={styles.sidebar}>
@@ -99,8 +110,11 @@ export function Sidebar({
             style={styles.searchInput}
           />
         </View>
+        {views && <SegmentedControl label="Session lists" {...views} />}
       </View>
       <FlatList
+        // Each list starts at its top, not where the other was scrolled to.
+        key={views?.value}
         {...visible}
         style={styles.list}
         contentContainerStyle={styles.sections}
