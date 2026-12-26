@@ -27,7 +27,8 @@ Platform document adapters provide the four raw `DocumentStorage` operations and
 run one version at a time in memory on read; they do not rewrite stored bytes. All current documents
 start at schema 1, with no historical migrations. Writes refuse unreadable or future documents;
 per-key deletion never discards a corrupt container. After the user confirms Reset Xolo, the
-trusted `AppApi` clears secrets and calls `DocumentStore.reset()` to remove all documents.
+trusted `AppApi` clears secrets, calls `DocumentStore.reset()` to remove all documents, and clears
+the offline store.
 
 Reset shares the write queue and, by default, enumerates and deletes every raw key without schema
 checks. This default is not atomic: a failed deletion can leave a partial reset; retry removes
@@ -45,7 +46,9 @@ Pass the wrapper to every `HostSession` and header writer; keep the raw adapter 
 composition root. It accepts only auth keys and the eight header slots cleanup can enumerate.
 `set` indexes a host before storing a value; sign-out's `delete` retains the index entry for any
 remaining headers. `removeHost` deletes all nine keys before removing the host's index entry.
-The repository deletes the host document entry after `removeHost` succeeds.
+The repository deletes the host's session cache, drafts and offline copies before its document
+entry, after `removeHost` succeeds. Sign-out and a changed URL delete drafts and offline copies
+after the stored session is gone; an expired sign-in deletes nothing.
 
 All operations share a promise chain per backing secret adapter, including across wrapper
 instances. Reads use the same queue so they cannot observe unfinished cleanup or host removal.

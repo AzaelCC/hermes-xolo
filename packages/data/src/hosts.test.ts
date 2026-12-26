@@ -9,6 +9,7 @@ import {
   type HostDraft,
   type HostSummary
 } from './hosts'
+import { draftKey } from './drafts'
 import { authSecretKey, headerSecretKey, MAX_HEADERS, MAX_HOSTS, SECRET_HOST_INDEX } from './index'
 import { countingRandom, createTestAppApi, MemoryDocumentStore } from './testing'
 
@@ -23,7 +24,7 @@ async function kindOf(promise: Promise<unknown>): Promise<string> {
 
 function repository(fixture: ReturnType<typeof createTestAppApi>) {
   return new DocumentHostRepository({
-    documents: fixture.documents, secrets: fixture.secrets, random: countingRandom()
+    documents: fixture.documents, secrets: fixture.secrets, offline: fixture.offline, random: countingRandom()
   })
 }
 
@@ -44,6 +45,11 @@ function recordChanges(fixture: ReturnType<typeof createTestAppApi>): string[] {
   vi.spyOn(documents, 'delete').mockImplementation(async key => {
     events.push(`document delete ${key}`)
     await deleteDocument(key)
+  })
+  const deleteOffline = fixture.offline.delete.bind(fixture.offline)
+  vi.spyOn(fixture.offline, 'delete').mockImplementation(async (hostId, sessionId) => {
+    events.push(`offline delete ${hostId}/${sessionId}`)
+    await deleteOffline(hostId, sessionId)
   })
   return events
 }
@@ -242,12 +248,17 @@ describe('update', () => {
 })
 
 describe('remove', () => {
-  it('deletes its secrets, then its index entry, then its cache and its entry', async () => {
+  it('deletes its secrets, then its cache, drafts and offline copies, then its entry', async () => {
     const fixture = createTestAppApi()
     const keep = await fixture.api.hosts.add(draft({ headers: [{ name: 'X-A', value: 'kept' }] }))
     const id = await fixture.api.hosts.add(draft({ headers: [{ name: 'X-A', value: 'gone' }] }))
     fixture.store.values.set(authSecretKey(id), 'stored-session')
     await fixture.api.sessions.store(id, { schema: 1, fetchedAt: 5, sessions: [] })
+    await fixture.api.drafts.set(id, 's-1', 'kept until removed')
+    await fixture.api.offline.put({
+      schema: 1, hostId: id, sessionId: 's-1', title: 'Saved chat', savedAt: 10, openedAt: 10,
+      complete: true, firstOrdinal: 0, rows: [{ role: 'user', row_kind: 'message', text: 'Hello' }]
+    })
     const events = recordChanges(fixture)
 
     await fixture.api.hosts.remove(id)
@@ -257,12 +268,16 @@ describe('remove', () => {
       ...hostKeys.map(key => `secret delete ${key}`),
       `secret set ${SECRET_HOST_INDEX}`,
       `document delete sessions.${id}`,
+      `document delete drafts.${id}`,
+      `offline delete ${id}/s-1`,
       'document set hosts'
     ])
     expect((await fixture.api.hosts.list()).map(host => host.id)).toEqual([keep])
     expect(JSON.parse(fixture.store.values.get(SECRET_HOST_INDEX) ?? '[]')).toEqual([keep])
     expect(fixture.store.values.get(headerSecretKey(keep, 0))).toBe('kept')
     expect(await fixture.api.sessions.cached(id)).toBeUndefined()
+    expect(fixture.documents.values.has(draftKey(id))).toBe(false)
+    expect(await fixture.offline.list()).toEqual([])
   })
 
   it('keeps the entry when its secrets cannot be deleted, so a retry can find them', async () => {

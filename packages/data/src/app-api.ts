@@ -13,7 +13,7 @@ import { DocumentDraftStore, type DraftStore } from './drafts'
 import { DataError } from './errors'
 import { DocumentHostRepository, validateDraft, type HostRepository } from './hosts'
 import type { SessionListDocument } from './model'
-import { OfflineTranscriptStore, type OfflineTranscriptBackend } from './offline'
+import type { OfflineTranscriptBackend, OfflineTranscriptStore } from './offline'
 import type { IndexedSecretStore, InstallRead } from './secrets'
 import { SessionCache } from './session-cache'
 
@@ -80,10 +80,11 @@ export function createAppApi(options: AppApiOptions): AppApi {
     if (read.kind === 'unreadable' || read.kind === 'newer') throw new DataError(read.kind)
   }
   const repository = new DocumentHostRepository({
-    documents, secrets, random: adapters.random, ...(options.now ? { now: options.now } : {})
+    documents, secrets, offline: options.offline, random: adapters.random,
+    ...(options.now ? { now: options.now } : {})
   })
   const cache = new SessionCache(documents, repository)
-  const offlineStore = new OfflineTranscriptStore({ backend: options.offline, hosts: repository })
+  const offlineStore = repository.offline
   const drafts = new DocumentDraftStore(documents, repository, options.now ? { now: options.now } : {})
   const live = new Map<HostId, Live>()
   const authHandlers = new Set<(hostId: HostId, state: AuthState) => void>()
@@ -170,7 +171,11 @@ export function createAppApi(options: AppApiOptions): AppApi {
     signInWithBrowser: provider => call(hostId, current => current.signInWithBrowser(provider)),
     signInWithToken: token => call(hostId, current => current.signInWithToken(token)),
     cancelSignIn: () => call(hostId, current => current.cancelSignIn()),
-    signOut: () => call(hostId, current => current.signOut()),
+    signOut: () => call(hostId, async current => {
+      await current.signOut()
+      // Design 0004 §11: after the sign-in is gone, its drafts and offline copies go too.
+      await repository.clearHostData(hostId)
+    }),
     mintTicket: () => call(hostId, current => current.mintTicket()),
     request: (method, path, body) => call(hostId, current => current.request(method, path, body)),
     socketPrep: () => call(hostId, current => current.socketPrep())

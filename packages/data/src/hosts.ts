@@ -9,8 +9,10 @@ import {
   type Random
 } from '@xolo/hermes-client/host'
 import type { DocumentStore } from './documents'
+import { draftKey } from './drafts'
 import { DataError } from './errors'
 import { MAX_HEADERS, MAX_HOSTS, type HostsDocument, type StoredHost } from './model'
+import { OfflineTranscriptStore, type OfflineTranscriptBackend } from './offline'
 import { serialize } from './queue'
 import { authSecretKey, headerSecretKey, type IndexedSecretStore } from './secrets'
 
@@ -51,6 +53,7 @@ export interface HostRepository {
 export interface HostRepositoryOptions {
   documents: DocumentStore
   secrets: IndexedSecretStore
+  offline: OfflineTranscriptBackend
   random: Pick<Random, 'bytes'>
   now?: () => number
 }
@@ -154,6 +157,8 @@ function summary(host: StoredHost): HostSummary {
  * IndexedSecretStore's own queue, which never waits on this one.
  */
 export class DocumentHostRepository implements HostRepository {
+  /** The host-bound offline store, built over this repository's queue and host check. */
+  readonly offline: OfflineTranscriptStore
   readonly #documents: DocumentStore
   readonly #secrets: IndexedSecretStore
   readonly #random: Pick<Random, 'bytes'>
@@ -165,6 +170,7 @@ export class DocumentHostRepository implements HostRepository {
     this.#secrets = options.secrets
     this.#random = options.random
     this.#now = options.now ?? Date.now
+    this.offline = new OfflineTranscriptStore({ backend: options.offline, hosts: this })
   }
 
   async list(): Promise<HostSummary[]> {
@@ -231,6 +237,7 @@ export class DocumentHostRepository implements HostRepository {
         await this.#restoreHeaders(id, previous, valid.headers.length).catch(() => {})
         throw error
       }
+      if (baseUrlChanged) await this.#deleteHostData(id)
       for (let slot = valid.headers.length; slot < MAX_HEADERS; slot += 1) {
         await this.#secrets.delete(headerSecretKey(id, slot))
       }
@@ -238,18 +245,27 @@ export class DocumentHostRepository implements HostRepository {
     })
   }
 
-  /** Its secrets, then its index entry (both `removeHost`), then its session cache, then its entry. */
+  /**
+   * Its secrets and index entry (`removeHost`), then its session cache, drafts and offline copies
+   * (design 0004 §11), then its entry.
+   */
   remove(id: HostId): Promise<void> {
     return this.#change(async () => {
       const document = await this.#read()
       if (!document.hosts.some(host => host.id === id)) throw new DataError('unknownHost')
       await this.#secrets.removeHost(id)
       await this.#documents.delete(sessionListKey(id))
+      await this.#deleteHostData(id)
       await this.#documents.set(HOSTS_DOCUMENT_KEY, {
         ...document,
         hosts: document.hosts.filter(host => host.id !== id)
       })
     })
+  }
+
+  /** Deletes a host's drafts document and offline copies, under the shared queue. */
+  clearHostData(id: HostId): Promise<void> {
+    return this.exclusive(() => this.#deleteHostData(id))
   }
 
   markUsed(id: HostId): Promise<void> {
@@ -295,14 +311,21 @@ export class DocumentHostRepository implements HostRepository {
 
   /**
    * The confirmed Reset Xolo only: every secret first, including those of hosts the index lost,
-   * then `DocumentStore.reset()`. Works when the documents are unreadable or newer.
+   * then `DocumentStore.reset()`, then the offline store. Works when the documents are unreadable
+   * or newer.
    */
   reset(): Promise<void> {
     return this.#change(async () => {
       const read = await this.#documents.get<HostsDocument>(HOSTS_DOCUMENT_KEY)
       await this.#secrets.reset(read.kind === 'ok' ? read.value.hosts.map(host => host.id) : [])
       await this.#documents.reset()
+      await this.offline.clear()
     })
+  }
+
+  async #deleteHostData(id: HostId): Promise<void> {
+    await this.#documents.delete(draftKey(id))
+    await this.offline.deleteHost(id)
   }
 
   async #read(): Promise<HostsDocument> {
