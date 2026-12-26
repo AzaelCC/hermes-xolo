@@ -209,6 +209,8 @@ export function createAppApi(options: AppApiOptions): AppApi {
           await signOutAndDrop(id)
           // The stored session went with the old URL, whether or not a live session reported it.
           emitAuth(id, { kind: 'signedOut' })
+          // Design 0004 §11: the changed URL clears drafts and offline copies as a sign-out does.
+          await repository.clearHostData(id)
         } else {
           markStale(id)
         }

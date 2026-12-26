@@ -60,6 +60,8 @@ export interface OfflineTranscriptBackend {
 export interface OfflineTranscriptHosts {
   has(id: HostId): Promise<boolean>
   exclusive<T>(work: () => Promise<T>): Promise<T>
+  /** Changes when the host's local copies are cleared; omitted means a single generation. */
+  generation?(id: HostId): number
 }
 
 export interface OfflineTranscriptStoreOptions {
@@ -268,9 +270,16 @@ export class OfflineTranscriptStore {
     this.#hosts = options.hosts
   }
 
-  /** Refuses a malformed or removed host, under the hosts queue. */
-  async #requireHost(hostId: HostId): Promise<void> {
-    const present = await this.#hosts.exclusive(async () => isHostId(hostId) && await this.#hosts.has(hostId))
+  #generationOf(hostId: HostId): number {
+    return this.#hosts.generation?.(hostId) ?? 0
+  }
+
+  /** Refuses a malformed or removed host, and a host whose data generation moved, under the queue. */
+  async #requireHost(hostId: HostId, expected?: number): Promise<void> {
+    const present = await this.#hosts.exclusive(async () => {
+      if (!isHostId(hostId) || !await this.#hosts.has(hostId)) return false
+      return expected === undefined || this.#generationOf(hostId) === expected
+    })
     if (!present) throw new DataError('unknownHost')
   }
 
@@ -291,8 +300,9 @@ export class OfflineTranscriptStore {
   async put(input: OfflineTranscript): Promise<void> {
     const copy = fitOfflineTranscript(input)
     const body = JSON.stringify(copy)
+    const generation = this.#generationOf(copy.hostId)
     return serialize(this, async () => {
-      await this.#requireHost(copy.hostId)
+      await this.#requireHost(copy.hostId, generation)
       // The staged write is large, so it runs off the hosts queue; the host is checked again
       // under that queue before the staged copy replaces the current one.
       await this.#backend.write({
@@ -304,14 +314,14 @@ export class OfflineTranscriptStore {
         savedAt: copy.savedAt
       })
       const present = await this.#hosts.exclusive(async () => {
-        if (!await this.#hosts.has(copy.hostId)) return false
+        if (!await this.#hosts.has(copy.hostId) || this.#generationOf(copy.hostId) !== generation) return false
         await this.#backend.commit(copy.hostId, copy.sessionId)
         await this.#evict(copy.hostId, copy.sessionId)
         return true
       })
       if (!present) {
-        // The host went while the copy was being written off the queue: discard the stage (and
-        // anything left for that gone host).
+        // The host went, or its data was cleared, while the copy was being written off the queue:
+        // discard the stage (and anything left for that gone host).
         await this.#backend.delete(copy.hostId, copy.sessionId).catch(() => {})
         throw new DataError('unknownHost')
       }
@@ -320,8 +330,9 @@ export class OfflineTranscriptStore {
 
   touch(hostId: HostId, sessionId: string, openedAt: number): Promise<void> {
     if (!isSessionId(sessionId) || !isTimestamp(openedAt)) return Promise.reject(new DataError('invalidDocument'))
+    const generation = this.#generationOf(hostId)
     return serialize(this, async () => {
-      await this.#requireHost(hostId)
+      await this.#requireHost(hostId, generation)
       const raw = await this.#backend.read(hostId, sessionId)
       if (raw === null) return
       const copy = decodeTranscript(raw, hostId, sessionId)
@@ -339,7 +350,7 @@ export class OfflineTranscriptStore {
         savedAt: updated.savedAt
       })
       const present = await this.#hosts.exclusive(async () => {
-        if (!await this.#hosts.has(hostId)) return false
+        if (!await this.#hosts.has(hostId) || this.#generationOf(hostId) !== generation) return false
         await this.#backend.commit(hostId, sessionId)
         await this.#evict(hostId, sessionId)
         return true
@@ -371,20 +382,16 @@ export class OfflineTranscriptStore {
     })
   }
 
-  deleteHost(hostId: HostId): Promise<void> {
-    return (async () => {
-      for (const entry of await this.#backend.list()) {
-        if (entry.hostId === hostId) await this.#backend.delete(entry.hostId, entry.sessionId)
-      }
-    })()
+  async deleteHost(hostId: HostId): Promise<void> {
+    for (const entry of await this.#backend.list()) {
+      if (entry.hostId === hostId) await this.#backend.delete(entry.hostId, entry.sessionId)
+    }
   }
 
-  clear(): Promise<void> {
-    return (async () => {
-      for (const entry of await this.#backend.list()) {
-        await this.#backend.delete(entry.hostId, entry.sessionId)
-      }
-    })()
+  async clear(): Promise<void> {
+    for (const entry of await this.#backend.list()) {
+      await this.#backend.delete(entry.hostId, entry.sessionId)
+    }
   }
 
   /** Enforces 20 per host and 256 MiB overall, never dropping the copy just committed. */

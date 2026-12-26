@@ -164,6 +164,8 @@ export class DocumentHostRepository implements HostRepository {
   readonly #random: Pick<Random, 'bytes'>
   readonly #now: () => number
   readonly #handlers = new Set<() => void>()
+  /** Bumped whenever a host's drafts and offline copies are cleared, to refuse in-flight writes. */
+  readonly #generations = new Map<HostId, number>()
 
   constructor(options: HostRepositoryOptions) {
     this.#documents = options.documents
@@ -237,7 +239,6 @@ export class DocumentHostRepository implements HostRepository {
         await this.#restoreHeaders(id, previous, valid.headers.length).catch(() => {})
         throw error
       }
-      if (baseUrlChanged) await this.#deleteHostData(id)
       for (let slot = valid.headers.length; slot < MAX_HEADERS; slot += 1) {
         await this.#secrets.delete(headerSecretKey(id, slot))
       }
@@ -266,6 +267,11 @@ export class DocumentHostRepository implements HostRepository {
   /** Deletes a host's drafts document and offline copies, under the shared queue. */
   clearHostData(id: HostId): Promise<void> {
     return this.exclusive(() => this.#deleteHostData(id))
+  }
+
+  /** Identifies a host's current data generation for writes that must not outlive a clear. */
+  generation(id: HostId): number {
+    return this.#generations.get(id) ?? 0
   }
 
   markUsed(id: HostId): Promise<void> {
@@ -324,8 +330,14 @@ export class DocumentHostRepository implements HostRepository {
   }
 
   async #deleteHostData(id: HostId): Promise<void> {
-    await this.#documents.delete(draftKey(id))
-    await this.offline.deleteHost(id)
+    try {
+      await this.#documents.delete(draftKey(id))
+      await this.offline.deleteHost(id)
+    } finally {
+      // Bumping at the end refuses every write that began before or during the clear, while
+      // writes started after it are new.
+      this.#generations.set(id, this.generation(id) + 1)
+    }
   }
 
   async #read(): Promise<HostsDocument> {
