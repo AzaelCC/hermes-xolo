@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { decodeDocument } from './schema'
 import { draftKey } from './drafts'
 import { DataError } from './errors'
@@ -130,6 +130,24 @@ describe('DraftStore', () => {
     expect(await fixture.api.drafts.get(id, 's-0')).toBeUndefined()
     expect(await fixture.api.drafts.get(id, 's-1')).toBe('a'.repeat(MAX_DRAFT_CHARS))
     expect(jsonBytes(fixture.documents.values.get(draftKey(id)) ?? '')).toBeLessThanOrEqual(MAX_DRAFT_BYTES_PER_HOST)
+  })
+
+  it('does not read other hosts’ draft documents when at most four can exist', async () => {
+    const fixture = createTestAppApi()
+    const target = await addHost(fixture, 'https://target.example')
+    const others = [
+      await addHost(fixture, 'https://other-1.example'),
+      await addHost(fixture, 'https://other-2.example'),
+      await addHost(fixture, 'https://other-3.example')
+    ]
+    for (const [index, host] of others.entries()) await fixture.api.drafts.set(host, 's-1', `old ${index}`)
+    const otherKeys = new Set(others.map(draftKey))
+    const get = vi.spyOn(fixture.documents, 'get')
+
+    await fixture.api.drafts.set(target, 's-1', 'new')
+
+    expect(get.mock.calls.filter(([key]) => otherKeys.has(key))).toEqual([])
+    expect(await fixture.api.drafts.get(target, 's-1')).toBe('new')
   })
 
   it('evicts the oldest drafts across all hosts past 2 MiB, never the one being written', async () => {

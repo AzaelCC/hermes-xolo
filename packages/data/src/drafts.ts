@@ -95,10 +95,11 @@ function oldestDraft(drafts: ReadonlyMap<string, DraftEntry>, protectedSession: 
 interface DraftRef {
   hostKey: string
   sessionId: string
+  drafts: Map<string, DraftEntry>
 }
 
 function oldestAcross(
-  hosts: ReadonlyMap<string, ReadonlyMap<string, DraftEntry>>,
+  hosts: ReadonlyMap<string, Map<string, DraftEntry>>,
   protectedHost: string,
   protectedSession: string
 ): DraftRef | undefined {
@@ -111,13 +112,16 @@ function oldestAcross(
         (entry.updatedAt === oldestAt && oldest !== undefined &&
           (hostKey < oldest.hostKey || (hostKey === oldest.hostKey && sessionId < oldest.sessionId)))
       if (earlier) {
-        oldest = { hostKey, sessionId }
+        oldest = { hostKey, sessionId, drafts }
         oldestAt = entry.updatedAt
       }
     }
   }
   return oldest
 }
+
+/** Every host document holds at most 512 KiB, so at most this many fit in the 2 MiB cap. */
+const MAX_DRAFT_DOCUMENTS_TOTAL = MAX_DRAFT_BYTES_TOTAL / MAX_DRAFT_BYTES_PER_HOST
 
 /**
  * Draft writes run on the hosts document's queue: a write that races a host removal is refused
@@ -175,10 +179,7 @@ export class DocumentDraftStore implements DraftStore {
 
   async #deleteDraft(hostId: HostId, sessionId: string): Promise<void> {
     const key = draftKey(hostId)
-    const read = await this.#documents.get<DraftsDocument>(key)
-    if (read.kind === 'absent') return
-    if (read.kind === 'unreadable' || read.kind === 'newer') throw new DataError(read.kind)
-    const drafts = new Map(Object.entries(read.value.drafts))
+    const drafts = await this.#readForWrite(hostId)
     if (!drafts.delete(sessionId)) return
     if (drafts.size === 0) await this.#documents.delete(key)
     else await this.#documents.set(key, toDocument(drafts))
@@ -199,11 +200,17 @@ export class DocumentDraftStore implements DraftStore {
       current.delete(oldest)
     }
 
+    // With at most this many draft documents in all, 512 KiB each cannot pass 2 MiB, so the
+    // common case skips parsing every other host's document (the desktop read parses data.json).
+    const otherKeys = (await this.#documents.keys(DRAFT_PREFIX)).filter(otherKey => otherKey !== key)
+    if (otherKeys.length < MAX_DRAFT_DOCUMENTS_TOTAL) {
+      await this.#documents.set(key, toDocument(current))
+      return
+    }
+
     // Then read every host's draft document so the cap in all is enforced across hosts too.
     const hosts = new Map<string, Map<string, DraftEntry>>([[key, current]])
-    const keys = await this.#documents.keys(DRAFT_PREFIX)
-    for (const otherKey of keys) {
-      if (otherKey === key) continue
+    for (const otherKey of otherKeys) {
       const read = await this.#documents.get<DraftsDocument>(otherKey)
       // An unreadable or newer document is never touched, and cannot be counted as writable drafts.
       if (read.kind !== 'ok') continue
@@ -222,21 +229,19 @@ export class DocumentDraftStore implements DraftStore {
     while (totalBytes > MAX_DRAFT_BYTES_TOTAL) {
       const oldest = oldestAcross(hosts, key, sessionId)
       if (oldest === undefined) break
-      const drafts = hosts.get(oldest.hostKey)
-      if (!drafts) break
       const before = sizes.get(oldest.hostKey) ?? 0
-      drafts.delete(oldest.sessionId)
-      const after = documentBytes(drafts)
+      oldest.drafts.delete(oldest.sessionId)
+      const after = documentBytes(oldest.drafts)
       sizes.set(oldest.hostKey, after)
       totalBytes -= before - after
       changed.add(oldest.hostKey)
     }
 
     await this.#documents.set(key, toDocument(current))
-    const others = [...changed].filter(hostKey => hostKey !== key).sort()
-    for (const otherKey of others) {
-      const drafts = hosts.get(otherKey)
-      if (!drafts) continue
+    const others = [...hosts.entries()]
+      .filter(([hostKey]) => hostKey !== key && changed.has(hostKey))
+      .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    for (const [otherKey, drafts] of others) {
       if (drafts.size === 0) await this.#documents.delete(otherKey)
       else await this.#documents.set(otherKey, toDocument(drafts))
     }
