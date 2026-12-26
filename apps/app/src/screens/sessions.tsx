@@ -1,5 +1,5 @@
-// Design 0002 §7.6 (Sessions): `session.list` for the host, from the cache first; refresh on open
-// and on pull; new session. Narrow windows show it as a screen, wide ones as the sidebar beside
+// Design 0002 §7.6 (Sessions) and design 0004 §4 and §12.3: every session of the host, from the
+// cache first; refresh on open and on pull; a page at a time; new session. Narrow windows show it as a screen, wide ones as the sidebar beside
 // the open session (design 0003 §6.4 and §6.5).
 import type { HostSummary, SessionRow } from '@xolo/data'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -95,9 +95,13 @@ function useHostSessions({ host, onOpen }: SessionsProps) {
     create,
     createDisabled: !open || creating,
     more: loadingMore || moreFailed
-      ? { loading: loadingMore, failed: moreFailed, onRetry: () => { void sessionList.retryMore() } }
+      ? {
+          loading: loadingMore,
+          failed: moreFailed,
+          failure: 'Couldn’t load more sessions.',
+          onRetry: () => { void sessionList.retryMore() }
+        }
       : undefined,
-    /** A key that is no session's, a heading's, is ignored by the store. */
     reach: sessionList.reach,
     refresh: { refreshing, onRefresh: () => { void sessionList.refresh() } }
   }
@@ -140,6 +144,7 @@ export function SessionsScreen(props: SessionsProps) {
       list={{
         items,
         keyOf: item => item.key,
+        seenAs: item => 'row' in item ? item.key : undefined,
         render: item => {
           if ('heading' in item) return <SectionTitle title={item.heading} />
           const { row } = item

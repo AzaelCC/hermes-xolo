@@ -15,8 +15,10 @@ interface ScreenList<Item> {
   items: readonly Item[]
   keyOf(item: Item): string
   render(item: Item): ReactElement
-  /** The last item on screen that `keyOf` names, as the user scrolls. */
-  onLastVisible?(key: string): void
+  /** What `onLastVisible` calls an item; undefined for one it does not report, such as a heading. */
+  seenAs?(item: Item): string | undefined
+  /** The last item on screen that `seenAs` names, as the user scrolls. */
+  onLastVisible?(id: string): void
   /** Below the last item, always drawn. */
   footer?: ReactElement
 }
@@ -61,7 +63,7 @@ export function Screen<Item = never>({
   const [top, setTop] = useState(0)
 
   useRefreshShortcut(desktopRefresh)
-  const visible = useLastVisible<Item>(item => list?.keyOf(item), list?.onLastVisible)
+  const visible = useLastVisible<Item>(item => list?.seenAs?.(item), list?.onLastVisible)
   const refreshControl = !theme.desktop && refresh ? (
     <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh}
       tintColor={theme.colors.textTertiary} colors={[theme.colors.textTertiary]} />

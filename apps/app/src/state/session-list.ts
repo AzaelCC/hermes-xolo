@@ -8,6 +8,7 @@ import { isNotConnected, type Gateway } from './gateway'
 import { compareRows, readSessionList } from './session-row'
 import { createStore } from './store'
 import { readSessionAnswer } from '../transcript/answer'
+import { isRecord } from '../transcript/guards'
 
 export interface SessionListState {
   hostId?: HostId
@@ -31,9 +32,6 @@ export const LOAD_AHEAD_ROWS = 10
 export const CACHED_ROWS = 100
 
 const IDLE = { refreshing: false, failed: false, loadingMore: false, moreFailed: false }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 const nextCursor = (answer: unknown): string | null =>
   isRecord(answer) && typeof answer.next_cursor === 'string' && answer.next_cursor ? answer.next_cursor : null

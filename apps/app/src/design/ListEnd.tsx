@@ -7,14 +7,16 @@ export interface MoreRows {
   loading: boolean
   failed: boolean
   onRetry(): void
+  /** What the failure says, naming what the list holds. */
+  failure: string
 }
 
 /** What the end of a paged list says while its next page loads or after it failed (design 0004 §4.3). */
-export function ListEnd({ loading, failed, onRetry }: MoreRows) {
+export function ListEnd({ loading, failed, onRetry, failure }: MoreRows) {
   const styles = useStyles(makeStyles)
   if (failed) {
     return (
-      <Banner tone="danger" message="Couldn’t load more sessions.">
+      <Banner tone="danger" message={failure}>
         <Button title="Retry" onPress={onRetry} />
       </Banner>
     )

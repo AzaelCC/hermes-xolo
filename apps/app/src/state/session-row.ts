@@ -1,12 +1,10 @@
 // Design 0004 §4.1: one row of the session list, read defensively from either shape the host
 // returns, a `session.list` row or an `/api/sessions` row.
 import type { SessionRow } from '@xolo/data'
+import { isRecord } from '../transcript/guards'
 
 export const UNTITLED = 'Untitled session'
 const TITLE_FROM_PREVIEW_MAX = 80
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 /** Hermes Agent reports times in epoch seconds; the cache stores milliseconds. */
 function epochMs(value: unknown): number | undefined {

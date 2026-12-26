@@ -247,7 +247,8 @@ it('drops a page asked for before a newer reload', async () => {
   await list.refresh()
   await vi.waitFor(() => expect(ids(list)).toHaveLength(100))
   late.resolve({ scope: 'stored', sessions: [{ id: 'stale', last_active_at: 1 }], next_cursor: null })
-  await new Promise(resolve => setTimeout(resolve, 0))
+  // The store's own wait on this answer started first, so it has run by now.
+  await late.promise
   expect(ids(list)).not.toContain('stale')
 })
 
@@ -258,7 +259,7 @@ it('drops a page for a host no longer shown', async () => {
   list.reach('s49')
   list.show('another-host')
   late.resolve({ scope: 'stored', sessions: [{ id: 'stale' }], next_cursor: null })
-  await new Promise(resolve => setTimeout(resolve, 0))
+  await late.promise
   expect(list.getState()).toMatchObject({ hostId: 'another-host', loadingMore: false })
   expect(list.getState().rows).toBeUndefined()
 })

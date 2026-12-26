@@ -135,7 +135,7 @@ const storedFeed = ({ scope, cursor }: Record<string, unknown>) => {
 async function scrollTo(key: string) {
   let node = screen.getByRole('header', { name: 'Earlier' }).parent
   while (node && !node.props.onViewableItemsChanged) node = node.parent
-  await act(() => node?.props.onViewableItemsChanged({ viewableItems: [{ item: { key, id: key, session: {} } }], changed: [] }))
+  await act(() => node?.props.onViewableItemsChanged({ viewableItems: [{ item: { key, id: key, row: {}, session: {} } }], changed: [] }))
 }
 
 it.each([
