@@ -8,7 +8,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createAppApi, IndexedSecretStore, MemoryOfflineTranscriptBackend } from '@xolo/data'
+import { createAppApi, IndexedSecretStore } from '@xolo/data'
 import { serveAppApi, type AppApiHandler } from '@xolo/data/ipc'
 import { createHostFiles, type HostFiles, type HostId } from '@xolo/hermes-client/host'
 import { serveHostFiles, type HostFilesHandler } from '@xolo/hermes-client/ipc'
@@ -79,7 +79,7 @@ async function serveTrustedHalf(): Promise<void> {
     },
     // Linux's basic_text backend keeps secrets in memory only (design 0002 §4.2).
     secretsPersist: adapters.secrets.persists,
-    offline: new MemoryOfflineTranscriptBackend()
+    offline: adapters.offline
   })
 
   let handler: AppApiHandler | undefined
