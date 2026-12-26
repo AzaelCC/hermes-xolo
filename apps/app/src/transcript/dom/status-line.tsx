@@ -26,8 +26,11 @@ function Fret() {
 export function StatusLine({ turn }: { turn: TurnItem }) {
   const elapsed = useElapsed(turn.startedAt, true)
   return (
-    <div role="status" className="flex items-center gap-2.5 text-small text-tertiary">
-      <Fret />
+    <div role="status" className="flex items-start gap-2.5 text-small text-tertiary">
+      {/* Beside the first line when a long status or a large text size wraps it. */}
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <Fret />
+      </span>
       <p className="min-w-0">
         Working
         {/* Hidden from screen readers, so that a tick is not a change to announce (§10). */}
