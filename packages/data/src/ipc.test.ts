@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { HermesError, type AuthState, type HostId, type HostSessionAdapters } from '@xolo/hermes-client/host'
 import { FakeTransport, jsonResponse, MemorySecretStore } from '@xolo/hermes-client/testing'
 import { createAppApi, type AppApi } from './app-api'
+import { draftKey } from './drafts'
 import { DataError } from './errors'
 import type { HostDraft } from './hosts'
 import {
   createAppApiProxy, serveAppApi,
   type AppApiBridge, type AppApiHandler, type AppApiMethod
 } from './ipc'
-import type { InstallDocument, SessionListDocument } from './model'
+import { MAX_DRAFT_CHARS, type InstallDocument, type SessionListDocument } from './model'
 import { headerSecretKey, IndexedSecretStore, SECRET_HOST_INDEX, authSecretKey } from './secrets'
 import { countingRandom, createTestAppApi, MemoryDocumentStore } from './testing'
 
@@ -243,6 +244,52 @@ describe('AppApi over IPC', () => {
     expect(await kindOf(proxy.hosts.add(draft({ baseUrl: 'ftp://hermes.example' })))).toBe('invalidUrl')
     expect(await kindOf(proxy.hosts.remove('missing-host'))).toBe('unknownHost')
     expect(crossed.at(-1)).toEqual({ ok: false, error: { kind: 'unknownHost' } })
+  })
+
+  it('stores drafts through the bridge and carries tooLarge both ways', async () => {
+    const main = mainApi()
+    const { proxy, raw, crossed } = wire(main.api)
+    const id = await proxy.hosts.add(draft())
+
+    expect(await proxy.drafts.get(id, 's-1')).toBeUndefined()
+    await proxy.drafts.set(id, 's-1', 'hello')
+    expect(await proxy.drafts.get(id, 's-1')).toBe('hello')
+    await proxy.drafts.delete(id, 's-1')
+    expect(await proxy.drafts.get(id, 's-1')).toBeUndefined()
+
+    const error = await proxy.drafts.set(id, 's-1', 'x'.repeat(MAX_DRAFT_CHARS + 1))
+      .catch((caught: unknown) => caught)
+    expect(error).toEqual(new DataError('tooLarge'))
+    expect((error as DataError).message).toBe('This draft is too long to keep on the device.')
+    expect(crossed.at(-1)).toEqual({ ok: false, error: { kind: 'tooLarge' } })
+    expect(await proxy.drafts.get(id, 's-1')).toBeUndefined()
+    expect(await raw('drafts.set', [id, 's-1', 'x'.repeat(MAX_DRAFT_CHARS + 1)]))
+      .toEqual({ ok: false, error: { kind: 'tooLarge' } })
+  })
+
+  it('refuses malformed draft calls before they reach the store', async () => {
+    const main = mainApi()
+    const id = await main.api.hosts.add(draft())
+    const set = vi.spyOn(main.api.drafts, 'set')
+    const { raw, proxy } = wire(main.api)
+
+    for (const args of [
+      [id, '', 'text'],
+      [id, 's'.repeat(257), 'text'],
+      [id, 7, 'text'],
+      [id, 's-1', 7],
+      [7, 's-1', 'text']
+    ]) {
+      expect(await raw('drafts.set', args)).toEqual({ ok: false, error: { kind: 'ipc' } })
+    }
+    expect(await raw('drafts.get', [id])).toEqual({ ok: false, error: { kind: 'ipc' } })
+    expect(await raw('drafts.delete', [id, ''])).toEqual({ ok: false, error: { kind: 'ipc' } })
+    expect(set).not.toHaveBeenCalled()
+
+    expect(await kindOf(proxy.drafts.get('missing-host', 's-1'))).toBe('unknownHost')
+    main.documents.values.set(draftKey(id), '{')
+    expect(await proxy.drafts.get(id, 's-1')).toBeUndefined()
+    expect(await kindOf(proxy.drafts.set(id, 's-1', 'text'))).toBe('unreadable')
   })
 
   it('reports any other failure in main as storage, without its message', async () => {

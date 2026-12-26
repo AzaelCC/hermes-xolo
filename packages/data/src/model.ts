@@ -46,6 +46,14 @@ export interface SessionListDocument {
 
 export interface InstallDocument { schema: 1; installId: string; createdAt: number }
 
+export interface DraftEntry { text: string; updatedAt: number }
+
+export interface DraftsDocument { schema: 1; drafts: Record<string, DraftEntry> }
+
+export const MAX_DRAFT_CHARS = 50_000
+export const MAX_DRAFT_BYTES_PER_HOST = 512 * 1024
+export const MAX_DRAFT_BYTES_TOTAL = 2 * 1024 * 1024
+
 const timestamp = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
 const optionalString = (value: unknown): boolean => value === undefined || typeof value === 'string'
@@ -85,10 +93,20 @@ export const installSchema: DocumentSchema<InstallDocument> = {
     typeof value.installId === 'string' && value.installId !== '' && timestamp(value.createdAt)
 }
 
+const isDraftEntry = (value: unknown): value is DraftEntry =>
+  isRecord(value) && typeof value.text === 'string' && timestamp(value.updatedAt)
+
+export const draftsSchema: DocumentSchema<DraftsDocument> = {
+  version: 1,
+  isValid: (value): value is DraftsDocument => isRecord(value) && value.schema === 1 &&
+    isRecord(value.drafts) && Object.values(value.drafts).every(isDraftEntry)
+}
+
 export function schemaForDocument(key: string): DocumentSchema<unknown> {
   if (key === 'hosts') return hostsSchema
   if (key === INSTALL_DOCUMENT_KEY) return installSchema
   if (key.startsWith('sessions.') && key.length > 'sessions.'.length) return sessionListSchema
+  if (key.startsWith('drafts.') && key.length > 'drafts.'.length) return draftsSchema
   // Unknown keys cannot be interpreted or overwritten by this version of the app.
   return { version: 1, isValid: (_value): _value is never => false }
 }

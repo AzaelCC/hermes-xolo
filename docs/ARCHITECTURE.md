@@ -186,7 +186,8 @@ missing header value from an unknown host.
 
 `@xolo/data` builds the trusted `AppApi` from a `DocumentStore`, an `IndexedSecretStore` and the
 platform's host-session adapters. `HostRepository` owns saved host settings, and `SessionCache`
-shares its write queue so a late refresh cannot restore a removed host's list. Calls through
+shares its write queue so a late refresh cannot restore a removed host's list. `DraftStore` keeps
+one bounded draft per session in `drafts.<hostId>` on the same queue. Calls through
 `AppApi.host(id)` create a `HostSession` on first use. `AppApi` forwards its auth changes with the
 host ID. Mobile calls this API directly. Electron main serves it through `@xolo/data/ipc`.
 Dependencies point downward, and lint enforces platform-free code in `packages/`.
@@ -195,7 +196,7 @@ Dependencies point downward, and lint enforces platform-free code in `packages/`
 |---|---|---|
 | `@xolo/hermes-vendored` | Hermes Agent's `gateway-contract.generated.ts`, `json-rpc-channel.ts`, `json-rpc-gateway.ts` and `gateway-events.ts`, and the `gateway-liveness-policy.ts`, `user-device.ts` and `websocket-url.ts` they import, unchanged, with Hermes Agent's tests for them | [ADR 0006](adr/0006-vendor-hermes-typescript.md) |
 | `@xolo/hermes-client` | Host configuration, the cleartext gate, sign-in, credentials, ticket minting, `GatewayConnection` (reconnect and resync), the desktop IPC split | [0001](design/0001-hermes-client.md) |
-| `@xolo/data` | Stored documents (hosts, session cache), the secret key index, `HostRepository`, `SessionCache`, `AppApi` | [0002 §3–§6](design/0002-device-data-and-first-app.md) |
+| `@xolo/data` | Stored documents (hosts, session cache, drafts), the secret key index, `HostRepository`, `SessionCache`, `DraftStore`, `AppApi` | [0002 §3–§6](design/0002-device-data-and-first-app.md), [0004 §10](design/0004-sessions-and-history.md#10-drafts-r20) |
 | `@xolo/app` | Every screen and store; the mobile adapters and native modules | [0002 §7](design/0002-device-data-and-first-app.md#7-the-first-app) |
 | `@xolo/desktop` | Electron main and preload; the desktop adapters | [0001 §7](design/0001-hermes-client.md#7-desktop-two-processes), [0002 §7.2](design/0002-device-data-and-first-app.md#72-platform-adapters) |
 
@@ -319,6 +320,10 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
 - Versioned JSON documents hold the install marker, host settings and each host's latest session
   list. Mobile uses `expo-sqlite/kv-store`. Electron main serialises writes and atomically
   replaces `userData/data.json`. Transcripts are loaded from the host.
+- `DraftStore` keeps one draft per session in the `drafts.<hostId>` document, sharing the hosts
+  document's queue. A draft holds at most 50,000 characters; past 512 KiB for a host or 2 MiB in
+  all, the oldest `updatedAt` drafts are evicted first, never the one being written. An unreadable
+  or newer drafts document is never overwritten (design 0004 §10).
 - `IndexedSecretStore` stores host IDs under `xolo.hosts` before writing credentials or any of a
   host's eight custom header values. Secret operations share a queue. After a reinstall, the
   first secret access finds the absent install marker, removes indexed keys that survived and
