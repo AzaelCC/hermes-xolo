@@ -10,8 +10,8 @@ export type HermesErrorDetail =
   | { kind: 'unauthorized' } // 401 other than session_expired
   | { kind: 'sessionExpired' } // must sign in again (§4)
   | { kind: 'rateLimited'; retryAfterMs?: number } // 429
-  | { kind: 'server'; status: number } // 5xx
-  | { kind: 'unexpected'; status: number } // other 4xx, and anything else that is not 2xx
+  | { kind: 'server'; status: number; code?: string } // 5xx
+  | { kind: 'unexpected'; status: number; code?: string } // other 4xx, and anything else that is not 2xx
   | { kind: 'malformed'; detail: string } // body did not parse or lacked a field
   | { kind: 'notConnected' } // gateway call while not open (§6)
   | { kind: 'rpc'; code: number; message: string } // the gateway answered a call with an error

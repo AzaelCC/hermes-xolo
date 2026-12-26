@@ -310,3 +310,26 @@ it('does not ask for a page while the connection is down', async () => {
   expect(fake.request).not.toHaveBeenCalled()
   expect(list.getState()).toMatchObject({ loadingMore: false, moreFailed: false })
 })
+
+it('ignores row updates meant for another host’s list', async () => {
+  const { api, list, platform } = setup()
+  api.sessions.cached.mockImplementation(async hostId => hostId === 'another-host'
+    ? { schema: 2, fetchedAt: 1, archived: [], sessions: [row('other-row', 10)] }
+    : undefined)
+  list.show(testHost.id)
+  const fake = platform.latest()
+  fake.answer('session.list', () => ({ sessions: [{ id: 'row-a', title: 'A', last_active_at: 10 }] }))
+  fake.open()
+  await vi.waitFor(() => expect(list.getState().source).toBe('host'))
+  await vi.waitFor(() => expect(list.getState().refreshing).toBe(false))
+
+  list.show('another-host')
+  await vi.waitFor(() => expect(list.getState().source).toBe('cache'))
+  const before = list.getState().rows
+  expect(before).toEqual([row('other-row', 10)])
+
+  list.applyRow(testHost.id, row('renamed', 20))
+  expect(list.getState().rows).toEqual(before)
+  list.removeRow(testHost.id, 'other-row')
+  expect(list.getState().rows).toEqual(before)
+})

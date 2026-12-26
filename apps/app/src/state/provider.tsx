@@ -1,4 +1,4 @@
-import type { AppApi } from '@xolo/data'
+import type { AppApi, HostSummary } from '@xolo/data'
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react'
 import { createAuthStore } from './auth'
 import { createConnectionsStore } from './connections'
@@ -6,6 +6,7 @@ import type { GatewayFactory } from './gateway'
 import { createHostsStore } from './hosts'
 import { createLifecycle, type Lifecycle } from './lifecycle'
 import { createSessionStore } from './session'
+import { createSessionActions, type SessionActions } from './session-actions'
 import { createSessionListStore } from './session-list'
 
 /** What the stores need from the platform: src/runtime/platform(.native).ts, or fakes in tests. */
@@ -18,12 +19,24 @@ export interface StoresPlatform {
 
 function createStores(api: AppApi, platform: StoresPlatform) {
   const connections = createConnectionsStore(api, platform.buildGateway)
+  const sessionList = createSessionListStore(api, connections, { randomId: platform.randomId })
+  const actions = new Map<string, { identity: string; bound: SessionActions }>()
+  /** The actions bound to one host; the same object for the same host identity. */
+  function sessionActions(host: HostSummary): SessionActions {
+    const identity = JSON.stringify([host.displayName, host.profile ?? null])
+    const cached = actions.get(host.id)
+    if (cached?.identity === identity) return cached.bound
+    const bound = createSessionActions(api, connections, sessionList, host, { randomId: platform.randomId })
+    actions.set(host.id, { identity, bound })
+    return bound
+  }
   return {
     auth: createAuthStore(api),
     connections,
     hosts: createHostsStore(api),
     session: createSessionStore(connections, { randomId: platform.randomId }),
-    sessionList: createSessionListStore(api, connections, { randomId: platform.randomId })
+    sessionActions,
+    sessionList
   }
 }
 

@@ -82,7 +82,7 @@ async function dispatch(session: HostApi, method: unknown, args: unknown[]): Pro
     case 'request': {
       const [verb, path, body] = args
       if (args.length < 2 || args.length > 3 || typeof path !== 'string'
-        || (verb !== 'GET' && verb !== 'POST' && verb !== 'PUT' && verb !== 'DELETE')) throw invalidCall()
+        || (verb !== 'GET' && verb !== 'POST' && verb !== 'PUT' && verb !== 'PATCH' && verb !== 'DELETE')) throw invalidCall()
       return session.request(verb, path, body)
     }
     default:
@@ -127,7 +127,8 @@ function readErrorDetail(value: unknown): HermesErrorDetail {
     case 'server':
     case 'unexpected':
       if (typeof value.status === 'number' && Number.isFinite(value.status)) {
-        return { kind: value.kind, status: value.status }
+        if (value.code === undefined) return { kind: value.kind, status: value.status }
+        if (typeof value.code === 'string') return { kind: value.kind, status: value.status, code: value.code }
       }
       break
     case 'malformed':
