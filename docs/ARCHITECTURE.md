@@ -68,20 +68,60 @@ host and Edit host share one form, prefilled from `HostSummary` when editing; it
 header values, so a save replaces them all and needs each value entered again. When a stored header
 value is gone, Hosts, Sign in and Sessions say so and offer Edit host instead of a generic error.
 
-`apps/app/src/design/` provides the shared tokens and live system theme, including CSS variables and
-keyboard focus styles for Electron ([design 0003](design/0003-design-language.md#5-styling-approach)).
-Android reports font-scale changes through a local Expo module so the open screen can stay mounted.
-The module also converts scaled line heights to layout sizes for the composer.
-`apps/app/src/design/` also exports shared bars, controls, banners and decorative SVG icons
-([design 0003](design/0003-design-language.md#6-components)). The mark is one of them: the
-maintainer's drawing traced to `apps/app/assets/mark.svg`, drawn tinted with the text colour, and
-`pnpm icons:render` makes the app icon, splash and window icon PNGs from that vector
-([design 0003](design/0003-design-language.md#33-the-mexica-nod)).
-`ActionSheet`, `Menu` and `Dialog` are its layers: each draws into a platform `ModalLayer`, a native
-`Modal` on a phone and a portal on the web that makes the rest of the page `inert`, wraps Tab and
-gives focus back to the opener. What an item does is the screen's; the component closes and calls
-`onSelect`
-([design 0003](design/0003-design-language.md#68-sheet-dialog-and-menu)).
+`apps/app/src/design/` is the design module. `tokens.ts` holds the palette, the colour roles for
+light and dark, and the type, space, radius, elevation, motion and layout scales; `ThemeProvider`
+at the root follows the system's colour scheme, font scale and reduce-motion setting without
+remounting the screen, and components read it through `useTheme()` and `useStyles()`. On the web
+the provider writes the `--xolo-*` CSS variables and `color-scheme` to the document, and
+`desktop.css` draws the focus ring and reduce-motion rules
+([design 0003 §5](design/0003-design-language.md#5-styling-approach)). [ADR 0007](adr/0007-styling-approach.md)
+decides the approach: `StyleSheet` with the typed theme for screens, and Tailwind on the same
+tokens for the DOM transcript. [DESIGN.md](DESIGN.md) holds the rules every screen keeps. A
+contrast test checks every role pair of [design 0003 §4.3](design/0003-design-language.md#43-contrast)
+in both schemes, and an ESLint rule fails on a colour literal outside `src/design/`.
+
+On Android, `apps/app/modules/font-scale` is a local Expo module (`XoloFontScale`) that listens for
+the system font-scale configuration change, so the open screen stays mounted when the text size
+changes; `withLiveFontScale` adds `fontScale` to the main activity's `configChanges`. The module
+also converts a line height from sp to dp through Android's scaling curve for the composer's height
+limits ([design 0003 §5.1](design/0003-design-language.md#51-the-theme)). iOS reads the scale from
+`useWindowDimensions().fontScale`, and the transcript sets its root font size from it; desktop
+keeps the font scale at 1.
+
+`apps/app/src/design/` also exports the components screens are built from: `Screen`, `Text`,
+`Button`, `IconButton`, `TextField`, `SwitchRow`, `ListRow`, `Sidebar`, `Composer`, `Banner`,
+`Notice`, `EmptyState`, `ConnectionBar`, `Mark`, `Icon` and `Fret`
+([design 0003 §6](design/0003-design-language.md#6-components)). `Icon` draws the line icons and
+`Fret` the stepped fret on `react-native-svg`. The mark is the maintainer's drawing traced to
+`apps/app/assets/mark.svg`, drawn tinted with the text colour, and `pnpm icons:render` makes the
+app icon, launch screen and window icon PNGs from that vector
+([design 0003 §3.3](design/0003-design-language.md#33-the-mexica-nod)).
+
+`ActionSheet`, `Menu` and `Dialog` are the overlay components: each draws over an internal `Overlay`
+in a platform `ModalLayer`, a native `Modal` on a phone and a portal on the web that makes the rest
+of the page `inert`, wraps Tab and gives focus back to the opener. A sheet is a bottom sheet on a
+phone and a dialog from 768 dp and on desktop; `Dialog` takes `phoneSheet` to be a bottom sheet on a
+phone for a field. A `Menu` opens at its anchor and flips above it when it would leave the screen,
+with arrow keys, Home, End, Space, Enter and Escape. What an item does is the screen's; the
+component closes and calls `onSelect`
+([design 0003 §6.8](design/0003-design-language.md#68-sheet-dialog-and-menu)).
+
+`apps/app/src/demo/` is an in-memory demo host, off unless `EXPO_PUBLIC_XOLO_DEMO=1` is set at
+bundle time and reached only from `app/_layout.tsx`. It gives one signed-in host ("Studio Mac"),
+120 stored sessions and 8 archived ones, a scripted turn and file fixtures, answering in Hermes
+Agent's shapes over an in-memory `AppApi` and gateway with no network and no secrets. It lets
+screens be checked without a Hermes Agent; [DESIGN.md › Checking your screen](DESIGN.md#checking-your-screen)
+has the commands.
+
+The Electron keyboard walk is `apps/desktop/scripts/keyboard-walk.mjs`
+(`pnpm --filter @xolo/desktop keyboard-walk <route>…`). It builds the web renderer on the demo host
+and starts Electron with `XOLO_KEYBOARD_WALK` naming the routes. Main's driver opens each route,
+attaches the Chrome DevTools Protocol, presses Tab and records every stop's element, accessible
+name and focus indicator — the 2 px ring, or a text field's focus edge — against its resting style.
+It prints the report and exits non-zero when a route has no stops or a stop has no name or no
+indicator. Without the variable main starts the app as usual and the debugger never attaches
+([design 0003 §7.4](design/0003-design-language.md#74-keyboard-and-focus-on-desktop),
+[§10](design/0003-design-language.md#10-testing)).
 
 Sessions shows cached rows first, then refreshes from the host. If the gateway returns a live
 list, the app also requests stored conversations, merges by session ID and caches the latest 50.
