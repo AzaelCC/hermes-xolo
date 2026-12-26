@@ -35,7 +35,7 @@ export function StatusLine({ turn }: { turn: TurnItem }) {
         Working
         {/* Hidden from screen readers, so that a tick is not a change to announce (§10). */}
         {elapsed !== undefined && <span aria-hidden="true"> · {formatDuration(elapsed)}</span>}
-        {turn.status && <span> · {turn.status.text}</span>}
+        {turn.status?.text && <span> · {turn.status.text}</span>}
       </p>
     </div>
   )

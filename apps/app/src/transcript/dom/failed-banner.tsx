@@ -1,8 +1,8 @@
 import { useContext, useState } from 'react'
 import type { TurnError } from '../model'
+import { ACTION } from './action-style'
 import { Glyph } from './glyph'
 import { RowContext } from './row-state'
-import { ACTION } from './tool-part'
 
 /** A failed turn's end: the host's message as it is, with none of Xolo's wording (§4.3, §6.12). */
 export function FailedBanner({ error }: { error: TurnError | undefined }) {

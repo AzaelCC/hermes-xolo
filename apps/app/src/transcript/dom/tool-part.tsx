@@ -1,6 +1,7 @@
 import { useContext, useState, type ReactNode } from 'react'
 import type { IconPathName } from '../../design/icon-paths'
 import type { ToolKind, ToolPart as Part } from '../model'
+import { ACTION } from './action-style'
 import { Glyph, Spinner } from './glyph'
 import { DelegatedTasks } from './delegated-tasks'
 import { RowContext, useOpen } from './row-state'
@@ -19,8 +20,6 @@ const GLYPHS: Readonly<Record<ToolKind, IconPathName>> = {
 }
 
 const BLOCK = 'm-0 max-w-full overflow-x-auto rounded-chip bg-code-surface px-3 py-2.5 font-mono text-code text-primary-text'
-export const ACTION =
-  'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-3 text-small font-medium text-link pointer-coarse:min-h-11'
 
 /** A block that scrolls sideways, reachable with the keyboard and named for it. */
 function Block({ label, className = BLOCK, children }: { label: string; className?: string; children: ReactNode }) {

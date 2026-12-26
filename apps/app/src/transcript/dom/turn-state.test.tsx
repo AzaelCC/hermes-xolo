@@ -116,6 +116,13 @@ it('counts the running turn each second in a status region that announces no sec
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('adds no separator for a status with no text', async () => {
+  vi.useFakeTimers({ now: 1_000 })
+  const running = turnAfter([[0, start], [0, { type: 'status.update', payload: { kind: 'status', text: '' } }]])
+  const view = await render(<TurnItem item={running.turn} />)
+  expect(view.textOf(view.role('status')[0]!)).toBe('Working · 1 s')
+})
+
 const HOST_MESSAGE = 'Rate limit reached for **claude** (429).\n  Try again in about a minute.'
 
 it('ends a failed turn with the host’s message as it is, over unfolded tool rows', async () => {
