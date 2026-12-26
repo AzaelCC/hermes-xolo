@@ -116,6 +116,12 @@ sidebar, grouped into Today and Earlier with the open session marked; the narrow
 of rows. Both load, refresh and create sessions through the same hook.
 [Screen design](design/0002-device-data-and-first-app.md#76-screens)
 
+A turn's thinking is a disclosure on the same rail, open while it streams. A running turn ends with
+the status line, whose seconds are hidden from screen readers so that a tick announces nothing, and
+a failed one with a banner holding the host's message as sent. A plugin card draws its text as
+plain text, never Markdown ([design 0005
+§6.10–§6.14](design/0005-transcript.md#610-thinking-r32)).
+
 A tool call is a row on the turn's rail that opens in place to its arguments, diff and output, and a
 completed turn folds its rows into one chip. What is open is kept above the virtual rows, keyed by
 part and turn id, so it survives a row scrolling away and a repaint ([design
