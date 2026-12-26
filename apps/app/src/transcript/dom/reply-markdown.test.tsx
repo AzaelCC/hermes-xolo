@@ -145,3 +145,12 @@ it('aligns a column as its delimiter row says', () => {
 it('keeps a trailing marker inside a code block that is still streaming', () => {
   expect(visible(html('```\na = b *', { streaming: true }))).toContain('a = b *')
 })
+
+it.each([
+  ['```', '~~~'],
+  ['````', '```']
+])('keeps code after a line that does not close a %s fence', (fence, line) => {
+  const seen = visible(html(`${fence}\n${line}\ncost=$5 *`, { streaming: true }))
+  expect(seen).toContain('cost=$5 *')
+  expect(seen).not.toContain('\\$')
+})

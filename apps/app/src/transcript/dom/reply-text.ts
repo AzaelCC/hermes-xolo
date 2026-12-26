@@ -1,17 +1,29 @@
 // What is done to a reply's Markdown before it is parsed (design 0005 §6.2).
 
-/** A fenced block, closed or still open. */
-const FENCE = /^[ \t]*(?:```|~~~)[\s\S]*?(?:^[ \t]*(?:```|~~~)|(?![\s\S]))/.source
+/**
+ * A fenced block, closed or still open. Only a line of the same character, at least as long as the
+ * opener, closes it.
+ */
+const FENCE = /^[ \t]*(?<fence>`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\k<fence>[`~]*[ \t]*$|(?![\s\S]))/.source
 
-// Both capturing, so what they match is odd-indexed in a split.
-const FENCES = new RegExp(`(${FENCE})`, 'm')
+const FENCES = new RegExp(FENCE, 'gm')
 /** Where a `$` is never a price or math: code, and a bare URL, which an escape would break. */
-const KEPT = new RegExp(`(${FENCE}|\`[^\`\\n]+\`|https?:\\/\\/[^\\s<>()]+)`, 'm')
+const KEPT = new RegExp(`${FENCE}|\`[^\`\\n]+\`|https?:\\/\\/[^\\s<>()]+`, 'gm')
+
+/** `text` cut at each match of `pattern`: the matches are the odd-indexed parts. */
+function splitAt(text: string, pattern: RegExp): string[] {
+  const parts: string[] = []
+  let end = 0
+  for (const match of text.matchAll(pattern)) {
+    parts.push(text.slice(end, match.index), match[0])
+    end = match.index + match[0].length
+  }
+  return [...parts, text.slice(end)]
+}
 
 /** Keeps prices such as `$5 and $10` from pairing into math. */
 export function escapeCurrency(markdown: string): string {
-  return markdown
-    .split(KEPT)
+  return splitAt(markdown, KEPT)
     .map((segment, index) => (index % 2 === 1 ? segment : escapeCurrencyDollarsPreservingMath(segment)))
     .join('')
 }
@@ -29,7 +41,7 @@ const PARTIAL_FENCE = /(?<=\n[ \t>]*)(?:`{1,2}|~{1,2})$/
 export function holdBackUnfinished(markdown: string): string {
   // Split on the fences, the last part is what follows them: empty while one is still open. In
   // code a marker is code, all but the first backticks of the line that will close the fence.
-  const inFence = markdown.split(FENCES).at(-1) === ''
+  const inFence = splitAt(markdown, FENCES).at(-1) === ''
   return holdBackHalfTable(markdown.replace(inFence ? PARTIAL_FENCE : DANGLING_MARKER, ''))
 }
 
@@ -39,7 +51,7 @@ export function holdBackUnfinished(markdown: string): string {
  * streamdown runs for the rest of the unfinished syntax, leaves them.
  */
 function holdBackHalfTable(markdown: string): string {
-  const parts = markdown.split(FENCES)
+  const parts = splitAt(markdown, FENCES)
   const tail = parts.at(-1) ?? ''
   const lines = tail.split('\n')
   // The block still being written: the lines after the last blank one.
