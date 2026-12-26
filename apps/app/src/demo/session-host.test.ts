@@ -185,6 +185,114 @@ it('serves the archived filter and one row in the REST shapes', () => {
   })
 })
 
+it('serves session.transcript pages, oldest or latest, and refuses bad cursors and params', () => {
+  const host = createHost()
+
+  const newest = host.transcript({ session_id: 's8', order: 'latest', limit: 1 }) as {
+    session_id: string
+    rows: Array<Record<string, unknown>>
+    next_cursor: string | null
+    reset: boolean
+  }
+  expect(newest).toMatchObject({
+    session_id: 's8',
+    reset: false,
+    next_cursor: expect.any(String),
+    rows: [{ row_id: 2, row_kind: 'message', role: 'assistant' }]
+  })
+  const olderRow = host.transcript({
+    session_id: 's8',
+    order: 'latest',
+    limit: 1,
+    cursor: newest.next_cursor
+  }) as { rows: Array<Record<string, unknown>>; next_cursor: string | null }
+  expect(olderRow).toMatchObject({
+    next_cursor: null,
+    rows: [{ row_id: 1, row_kind: 'message', role: 'user' }]
+  })
+
+  const forward = host.transcript({ session_id: 's8', order: 'oldest', limit: 1 }) as {
+    rows: Array<Record<string, unknown>>
+    next_cursor: string | null
+  }
+  expect(forward).toMatchObject({ next_cursor: expect.any(String), rows: [{ row_id: 1 }] })
+  const forwardNext = host.transcript({
+    session_id: 's8',
+    order: 'oldest',
+    limit: 1,
+    cursor: forward.next_cursor
+  }) as { rows: Array<Record<string, unknown>>; next_cursor: string | null }
+  expect(forwardNext).toMatchObject({ next_cursor: expect.any(String), rows: [{ row_id: 2 }] })
+  const caughtUp = host.transcript({
+    session_id: 's8',
+    order: 'oldest',
+    limit: 1,
+    cursor: forwardNext.next_cursor
+  }) as { rows: Array<Record<string, unknown>>; next_cursor: string | null }
+  expect(caughtUp.rows).toEqual([])
+  expect(caughtUp.next_cursor).toEqual(expect.any(String))
+
+  // A cursor belongs to one session and one order.
+  expect(() =>
+    host.transcript({ session_id: 's9', order: 'latest', limit: 1, cursor: newest.next_cursor })
+  ).toThrow(HermesError)
+  expect(() =>
+    host.transcript({ session_id: 's8', order: 'oldest', limit: 1, cursor: newest.next_cursor })
+  ).toThrow(HermesError)
+  expect(() => host.transcript({ session_id: 's8', limit: 0 })).toThrow(HermesError)
+  expect(() => host.transcript({ session_id: 's8', limit: 501 })).toThrow(HermesError)
+  expect(() => host.transcript({ session_id: 's8', bogus: true })).toThrow(HermesError)
+
+  const missing = (() => {
+    try {
+      host.transcript({ session_id: 'missing', order: 'latest' })
+      return undefined
+    } catch (error) {
+      return error
+    }
+  })()
+  expect(missing).toMatchObject({ detail: { kind: 'rpc', code: 4001, message: 'not_found' } })
+  // The cursor is checked before the session lookup, as the host does.
+  const badCursor = (() => {
+    try {
+      host.transcript({ session_id: 'missing', order: 'latest', cursor: 'not a cursor' })
+      return undefined
+    } catch (error) {
+      return error
+    }
+  })()
+  expect(badCursor).toMatchObject({
+    detail: { kind: 'rpc', code: 4001, message: 'invalid_params' }
+  })
+
+  expect(
+    host.transcript({ session_id: 's8', subagent_id: 'child-1', order: 'latest' })
+  ).toEqual({
+    session_id: 's8',
+    rows: [],
+    next_cursor: null,
+    reset: false,
+    subagent_id: 'child-1',
+    available: false
+  })
+
+  // A latest cursor names an absolute page edge, so rows appended at the end do not shift it.
+  const growing = host.find('s8')
+  expect(growing).toBeDefined()
+  const newestFirst = host.transcript({ session_id: 's8', order: 'latest', limit: 1 }) as {
+    next_cursor: string | null
+  }
+  growing?.transcript.push({ role: 'assistant', text: 'A later reply.', row_id: 3, timestamp: 0 })
+  expect(
+    host.transcript({
+      session_id: 's8',
+      order: 'latest',
+      limit: 1,
+      cursor: newestFirst.next_cursor
+    })
+  ).toMatchObject({ rows: [{ row_id: 1 }], next_cursor: null })
+})
+
 it('reports one working and one waiting session on session.active_list', () => {
   const host = createHost()
   const answer = host.activeList({}) as {

@@ -208,6 +208,7 @@ A unit test (§10.1) computes every pair below with WCAG 2.2's formula, in both 
 | `textAccent` (chip glyphs) | `surfaceTool` | 3 |
 | `textOnAccent` | `accentFill`, `accentFillPressed` | 4.5 |
 | `dangerText`, `warningText` | `canvas`, their own surface, `surfaceRaised` | 4.5 |
+| `dangerText` (a failed step's chip glyph) | `surfaceTool` | 3 |
 | `borderControl`, `accentFill` | `canvas`, `surfaceSubtle`, `surfaceRaised` | 3 |
 | `focusRing` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool`, `dangerSurface`, `warningSurface`, `diffAddedSurface` | 3 |
 

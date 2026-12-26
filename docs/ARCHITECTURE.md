@@ -150,6 +150,12 @@ sidebar, grouped into Today and Earlier with the open session marked; the narrow
 of rows. Both load, refresh and create sessions through the same hook.
 [Screen design](design/0002-device-data-and-first-app.md#76-screens)
 
+A tool call is a row on the turn's rail that opens in place to its arguments, diff and output, and a
+completed turn folds its rows into one chip. What is open is kept above the virtual rows, keyed by
+part and turn id, so it survives a row scrolling away and a repaint ([design
+0005 §6.8](design/0005-transcript.md#68-tool-rows-and-the-fold-r29-r30)). The line icons' path data is
+in `design/icon-paths.ts`, shared by the React Native icons and the transcript's inline SVG.
+
 | Platform | How it runs |
 |---|---|
 | iPhone, iPad, Android | An Expo React Native app on the Hermes engine, as Expo dev builds (not Expo Go: sign-in needs a native module of our own) |
