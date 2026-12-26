@@ -624,6 +624,14 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
     const rawCursor = params.cursor ?? null
     if (rawCursor !== null && typeof rawCursor !== 'string') throw invalidParams()
 
+    const binding = JSON.stringify(['transcript', sessionId, subagentId, order])
+    let pageEdge: number | undefined
+    if (rawCursor !== null) {
+      const decoded = decodeCursor(rawCursor, binding)
+      if (decoded === undefined) throw invalidParams()
+      pageEdge = decoded
+    }
+
     const row = sessions.get(sessionId)
     if (!row) throw notFound()
     if (subagentId !== null) {
@@ -637,41 +645,35 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
         available: false
       }
     }
-
-    const binding = JSON.stringify(['transcript', sessionId, order])
-    let offset = 0
-    if (rawCursor !== null) {
-      const decoded = decodeCursor(rawCursor, binding)
-      if (decoded === undefined) throw invalidParams()
-      offset = decoded
-    }
     const stored = row.transcript.map(message =>
       message.row_kind === undefined ? { ...message, row_kind: 'message' } : message
     )
 
     if (order === 'latest') {
       // Pages run back from the newest row, `limit` rows at a time, with boundaries wherever the
-      // count lands: a page can start inside a turn, as the host's can.
-      const end = stored.length - offset
-      if (end <= 0) {
-        return { session_id: sessionId, rows: [], next_cursor: null, reset: false }
-      }
+      // count lands: a page can start inside a turn, as the host's can. The cursor is the index
+      // of the next older page's last row, so rows added at the end do not shift it.
+      const end = pageEdge === undefined ? stored.length : Math.min(pageEdge, stored.length)
       const start = Math.max(0, end - limit)
       const page = stored.slice(start, end)
+      if (page.length === 0) {
+        return { session_id: sessionId, rows: [], next_cursor: null, reset: false }
+      }
       return {
         session_id: sessionId,
         rows: page,
-        next_cursor: start === 0 ? null : encodeCursor(offset + page.length, binding),
+        next_cursor: start === 0 ? null : encodeCursor(start, binding),
         reset: false
       }
     }
 
-    const page = stored.slice(offset, offset + limit)
+    const start = pageEdge ?? 0
+    const page = stored.slice(start, start + limit)
     // Oldest order keeps a cursor at the end for polling, as the host does.
     return {
       session_id: sessionId,
       rows: page,
-      next_cursor: encodeCursor(offset + page.length, binding),
+      next_cursor: encodeCursor(start + page.length, binding),
       reset: false
     }
   }
