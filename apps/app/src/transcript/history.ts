@@ -36,6 +36,16 @@ const REFUSED_NOTICE = "A message was refused by the model's safety filter."
 // turn.
 const HUMAN_USER_KINDS = new Set(['skill_invocation', 'steer'])
 
+/**
+ * Whether a stored row is a human user message: it takes a user ordinal and anchors a turn.
+ * Synthetic user rows (notices, plugin scaffolding) do neither (design 0005 §3.1, §11.1).
+ */
+export function isHumanUserRow(row: TranscriptMessage): boolean {
+  if (row.role !== 'user') return false
+  const displayKind = typeof row.display_kind === 'string' ? row.display_kind : undefined
+  return displayKind === undefined || HUMAN_USER_KINDS.has(displayKind)
+}
+
 function stringField(record: Record<string, unknown> | undefined, key: string): string | undefined {
   const value = record?.[key]
   return typeof value === 'string' && value !== '' ? value : undefined
@@ -217,9 +227,8 @@ export function itemsFromHistory(
       case 'user': {
         // Untagged, /steer and /skill rows are the human messages; every other display_kind is a
         // synthetic row that takes no user ordinal (session_rules/turns.py, `user_originated_turn_view`).
-        const human = displayKind === undefined || HUMAN_USER_KINDS.has(displayKind)
-        if (!human) {
-          const notice = machineUserNotice(displayKind, metadata)
+        if (!isHumanUserRow(row)) {
+          const notice = displayKind === undefined ? undefined : machineUserNotice(displayKind, metadata)
           if (notice !== undefined) addNotice(notice)
           // A synthetic row still ends whatever was above it: the host's next turn is new.
           else openTurn = undefined
