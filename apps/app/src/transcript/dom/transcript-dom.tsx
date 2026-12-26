@@ -3,11 +3,12 @@
 import './transcript.css'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { DOMProps } from 'expo/dom'
-import { useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CssVariables } from '../../design/css-variables'
 import { space } from '../../design/tokens'
 import type { TranscriptFeed } from '../feed'
 import type { TranscriptHost } from './host'
+import { createOpenStore, RowContext } from './row-state'
 import { TranscriptRow } from './transcript-row'
 import { hasTurnContent } from './turn-item'
 import { useFeed } from './use-feed'
@@ -24,7 +25,9 @@ export interface TranscriptDomProps extends TranscriptHost {
 
 const estimateRow = () => 64
 
-export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset }: TranscriptDomProps) {
+export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset, copy }: TranscriptDomProps) {
+  const [openStore] = useState(createOpenStore)
+  const rows = useMemo(() => ({ open: openStore, copy }), [openStore, copy])
   const { items: receivedItems } = useFeed(feed, requestReset)
   const items = useMemo(
     () => receivedItems.filter(item => item.kind !== 'turn' || hasTurnContent(item)),
@@ -77,33 +80,35 @@ export default function TranscriptDom({ feed, vars = {}, scheme, native, request
   } as CSSProperties
 
   return (
-    <div
-      ref={scroller}
-      role="log"
-      aria-label="Conversation"
-      aria-live="off"
-      className={`xolo-transcript ${scheme === 'dark' ? 'dark' : ''}`}
-      style={style}
-    >
-      <div className="xolo-transcript-column">
-        <div className="relative" style={{ height: list.getTotalSize() }}>
-          {list.getVirtualItems().map(row => {
-            const item = items[row.index]
-            if (item === undefined) return null
-            return (
-              <div
-                key={row.key}
-                data-index={row.index}
-                ref={list.measureElement}
-                className="absolute left-0 top-0 w-full"
-                style={{ transform: `translateY(${row.start}px)` }}
-              >
-                <TranscriptRow item={item} />
-              </div>
-            )
-          })}
+    <RowContext value={rows}>
+      <div
+        ref={scroller}
+        role="log"
+        aria-label="Conversation"
+        aria-live="off"
+        className={`xolo-transcript ${scheme === 'dark' ? 'dark' : ''}`}
+        style={style}
+      >
+        <div className="xolo-transcript-column">
+          <div className="relative" style={{ height: list.getTotalSize() }}>
+            {list.getVirtualItems().map(row => {
+              const item = items[row.index]
+              if (item === undefined) return null
+              return (
+                <div
+                  key={row.key}
+                  data-index={row.index}
+                  ref={list.measureElement}
+                  className="absolute left-0 top-0 w-full"
+                  style={{ transform: `translateY(${row.start}px)` }}
+                >
+                  <TranscriptRow item={item} />
+                </div>
+              )
+            })}
+          </div>
         </div>
       </div>
-    </div>
+    </RowContext>
   )
 }
