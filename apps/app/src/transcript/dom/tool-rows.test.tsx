@@ -140,3 +140,12 @@ it('keeps the fold and a row open across a repaint, by id', async () => {
   expect(view.button('Ran the tests').props['aria-expanded']).toBe(true)
   expect(view.text()).toContain('$ pnpm test')
 })
+
+it('keeps a row open when it leaves the list and is mounted again', async () => {
+  const view = await render(<ToolPart part={part} />)
+  await view.press('terminal')
+  await view.rerender(<></>)
+  expect(view.all('button')).toHaveLength(0)
+  await view.rerender(<ToolPart part={part} />)
+  expect(view.button('terminal').props['aria-expanded']).toBe(true)
+})

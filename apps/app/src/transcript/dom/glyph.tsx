@@ -27,7 +27,7 @@ export function Spinner() {
   return (
     <svg aria-hidden="true" width={16} height={16} viewBox="0 0 24 24" fill="none" strokeWidth={2.4} className="shrink-0 animate-spin">
       <circle cx={12} cy={12} r={8} stroke="var(--xolo-color-border-quiet)" />
-      <path d="M12 4a8 8 0 018 8" stroke="var(--xolo-color-accent-fill)" strokeLinecap="round" />
+      <path d="M12 4a8 8 0 018 8" stroke="var(--xolo-color-text-accent)" strokeLinecap="round" />
     </svg>
   )
 }
