@@ -16,11 +16,12 @@ import windowIcon from '../assets/icon.png'
 import { createDesktopAdapters } from './adapters'
 import { APP_ORIGIN, CONTENT_SECURITY_POLICY, isAppUrl, resolveAppFile } from './app-protocol'
 import {
-  AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, REGISTER_PREVIEW_CHANNEL, RELEASE_PREVIEW_CHANNEL,
-  RESUME_CHANNEL
+  AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, OPEN_LINK_CHANNEL, REGISTER_PREVIEW_CHANNEL,
+  RELEASE_PREVIEW_CHANNEL, RESUME_CHANNEL
 } from './channels'
 import { parseWalkRoutes, walkExitCode, withTimeout } from './keyboard-walk'
 import { keyboardWalk } from './keyboard-walk-driver'
+import { openSafeLink } from './open-link'
 import { createPreviewPages, previewResponse } from './preview-protocol'
 import { SocketHeaderRegistry, upgradeHeaders } from './socket-headers'
 
@@ -130,6 +131,13 @@ async function serveTrustedHalf(): Promise<void> {
   ipcMain.handle(RELEASE_PREVIEW_CHANNEL, (event, url: unknown) => {
     if (!fromApp(event)) throw new Error('Refused')
     previews.release(url)
+  })
+
+  // A link the transcript's reader clicked. The renderer draws agent-written Markdown, so main
+  // checks the scheme again before the system opens it (design 0005 §6.6).
+  ipcMain.handle(OPEN_LINK_CHANNEL, (event, url: unknown) => {
+    if (!fromApp(event)) throw new Error('Refused')
+    openSafeLink(adapters.browser, url)
   })
 
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {

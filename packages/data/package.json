@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ipc": "./src/ipc.ts",
+    "./links": "./src/links.ts",
     "./testing": "./src/testing/index.ts"
   },
   "scripts": {

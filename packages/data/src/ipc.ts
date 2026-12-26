@@ -63,6 +63,8 @@ export interface DesktopBridge extends AppApiBridge {
   registerPreview(html: string): Promise<string>
   /** Stops serving a preview page. Releasing a URL twice, or one main does not know, is harmless. */
   releasePreview(url: string): Promise<void>
+  /** Opens a link in the system's browser or mail app. Main refuses anything `isSafeLink` does. */
+  openLink(url: string): Promise<void>
 }
 
 export type AppApiReply =

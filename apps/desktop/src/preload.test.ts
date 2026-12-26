@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AUTH_STATE_CHANNEL, CHANGE_CHANNEL, INVOKE_CHANNEL, REGISTER_PREVIEW_CHANNEL, RELEASE_PREVIEW_CHANNEL,
-  RESUME_CHANNEL
+  OPEN_LINK_CHANNEL, RESUME_CHANNEL
 } from './channels'
 
 type Listener = (event: unknown, ...args: unknown[]) => void
@@ -50,10 +50,10 @@ describe('preload', () => {
     const { key, api } = await loadBridge()
     expect(key).toBe('xoloDesktop')
     expect(Object.keys(api).sort()).toEqual([
-      'invoke', 'onAuthState', 'onChange', 'onResume', 'platform', 'registerPreview', 'releasePreview'
+      'invoke', 'onAuthState', 'onChange', 'onResume', 'openLink', 'platform', 'registerPreview', 'releasePreview'
     ])
     expect(api.platform).toBe(process.platform)
-    for (const name of ['invoke', 'onAuthState', 'onChange', 'onResume', 'registerPreview', 'releasePreview']) {
+    for (const name of ['invoke', 'onAuthState', 'onChange', 'onResume', 'openLink', 'registerPreview', 'releasePreview']) {
       expect(typeof api[name]).toBe('function')
     }
   })
@@ -66,7 +66,8 @@ describe('preload', () => {
 
   it.each([
     ['registerPreview', REGISTER_PREVIEW_CHANNEL, '<!doctype html>'],
-    ['releasePreview', RELEASE_PREVIEW_CHANNEL, 'xolo-preview://frame/page-1']
+    ['releasePreview', RELEASE_PREVIEW_CHANNEL, 'xolo-preview://frame/page-1'],
+    ['openLink', OPEN_LINK_CHANNEL, 'https://example.com']
   ])('%s crosses on its own channel, with one argument', async (name, channel, value) => {
     const { api } = await loadBridge()
     await api[name]!(value)

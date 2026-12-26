@@ -22,7 +22,8 @@ async function render(element: ReactElement, rows = { open: createOpenStore(), c
   const wrap = (child: ReactElement) => <RowContext value={rows}>{child}</RowContext>
   await act(async () => root.render(wrap(element)))
   const all = (type: string) => root.container.queryAll(node => node.type === type)
-  const text = () => JSON.stringify(root.container.toJSON())
+  // A reply's root holds a ref to its own node, which JSON cannot follow.
+  const text = () => JSON.stringify(root.container.toJSON(), (key, value: unknown) => key === 'ref' ? undefined : value)
   const textOf = (node: (typeof root.container)['children'][number]): string =>
     typeof node === 'string' ? node : node.children.map(textOf).join('')
   const button = (name: string) => {

@@ -126,3 +126,111 @@
     animation: none !important;
   }
 }
+
+/* Reply prose (design 0003 §6.9, design 0005 §6.2). Unlayered, so it wins over utility classes. */
+.xolo-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: var(--xolo-text-message);
+  line-height: var(--xolo-leading-message);
+}
+.xolo-reply > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.xolo-reply :where(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  font-size: 1em;
+  font-weight: var(--xolo-weight-body-strong);
+}
+.xolo-reply h1 {
+  font-size: 1.25em;
+}
+.xolo-reply h2 {
+  font-size: 1.125em;
+}
+.xolo-reply :where(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+.xolo-reply ul {
+  list-style: disc;
+}
+.xolo-reply ol {
+  list-style: decimal;
+}
+.xolo-reply li > :where(ul, ol) {
+  margin-block-start: 4px;
+}
+.xolo-reply li + li {
+  margin-block-start: 4px;
+}
+.xolo-reply li:has(> input) {
+  list-style: none;
+}
+.xolo-reply blockquote {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--xolo-color-border-quiet);
+  color: var(--xolo-color-text-secondary);
+}
+.xolo-reply blockquote > * + * {
+  margin-block-start: 12px;
+}
+.xolo-reply hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--xolo-color-border-subtle);
+}
+.xolo-reply a {
+  color: var(--xolo-color-text-accent);
+  text-decoration: underline;
+}
+.xolo-reply code {
+  font-family: var(--xolo-font-mono);
+  font-size: 0.875em;
+  padding: 1px 5px;
+  border-radius: var(--xolo-radius-sm);
+  background: var(--xolo-color-surface-code);
+}
+.xolo-reply pre {
+  overflow-x: auto;
+  padding: 10px 14px;
+  border-radius: var(--xolo-radius-chip);
+  background: var(--xolo-color-surface-code);
+  overflow-wrap: normal;
+}
+.xolo-reply pre code {
+  padding: 0;
+  font-size: var(--xolo-text-code);
+  line-height: var(--xolo-leading-code);
+}
+.xolo-table {
+  overflow-x: auto;
+  border: 1px solid var(--xolo-color-border-subtle);
+  border-radius: var(--xolo-radius-chip);
+}
+.xolo-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--xolo-text-small);
+  line-height: var(--xolo-leading-small);
+  overflow-wrap: normal;
+}
+.xolo-table :where(th, td) {
+  padding: 6px 12px;
+  text-align: start;
+  vertical-align: top;
+}
+.xolo-table th {
+  font-weight: var(--xolo-weight-label);
+  color: var(--xolo-color-text-tertiary);
+}
+.xolo-table tbody tr {
+  border-top: 1px solid var(--xolo-color-border-subtle);
+}
+.xolo-reply .katex-display {
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 2px;
+}
