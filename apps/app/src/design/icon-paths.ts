@@ -3,6 +3,7 @@
 // transcript are taken from Lucide (ISC).
 
 export const iconPaths = {
+  arrowDown: 'M12 5v14M6 13l6 6 6-6',
   back: 'M15 5l-7 7 7 7',
   send: 'M12 19V5M6 11l6-6 6 6',
   plus: 'M12 5v14M5 12h14',

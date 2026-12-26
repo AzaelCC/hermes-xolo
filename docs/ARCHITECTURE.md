@@ -116,6 +116,12 @@ part and turn id, so it survives a row scrolling away and a repaint ([design
 0005 §6.8](design/0005-transcript.md#68-tool-rows-and-the-fold-r29-r30)). The line icons' path data is
 in `design/icon-paths.ts`, shared by the React Native icons and the transcript's inline SVG.
 
+The transcript follows new output while the view is within 48 px of its end, by scrolling there as
+each size change renders; scrolled up, the virtual list keeps the reader's rows still and Jump to
+latest shows. A completed reply's plain text is announced once, through a hidden live region and, on
+mobile, `host.announce` ([design 0005 §6.13 and
+§10](design/0005-transcript.md#613-following-output-and-jump-to-latest-r36)).
+
 | Platform | How it runs |
 |---|---|
 | iPhone, iPad, Android | An Expo React Native app on the Hermes engine, as Expo dev builds (not Expo Go: sign-in needs a native module of our own) |

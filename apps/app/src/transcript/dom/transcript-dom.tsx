@@ -3,15 +3,19 @@
 import './transcript.css'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { DOMProps } from 'expo/dom'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CssVariables } from '../../design/css-variables'
 import { space } from '../../design/tokens'
 import type { TranscriptFeed } from '../feed'
 import type { TranscriptHost } from './host'
+import { JumpToLatest } from './jump-to-latest'
+import { pageScroll, scrollsVertically } from './page-keys'
 import { createOpenStore, RowContext } from './row-state'
 import { TranscriptRow } from './transcript-row'
 import { hasTurnContent } from './turn-item'
 import { useFeed } from './use-feed'
+import { useFollow } from './use-follow'
+import { useReplyAnnouncement } from './use-reply-announcement'
 
 // Expo marshals only top-level callbacks. The host methods themselves are the action props.
 export interface TranscriptDomProps extends TranscriptHost {
@@ -25,7 +29,7 @@ export interface TranscriptDomProps extends TranscriptHost {
 
 const estimateRow = () => 64
 
-export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset, copy }: TranscriptDomProps) {
+export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset, copy, announce }: TranscriptDomProps) {
   const [openStore] = useState(createOpenStore)
   const rows = useMemo(() => ({ open: openStore, copy }), [openStore, copy])
   const { items: receivedItems } = useFeed(feed, requestReset)
@@ -47,7 +51,7 @@ export default function TranscriptDom({ feed, vars = {}, scheme, native, request
     paddingEnd: space.lg,
     overscan: 4,
     anchorTo: 'end',
-    // Use keyed prepend anchoring. Following growth at the end belongs to #91.
+    // Use keyed prepend anchoring only; `useFollow` follows growth at the end.
     scrollEndThreshold: -1
   })
 
@@ -66,12 +70,19 @@ export default function TranscriptDom({ feed, vars = {}, scheme, native, request
     return () => { rootStyle.removeProperty('font-size') }
   }, [native, rootSize])
 
-  const positioned = useRef(false)
-  useLayoutEffect(() => {
-    if (positioned.current || items.length === 0) return
-    positioned.current = true
-    list.scrollToEnd()
-  }, [items.length, list])
+  // Also opens the session at the bottom.
+  const { away, jump, interrupt, handlers } = useFollow(scroller, list, items, openStore)
+  const announcement = useReplyAnnouncement(receivedItems, native, announce)
+
+  useEffect(() => {
+    if (native) return
+    function handleKey(event: KeyboardEvent) {
+      const view = scroller.current
+      if (view !== null && pageScroll(event, view, scrollsVertically)) interrupt()
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [interrupt, native])
 
   const style = {
     ...vars,
@@ -88,6 +99,7 @@ export default function TranscriptDom({ feed, vars = {}, scheme, native, request
         aria-live="off"
         className={`xolo-transcript ${scheme === 'dark' ? 'dark' : ''}`}
         style={style}
+        {...handlers}
       >
         <div className="xolo-transcript-column">
           <div className="relative" style={{ height: list.getTotalSize() }}>
@@ -108,6 +120,10 @@ export default function TranscriptDom({ feed, vars = {}, scheme, native, request
             })}
           </div>
         </div>
+        {away && <JumpToLatest onPress={jump} />}
+      </div>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement && <p key={announcement.seq}>{announcement.text}</p>}
       </div>
     </RowContext>
   )

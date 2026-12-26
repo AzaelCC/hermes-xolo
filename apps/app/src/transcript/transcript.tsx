@@ -5,6 +5,7 @@ import { Platform, StyleSheet } from 'react-native'
 import { useTheme } from '../design'
 import { cssVariables } from '../design/css-variables'
 import type { SessionState } from '../state/session'
+import { announce } from './announce'
 import type { TranscriptHost } from './dom/host'
 import TranscriptDom from './dom/transcript-dom'
 import { createFeedBatcher, type TranscriptFeed } from './feed'
@@ -35,7 +36,7 @@ const hostActions = {
   showMessageActions: noop,
   retry: async () => ({ ok: false, message: 'Retry is unavailable.' }),
   edit: async () => ({ ok: false, message: 'Editing is unavailable.' }),
-  announce: noop
+  announce
 } satisfies Omit<TranscriptHost, 'requestReset'>
 
 const dom: DOMProps = {
