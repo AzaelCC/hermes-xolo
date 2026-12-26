@@ -45,7 +45,10 @@ const palette = {
   amber50: '#FBF1DC',
   amber700: '#7F5600',
   amber300: '#E8B75A',
-  amber950: '#2A2110'
+  amber950: '#2A2110',
+  // Black at 40% and 60%: the dim behind a sheet or a dialog.
+  scrim40: 'rgba(0, 0, 0, 0.4)',
+  scrim60: 'rgba(0, 0, 0, 0.6)'
 } as const
 
 export type ColorScheme = 'light' | 'dark'
@@ -92,6 +95,8 @@ export interface ColorRoles {
   dangerSurface: string
   warningText: string
   warningSurface: string
+  /** The dim behind a sheet or dialog. Nothing is drawn on it, so it has no contrast rule. */
+  scrim: string
 }
 
 export const colorRoles: Record<ColorScheme, ColorRoles> = {
@@ -118,7 +123,8 @@ export const colorRoles: Record<ColorScheme, ColorRoles> = {
     dangerText: palette.red700,
     dangerSurface: palette.red50,
     warningText: palette.amber700,
-    warningSurface: palette.amber50
+    warningSurface: palette.amber50,
+    scrim: palette.scrim40
   },
   dark: {
     canvas: palette.obsidian950,
@@ -143,7 +149,8 @@ export const colorRoles: Record<ColorScheme, ColorRoles> = {
     dangerText: palette.red300,
     dangerSurface: palette.red950,
     warningText: palette.amber300,
-    warningSurface: palette.amber950
+    warningSurface: palette.amber950,
+    scrim: palette.scrim60
   }
 }
 
