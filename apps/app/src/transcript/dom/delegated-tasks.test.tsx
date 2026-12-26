@@ -57,8 +57,8 @@ it('says what a running task is doing now, and a finished task its summary', () 
 })
 
 it('does not keep a task spinning once its call has ended', () => {
-  expect(taskState(bench, false)).toEqual({ glyph: 'stopped', status: 'Not finished' })
-  expect(taskMeta(bench, false, undefined)).toBe('Not finished')
+  expect(taskState(bench, false)).toEqual({ glyph: 'stopped', status: 'No result' })
+  expect(taskMeta(bench, false, undefined)).toBe('No result')
 })
 
 it('shows the lines while the call runs, and afterwards when its row is opened', async () => {

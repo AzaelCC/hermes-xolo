@@ -46,7 +46,7 @@ export function taskState(task: DelegatedTask, callRunning: boolean): { glyph: T
     case 'interrupted': return { glyph: 'stopped', status: 'Interrupted' }
     case 'queued':
     case 'running':
-      if (!callRunning) return { glyph: 'stopped', status: 'Not finished' }
+      if (!callRunning) return { glyph: 'stopped', status: 'No result' }
       return { glyph: 'spinner', status: task.status === 'queued' ? 'Queued' : 'Running' }
     default: return assertNever(task.status)
   }
