@@ -169,7 +169,10 @@ A tool call is a row on the turn's rail that opens in place to its arguments, di
 completed turn folds its rows into one chip. What is open is kept above the virtual rows, keyed by
 part and turn id, so it survives a row scrolling away and a repaint ([design
 0005 §6.8](design/0005-transcript.md#68-tool-rows-and-the-fold-r29-r30)). The line icons' path data is
-in `design/icon-paths.ts`, shared by the React Native icons and the transcript's inline SVG.
+in `design/icon-paths.ts`, shared by the React Native icons and the transcript's inline SVG. A call
+that delegated shows one line per task under its row while it runs and when it is opened ([design
+0005 §6.9](design/0005-transcript.md#69-delegated-work-r31)); a running task's time counts from when
+this device first saw it running, since the host's `subagent.*` events are read as they arrive.
 
 | Platform | How it runs |
 |---|---|
