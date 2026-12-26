@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -199,6 +200,14 @@ class LoopbackServerTest {
       // Closed, as it should be.
     }
     assertFailsWith("not started") { server.next(50) }
+  }
+
+  @Test
+  fun startDoesNotReuseTheEarlierPort() {
+    val server = server()
+    val first = server.start(page)
+    val second = server.start(page)
+    assertNotEquals("the new session reused the earlier port", first, second)
   }
 
   @Test

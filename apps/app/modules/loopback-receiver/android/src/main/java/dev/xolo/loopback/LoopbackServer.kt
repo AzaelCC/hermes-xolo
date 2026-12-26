@@ -29,10 +29,22 @@ class LoopbackServer(
     val targets = LinkedBlockingQueue<Any>()
     val connections: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
     @Volatile var closed = false
+    @Volatile var acceptThread: Thread? = null
 
     fun close() {
       closed = true
       try { listener.close() } catch (_: IOException) {}
+      // ServerSocket.close() returns before a thread blocked in accept() has released the
+      // listening socket, so the port can still accept connections for a moment. Wait for
+      // the accept loop to end so stop() and start() leave no earlier listener behind.
+      val acceptor = acceptThread
+      if (acceptor != null && acceptor !== Thread.currentThread()) {
+        var interrupted = false
+        while (acceptor.isAlive) {
+          try { acceptor.join() } catch (_: InterruptedException) { interrupted = true }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
+      }
       for (connection in connections) try { connection.close() } catch (_: IOException) {}
       targets.clear()
       targets.offer(STOPPED)
@@ -44,12 +56,16 @@ class LoopbackServer(
   /** Starts a new session, ending any earlier one, and returns its port. */
   @Synchronized
   fun start(page: String): Int {
-    stop()
+    // Bind before ending the old session: the new session gets its own port instead of the
+    // one the old listener just freed, and a failed bind leaves the old session running.
     // Loopback only: no other interface can reach the receiver.
     val listener = ServerSocket(0, BACKLOG, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+    stop()
     val current = Session(listener, page.toByteArray(Charsets.UTF_8))
+    val acceptor = Thread({ acceptLoop(current) }, "loopback-accept").apply { isDaemon = true }
+    current.acceptThread = acceptor
     session = current
-    thread(name = "loopback-accept", isDaemon = true) { acceptLoop(current) }
+    acceptor.start()
     return listener.localPort
   }
 

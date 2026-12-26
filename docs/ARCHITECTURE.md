@@ -165,6 +165,17 @@ reload is dropped. `sessionRowFrom` builds one row from either shape the host re
 one, which `cached()` treats as absent. [Design
 0004 §4](design/0004-sessions-and-history.md#4-the-session-list-r8r10-r14-r16)
 
+`SessionActions` renames, archives and deletes sessions through the host's REST routes. Each action
+reads `GET /api/sessions/{id}/mutation-snapshot`, sends `PATCH` or `DELETE` with a fresh
+`request_id` and the expected revision (delete also its generation), retries once from a fresh
+snapshot on `revision_conflict` or `stale_generation`, maps refusals to fixed messages naming only
+the host's display name, and applies the host's row to `SessionListStore` only while the list
+still shows that host and already has the row; otherwise it refreshes the list rather than invent
+one ([design
+0004 §7](design/0004-sessions-and-history.md#7-rename-archive-and-delete-r13r15)). REST refusals
+keep the host's identifier-shaped refusal code on `HermesErrorDetail`'s `unexpected` and `server`
+details, never its prose ([ADR 0014](adr/0014-carry-rest-refusal-codes-on-hermes-errors.md)).
+
 A turn's thinking is a disclosure on the same rail, open while it streams. A running turn ends with
 the status line, whose seconds are hidden from screen readers so that a tick announces nothing, and
 a failed one with a banner holding the host's message as sent. A plugin card draws its text as
@@ -255,7 +266,11 @@ come from a newer schema, and checks the host under the repository queue around 
 write. On desktop, main stores each copy as `userData/offline/<hostId>/<sha256(sessionId)>.json`,
 written atomically beside a small per-host index that is rebuilt from the copies when damaged.
 The app, tests and the demo still use the in-memory backend on mobile until its backend lands.
-`AppApi.offline` exposes `get`, `put`, `touch`, `list` and `delete` over the same bridge. Calls through
+`HostRepository.remove` deletes the host's secrets, session cache, drafts and offline copies before
+its entry; sign-out and a changed URL delete its drafts and offline copies after the sign-in is
+gone, an expired sign-in deletes nothing, and Reset Xolo clears the offline store as well. Writes
+that began before or during a clear are refused so no draft or copy outlives it. `AppApi.offline`
+exposes `get`, `put`, `touch`, `list` and `delete` over the same bridge. Calls through
 `AppApi.host(id)` create a `HostSession` on first use. `AppApi` forwards its auth changes with the
 host ID. Mobile calls this API directly. Electron main serves it through `@xolo/data/ipc`.
 Dependencies point downward, and lint enforces platform-free code in `packages/`.
