@@ -172,6 +172,12 @@ reload is dropped. `sessionRowFrom` builds one row from either shape the host re
 one, which `cached()` treats as absent. [Design
 0004 §4](design/0004-sessions-and-history.md#4-the-session-list-r8r10-r14-r16)
 
+`LiveStates` asks `session.active_list` every 3 s while a session list is on screen (a route under
+another is not), its connection is open and the app is in the foreground (on desktop, the window can
+be seen). A row shows "Running" or "Needs you" where its age was, and nothing for any other state.
+One failed poll keeps the last answer and a second clears it; stopping clears it at once. [Design
+0004 §5](design/0004-sessions-and-history.md#5-live-state-r11)
+
 `SessionActions` renames, archives and deletes sessions through the host's REST routes. Each action
 reads `GET /api/sessions/{id}/mutation-snapshot`, sends `PATCH` or `DELETE` with a fresh
 `request_id` and the expected revision (delete also its generation), retries once from a fresh
@@ -388,7 +394,8 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
 - **Platform lifecycle.** Mobile wakes on foreground or network return. After 30 s in the
   background it stops the connection. If JS timers were suspended, it checks elapsed time on
   return, rebuilds the connection and reloads the open session. Desktop wakes on system resume,
-  network return or the window becoming visible.
+  network return or the window becoming visible. Live states stop as soon as the app
+  leaves the foreground, without waiting the 30 s.
 - **The connection bar.** The session screen draws design 0005 §9's bar from one selector in the
   connections store: connecting after a second before the first load, reconnecting with its live
   countdown, offline, and sign-in needed. Offline comes from `expo-network` on mobile and

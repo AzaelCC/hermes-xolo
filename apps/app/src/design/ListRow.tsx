@@ -1,21 +1,20 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { STACKED_META_AT, StatePill, type RowState } from './StatePill'
 import { useStyles, useTheme, type Theme } from './theme'
 
 interface ListRowProps {
   title: string
   subtitle?: string
   meta?: string
+  /** The session's live state, which takes the meta's place. */
+  state?: RowState
   selected?: boolean
   disabled?: boolean
   onPress(): void
 }
 
-// iOS's first accessibility size and Android's 150%: the age keeps the title's line below this,
-// and takes its own line from it (design 0003 §7.2).
-const STACKED_META_AT = 1.5
-
-export function ListRow({ title, subtitle, meta, selected = false, disabled = false, onPress }: ListRowProps) {
+export function ListRow({ title, subtitle, meta, state, selected = false, disabled = false, onPress }: ListRowProps) {
   const { desktop, fontScale } = useTheme()
   const styles = useStyles(makeStyles)
   const [hovered, setHovered] = useState(false)
@@ -24,7 +23,7 @@ export function ListRow({ title, subtitle, meta, selected = false, disabled = fa
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[title, meta, subtitle].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, state ? state.name : meta, subtitle].filter(Boolean).join(', ')}
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -35,11 +34,18 @@ export function ListRow({ title, subtitle, meta, selected = false, disabled = fa
         disabled && styles.disabled
       ]}
     >
-      <View style={[styles.line, stacked && styles.stacked]}>
-        <Text style={[styles.title, !stacked && styles.inlineTitle]} numberOfLines={1}>{title}</Text>
-        {!!meta && <Text style={[styles.meta, !stacked && styles.inlineMeta]}>{meta}</Text>}
-      </View>
-      {!!subtitle && <Text style={styles.preview} numberOfLines={2}>{subtitle}</Text>}
+      {({ pressed }) => (
+        <>
+          <View style={[styles.line, stacked && styles.stacked]}>
+            <Text style={[styles.title, !stacked && styles.inlineTitle]} numberOfLines={1}>{title}</Text>
+            {state
+              ? <StatePill state={state} stacked={stacked}
+                  raised={selected || (!disabled && (pressed || hovered))} />
+              : !!meta && <Text style={[styles.meta, !stacked && styles.inlineMeta]}>{meta}</Text>}
+          </View>
+          {!!subtitle && <Text style={styles.preview} numberOfLines={2}>{subtitle}</Text>}
+        </>
+      )}
     </Pressable>
   )
 }
