@@ -12,7 +12,7 @@
 
 Built by later tasks: §6.8 in `apps/app/src/design/` as `ActionSheet`, `Menu` and `Dialog`; §6.9
 by the transcript of [design 0005](0005-transcript.md#6-rendering); and the diff colour roles of
-§4.2 and §4.3 by [#94](https://github.com/AzaelCC/hermes-xolo/issues/94), not yet in
+§4.2 and §4.3, which [#94](https://github.com/AzaelCC/hermes-xolo/issues/94) built in
 `apps/app/src/design/tokens.ts`. §12.1's open question was settled by
 [#45](https://github.com/AzaelCC/hermes-xolo/issues/45).
 
