@@ -7,6 +7,13 @@ import type { AppApi } from './app-api'
 import { DataError, isDataErrorKind, type DataErrorKind } from './errors'
 import type { HostDraft } from './hosts'
 import { sessionListSchema, type SessionListDocument } from './model'
+import {
+  MAX_OFFLINE_COPY_BYTES,
+  MAX_OFFLINE_ROWS,
+  offlineTranscriptBytes,
+  validateOfflineTranscript,
+  type OfflineTranscript
+} from './offline'
 import { isRecord } from './schema'
 
 /**
@@ -21,6 +28,11 @@ export type AppApiMethod =
   | 'hosts.markUsed'
   | 'sessions.cached'
   | 'sessions.store'
+  | 'offline.get'
+  | 'offline.put'
+  | 'offline.touch'
+  | 'offline.list'
+  | 'offline.delete'
   | 'secretsPersist'
   | 'reset'
   | 'host'
@@ -130,6 +142,21 @@ async function dispatch(api: AppApi, method: unknown, args: unknown[]): Promise<
     case 'sessions.store':
       arity(args, 2)
       return api.sessions.store(readHostId(args[0]), readSessionList(args[1]))
+    case 'offline.get':
+      arity(args, 2)
+      return api.offline.get(readHostId(args[0]), readSessionId(args[1]))
+    case 'offline.put':
+      arity(args, 1)
+      return api.offline.put(readOfflineTranscript(args[0]))
+    case 'offline.touch':
+      arity(args, 3)
+      return api.offline.touch(readHostId(args[0]), readSessionId(args[1]), readTimestamp(args[2]))
+    case 'offline.list':
+      arity(args, 1)
+      return api.offline.list(readHostId(args[0]))
+    case 'offline.delete':
+      arity(args, 2)
+      return api.offline.delete(readHostId(args[0]), readSessionId(args[1]))
     case 'secretsPersist':
       arity(args, 0)
       return api.secretsPersist()
@@ -179,6 +206,25 @@ function readDraft(value: unknown): HostDraft {
 function readSessionList(value: unknown): SessionListDocument {
   if (!sessionListSchema.isValid(value)) throw new DataError('invalidDocument')
   return value
+}
+
+function readSessionId(value: unknown): string {
+  if (typeof value !== 'string' || value.length < 1 || value.length > 256) throw invalidCall()
+  return value
+}
+
+function readTimestamp(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw invalidCall()
+  return value
+}
+
+function readOfflineTranscript(value: unknown): OfflineTranscript {
+  const copy = validateOfflineTranscript(value)
+  readSessionId(copy.sessionId)
+  if (copy.rows.length > MAX_OFFLINE_ROWS || offlineTranscriptBytes(copy) > MAX_OFFLINE_COPY_BYTES) {
+    throw new DataError('invalidDocument')
+  }
+  return copy
 }
 
 /** Rebuilt field by field, so nothing but AuthState's own data can ride along. */
@@ -267,6 +313,13 @@ export function createAppApiProxy(bridge: AppApiBridge): AppApi {
     sessions: {
       cached: hostId => call('sessions.cached', [hostId]),
       store: (hostId, list) => call('sessions.store', [hostId, list])
+    },
+    offline: {
+      get: (hostId, sessionId) => call('offline.get', [hostId, sessionId]),
+      put: copy => call('offline.put', [copy]),
+      touch: (hostId, sessionId, openedAt) => call('offline.touch', [hostId, sessionId, openedAt]),
+      list: hostId => call('offline.list', [hostId]),
+      delete: (hostId, sessionId) => call('offline.delete', [hostId, sessionId])
     },
     host: hostId => createHostApiProxy(
       (id, method, args) => bridge.invoke('host', [id, method, args]),

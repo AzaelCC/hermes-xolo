@@ -4,7 +4,7 @@
 //
 // `demoMode` is read at bundle time: Expo inlines `process.env.EXPO_PUBLIC_*`, so a build made
 // without `EXPO_PUBLIC_XOLO_DEMO=1` never constructs any of this. Only `app/_layout.tsx` imports it.
-import type { AppApi, HostSummary } from '@xolo/data'
+import { MemoryOfflineTranscriptBackend, OfflineTranscriptStore, type AppApi, type HostSummary } from '@xolo/data'
 import type { ConnectionState, GatewayEvent, ServerRequest } from '@xolo/hermes-client/gateway'
 import { HermesError, type AuthState, type HostApi, type HostId } from '@xolo/hermes-client/host'
 import { DEMO_CWD, demoFileAnswer } from './fixtures'
@@ -200,6 +200,13 @@ export function demoApi(): AppApi {
   const sessionHost = createDemoSessionHost()
   const hostApi = demoHostApi(sessionHost)
   sessionHosts.set(hostApi, sessionHost)
+  const offline = new OfflineTranscriptStore({
+    backend: new MemoryOfflineTranscriptBackend(),
+    hosts: {
+      has: async id => id === DEMO_HOST.id,
+      exclusive: async work => work()
+    }
+  })
   return {
     hosts: {
       list: async () => [DEMO_HOST],
@@ -212,6 +219,13 @@ export function demoApi(): AppApi {
     sessions: {
       cached: async () => undefined,
       store: async () => {}
+    },
+    offline: {
+      get: (hostId, sessionId) => offline.get(hostId, sessionId),
+      put: copy => offline.put(copy),
+      touch: (hostId, sessionId, openedAt) => offline.touch(hostId, sessionId, openedAt),
+      list: hostId => offline.list(hostId),
+      delete: (hostId, sessionId) => offline.delete(hostId, sessionId)
     },
     host: (_hostId: HostId) => hostApi,
     onAuthState(handler: (hostId: HostId, state: AuthState) => void) {

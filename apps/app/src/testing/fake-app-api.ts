@@ -60,6 +60,13 @@ export function fakeAppApi(initial: HostSummary[] = [testHost]) {
       cached: vi.fn<AppApi['sessions']['cached']>(async () => undefined),
       store: vi.fn<AppApi['sessions']['store']>(async () => {})
     },
+    offline: {
+      get: vi.fn<AppApi['offline']['get']>(async () => undefined),
+      put: vi.fn<AppApi['offline']['put']>(async () => {}),
+      touch: vi.fn<AppApi['offline']['touch']>(async () => {}),
+      list: vi.fn<AppApi['offline']['list']>(async () => []),
+      delete: vi.fn<AppApi['offline']['delete']>(async () => {})
+    },
     host: (_hostId: HostId) => host,
     onAuthState(listener: (hostId: HostId, state: AuthState) => void) {
       authChanges.add(listener)
