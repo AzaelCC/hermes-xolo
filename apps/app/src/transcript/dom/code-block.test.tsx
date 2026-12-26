@@ -30,6 +30,13 @@ const SAMPLES: Record<string, string> = {
   powershell: '$a = "b" # c'
 }
 
+// The first test to highlight imports the grammars, which a busy machine takes seconds over.
+vi.setConfig({ testTimeout: 30_000 })
+const until = (check: () => void) => vi.waitFor(async () => {
+  await act(async () => {})
+  check()
+}, { timeout: 20_000 })
+
 beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16))
   vi.stubGlobal('cancelAnimationFrame', clearTimeout)
@@ -75,10 +82,7 @@ it('shows code plain until Shiki has loaded after first paint', async () => {
   const view = await render(fence('typescript', 'const a = 1'))
   expect(view.code()).toBe('const a = 1')
   expect(view.tokens()).toHaveLength(0)
-  await vi.waitFor(async () => {
-    await act(async () => {})
-    expect(view.tokens().length).toBeGreaterThan(0)
-  })
+  await until(() => { expect(view.tokens().length).toBeGreaterThan(0) })
   expect(view.code()).toBe('const a = 1')
 })
 
@@ -89,22 +93,20 @@ it('lists exactly the languages of design 0005 §6.3', () => {
 it.each(LISTED)('highlights %s in the light and the dark theme', async language => {
   const code = SAMPLES[language]!
   const view = await render(fence(language, code))
-  await vi.waitFor(async () => {
-    await act(async () => {})
-    expect(view.colours('light').size).toBeGreaterThan(1)
-  })
+  await until(() => { expect(view.colours('light').size).toBeGreaterThan(1) })
   expect(view.colours('dark').size).toBeGreaterThan(1)
   expect([...view.colours('light'), ...view.colours('dark')]).not.toContain(undefined)
   expect(view.code()).toBe(code)
 })
 
 it.each(['haskell', 'py', 'ts', 'mermaid'])('shows %s plain, with its name', async language => {
-  const view = await render(fence(language, 'a = 1'))
-  // Long enough for the highlighter, which other tests have loaded, to have answered.
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
-  expect(view.tokens()).toHaveLength(0)
-  expect(view.code()).toBe('a = 1')
-  expect(view.textOf(view.all(node => node.type === 'span')[0]!)).toBe(language)
+  // A listed block beside it shows when the highlighter has answered.
+  const view = await render(`${fence('bash', SAMPLES.bash!)}\n\n${fence(language, 'a = 1')}`)
+  await until(() => { expect(view.tokens().length).toBeGreaterThan(0) })
+  const unlisted = view.all(node => node.props.className === 'xolo-code')[1]!
+  expect(unlisted.queryAll(node => node.props.className === 'xolo-token')).toHaveLength(0)
+  expect(view.textOf(unlisted.queryAll(node => node.type === 'code')[0]!)).toBe('a = 1')
+  expect(view.textOf(unlisted.queryAll(node => node.type === 'span')[0]!)).toBe(language)
 })
 
 it('copies the block’s source through the host, as it was written', async () => {
@@ -132,17 +134,11 @@ it('draws a block with no language, and an indented one, with Copy', async () =>
 it('keeps the whole of a streaming block on screen, highlighting what it has', async () => {
   const streaming = { streaming: true }
   const view = await render('```typescript\nconst a = 1\n', streaming)
-  await vi.waitFor(async () => {
-    await act(async () => {})
-    expect(view.tokens().length).toBeGreaterThan(0)
-  })
+  await until(() => { expect(view.tokens().length).toBeGreaterThan(0) })
   await view.rerender('```typescript\nconst a = 1\nconst b = "two"')
   expect(view.code()).toBe('const a = 1\nconst b = "two"')
   await view.rerender('```typescript\nconst a = 1\nconst b = "two"\n```', { streaming: false })
-  await vi.waitFor(async () => {
-    await act(async () => {})
-    expect(view.tokens().map(view.textOf).join('')).toContain('"two"')
-  })
+  await until(() => { expect(view.tokens().map(view.textOf).join('')).toContain('"two"') })
   expect(view.code()).toBe('const a = 1\nconst b = "two"')
 })
 

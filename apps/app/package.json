@@ -43,7 +43,7 @@
     "react-native-webview": "14.0.1",
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
-    "shiki": "^4.8.2",
+    "shiki": "^4.6.0",
     "streamdown": "~2.7.1",
     "unified": "^11.0.5"
   },
