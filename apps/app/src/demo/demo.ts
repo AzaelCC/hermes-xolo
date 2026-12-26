@@ -211,7 +211,8 @@ export function demoApi(): AppApi {
     backend: new MemoryOfflineTranscriptBackend(),
     hosts: {
       has: async id => id === DEMO_HOST.id,
-      exclusive: async work => work()
+      exclusive: async work => work(),
+      generation: () => 0
     }
   })
   return {

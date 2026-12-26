@@ -60,8 +60,8 @@ export interface OfflineTranscriptBackend {
 export interface OfflineTranscriptHosts {
   has(id: HostId): Promise<boolean>
   exclusive<T>(work: () => Promise<T>): Promise<T>
-  /** Changes when the host's local copies are cleared; omitted means a single generation. */
-  generation?(id: HostId): number
+  /** Changes when the host's local copies are cleared. */
+  generation(id: HostId): number
 }
 
 export interface OfflineTranscriptStoreOptions {
@@ -271,7 +271,7 @@ export class OfflineTranscriptStore {
   }
 
   #generationOf(hostId: HostId): number {
-    return this.#hosts.generation?.(hostId) ?? 0
+    return this.#hosts.generation(hostId)
   }
 
   /** Refuses a malformed or removed host, and a host whose data generation moved, under the queue. */
