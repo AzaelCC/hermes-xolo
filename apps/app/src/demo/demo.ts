@@ -227,6 +227,11 @@ export function demoApi(): AppApi {
       list: hostId => offline.list(hostId),
       delete: (hostId, sessionId) => offline.delete(hostId, sessionId)
     },
+    drafts: {
+      get: async () => undefined,
+      set: async () => {},
+      delete: async () => {}
+    },
     host: (_hostId: HostId) => hostApi,
     onAuthState(handler: (hostId: HostId, state: AuthState) => void) {
       handler(DEMO_HOST.id, { kind: 'signedIn', identity: IDENTITY })

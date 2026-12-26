@@ -4,9 +4,10 @@
 import type { AuthState, HostApi, HostId } from '@xolo/hermes-client/host'
 import { createHostApiProxy, serveHostApi, type HostApiHandler } from '@xolo/hermes-client/ipc'
 import type { AppApi } from './app-api'
+import { isSessionId } from './drafts'
 import { DataError, isDataErrorKind, type DataErrorKind } from './errors'
 import type { HostDraft } from './hosts'
-import { sessionListSchema, type SessionListDocument } from './model'
+import { MAX_DRAFT_CHARS, sessionListSchema, type SessionListDocument } from './model'
 import {
   fitOfflineTranscript,
   MAX_OFFLINE_COPY_BYTES,
@@ -34,6 +35,9 @@ export type AppApiMethod =
   | 'offline.touch'
   | 'offline.list'
   | 'offline.delete'
+  | 'drafts.get'
+  | 'drafts.set'
+  | 'drafts.delete'
   | 'secretsPersist'
   | 'reset'
   | 'host'
@@ -158,6 +162,15 @@ async function dispatch(api: AppApi, method: unknown, args: unknown[]): Promise<
     case 'offline.delete':
       arity(args, 2)
       return api.offline.delete(readHostId(args[0]), readSessionId(args[1]))
+    case 'drafts.get':
+      arity(args, 2)
+      return api.drafts.get(readHostId(args[0]), readDraftSessionId(args[1]))
+    case 'drafts.set':
+      arity(args, 3)
+      return api.drafts.set(readHostId(args[0]), readDraftSessionId(args[1]), readDraftText(args[2]))
+    case 'drafts.delete':
+      arity(args, 2)
+      return api.drafts.delete(readHostId(args[0]), readDraftSessionId(args[1]))
     case 'secretsPersist':
       arity(args, 0)
       return api.secretsPersist()
@@ -210,7 +223,7 @@ function readSessionList(value: unknown): SessionListDocument {
 }
 
 function readSessionId(value: unknown): string {
-  if (typeof value !== 'string' || value.length < 1 || value.length > 256) throw invalidCall()
+  if (!isSessionId(value)) throw invalidCall()
   return value
 }
 
@@ -226,6 +239,17 @@ function readOfflineTranscript(value: unknown): OfflineTranscript {
     throw new DataError('invalidDocument')
   }
   return copy
+}
+
+function readDraftSessionId(value: unknown): string {
+  if (!isSessionId(value)) throw invalidCall()
+  return value
+}
+
+function readDraftText(value: unknown): string {
+  if (typeof value !== 'string') throw invalidCall()
+  if (value.length > MAX_DRAFT_CHARS) throw new DataError('tooLarge')
+  return value
 }
 
 /** Rebuilt field by field, so nothing but AuthState's own data can ride along. */
@@ -321,6 +345,11 @@ export function createAppApiProxy(bridge: AppApiBridge): AppApi {
       touch: (hostId, sessionId, openedAt) => call('offline.touch', [hostId, sessionId, openedAt]),
       list: hostId => call('offline.list', [hostId]),
       delete: (hostId, sessionId) => call('offline.delete', [hostId, sessionId])
+    },
+    drafts: {
+      get: (hostId, sessionId) => call('drafts.get', [hostId, sessionId]),
+      set: (hostId, sessionId, text) => call('drafts.set', [hostId, sessionId, text]),
+      delete: (hostId, sessionId) => call('drafts.delete', [hostId, sessionId])
     },
     host: hostId => createHostApiProxy(
       (id, method, args) => bridge.invoke('host', [id, method, args]),

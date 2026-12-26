@@ -5,7 +5,8 @@ On desktop these objects run only in Electron main.
 
 - `@xolo/data` exports the document types, `DocumentStore`, shared schemas, `createDocumentStore`,
   `INSTALL_DOCUMENT_KEY`, `IndexedSecretStore`, and `createAppApi` with the `AppApi`,
-  `HostRepository`, `HostDraft` and `HostSummary` types (design 0002 §5–§6).
+  `HostRepository`, `HostDraft`, `HostSummary` and `DraftStore` types (design 0002 §5–§6,
+  design 0004 §10).
 - `OfflineTranscriptStore` keeps offline transcript copies over an `OfflineTranscriptBackend`
   (design 0004 §9, ADR 0013). It applies the 400-row and 4 MiB copy limits, evicts by `openedAt`
   past 20 per host and 256 MiB in all, drops copies that do not parse or are newer, and checks
@@ -16,9 +17,10 @@ On desktop these objects run only in Electron main.
   `createTestAppApi` builds an `AppApi` over in-memory stores and a `FakeTransport`.
 
 The composition root of each app builds one `AppApi` with `createAppApi({ documents, secrets,
-adapters, secretsPersist })`, after `secrets.initialize()`. The UI gets only that object (on
-desktop, its IPC proxy). Its repository and cache queue every change to the hosts document and the
-session cache together; secret writes keep the secret store's own queue.
+adapters, secretsPersist, offline })`, after `secrets.initialize()`. The UI gets only that object (on
+desktop, its IPC proxy). Its repository, cache and draft store queue every change to the hosts
+document, the session cache and the drafts documents together; secret writes keep the secret
+store's own queue.
 
 Platform document adapters provide the four raw `DocumentStorage` operations and wrap them with
 `createDocumentStore`. Reads distinguish absent, unreadable, future and valid documents. Migrations

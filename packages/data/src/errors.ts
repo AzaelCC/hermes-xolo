@@ -12,6 +12,7 @@ export type DataErrorKind =
   | 'tooManyHeaders'
   | 'unknownHost'
   | 'missingSecret'
+  | 'tooLarge'
   | 'ipc'
 
 const messages: Record<DataErrorKind, string> = {
@@ -29,6 +30,7 @@ const messages: Record<DataErrorKind, string> = {
   tooManyHeaders: 'A host has at most 8 custom headers.',
   unknownHost: 'That host is no longer in Xolo.',
   missingSecret: 'A custom header value of this host is missing. Edit the host and enter it again.',
+  tooLarge: 'This draft is too long to keep on the device.',
   ipc: "Xolo's window could not reach its background process. Restart Xolo."
 }
 

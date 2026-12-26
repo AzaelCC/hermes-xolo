@@ -7,6 +7,7 @@ export {
   type DocumentStore
 } from './documents'
 export { decodeDocument, type DocumentSchema } from './schema'
+export { draftKey, type DraftStore } from './drafts'
 export { DataError, type DataErrorKind } from './errors'
 export { createAppApi, type AppApi, type AppApiOptions } from './app-api'
 export {
@@ -19,13 +20,19 @@ export {
   type HostSummary
 } from './hosts'
 export {
+  draftsSchema,
   hostsSchema,
   INSTALL_DOCUMENT_KEY,
   installSchema,
+  MAX_DRAFT_BYTES_PER_HOST,
+  MAX_DRAFT_BYTES_TOTAL,
+  MAX_DRAFT_CHARS,
   MAX_HEADERS,
   MAX_HOSTS,
   schemaForDocument,
   sessionListSchema,
+  type DraftEntry,
+  type DraftsDocument,
   type HostsDocument,
   type InstallDocument,
   type SessionListDocument,
