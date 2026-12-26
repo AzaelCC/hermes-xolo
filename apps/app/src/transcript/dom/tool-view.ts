@@ -1,6 +1,6 @@
 // What a tool row and the fold say and show (design 0005 §6.8). Pure, so it is tested without a DOM.
 
-import type { ToolPart, TurnItem } from '../model'
+import { assertNever, type DelegatedTask, type ToolPart, type TurnItem } from '../model'
 
 /** The output lines an opened row shows before Show all. */
 export const OUTPUT_PREVIEW_LINES = 12
@@ -14,11 +14,53 @@ export function formatDuration(seconds: number): string {
   return minutes === 0 ? `${whole} s` : `${minutes} m ${whole % 60} s`
 }
 
-/** The row's one line: the host's summary once it has ended, else its label, context or name. */
+/**
+ * The row's one line. A call that delegated counts its tasks and those done (§6.9). Any other says
+ * the host's summary once it has ended, else its label, context or name.
+ */
 export function rowText(part: ToolPart): string {
   const summary = part.state === 'running' ? undefined : part.summary
-  const text = summary ?? part.label ?? part.context ?? part.name
+  const text = delegationText(part) ?? summary ?? part.label ?? part.context ?? part.name
   return part.state === 'failed' ? `${text} · failed` : text
+}
+
+/** "Delegating 2 tasks · 1 of 2 done", "Delegated …" once the call has ended. */
+function delegationText({ tasks, state }: ToolPart): string | undefined {
+  if (tasks === undefined || tasks.length === 0) return undefined
+  const verb = state === 'running' ? 'Delegating' : 'Delegated'
+  const count = tasks.length === 1 ? '1 task' : `${tasks.length} tasks`
+  const done = tasks.filter(task => task.status === 'completed').length
+  return `${verb} ${count} · ${done} of ${tasks.length} done`
+}
+
+export type TaskGlyph = 'check' | 'spinner' | 'failed' | 'stopped'
+
+/**
+ * What a delegated task's line shows. A task whose end never arrived before the call's is not known
+ * to be running any more, so it does not keep spinning.
+ */
+export function taskState(task: DelegatedTask, callRunning: boolean): { glyph: TaskGlyph; status: string } {
+  switch (task.status) {
+    case 'completed': return { glyph: 'check', status: 'Done' }
+    case 'failed': return { glyph: 'failed', status: 'Failed' }
+    case 'interrupted': return { glyph: 'stopped', status: 'Interrupted' }
+    case 'queued':
+    case 'running':
+      if (!callRunning) return { glyph: 'stopped', status: 'Not finished' }
+      return { glyph: 'spinner', status: task.status === 'queued' ? 'Queued' : 'Running' }
+    default: return assertNever(task.status)
+  }
+}
+
+/** "Done · 14 s · 3 callers": the status, the time, then the summary or what it is doing now. */
+export function taskMeta(task: DelegatedTask, callRunning: boolean, elapsedS: number | undefined): string {
+  const { glyph, status } = taskState(task, callRunning)
+  const running = glyph === 'spinner'
+  const time = running ? elapsedS : task.durationS
+  const doing = running && task.now !== undefined ? `now: ${task.now}` : undefined
+  return [status, time === undefined ? undefined : formatDuration(time), doing ?? task.summary]
+    .filter(piece => piece !== undefined)
+    .join(' · ')
 }
 
 /** A run command as `$ command`; any other call's arguments as pretty-printed JSON. */

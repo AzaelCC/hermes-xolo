@@ -123,6 +123,8 @@ export interface DelegatedTask {
   summary?: string
   /** The latest tool_preview or text while it runs. */
   now?: string
+  /** When this device first saw it running: the time a running task shows. */
+  startedAt?: number
   durationS?: number
 }
 
