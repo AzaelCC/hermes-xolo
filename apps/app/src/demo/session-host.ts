@@ -1,12 +1,12 @@
-// The demo host's session routes, in Hermes Agent's shapes (design 0004 §3, §4.5, §5–§7):
-// `session.list` (live and paged stored), `session.active_list`, the REST routes for archived rows,
-// one row, search, the mutation snapshot and fenced edits, plus the events an edit broadcasts.
-// It runs in memory, with no network and no secrets, and shares one state between the gateway and
-// `HostApi.request`.
+// The demo host's session routes, in Hermes Agent's shapes (design 0004 §3, §4.5, §5–§7, §15):
+// `session.list` (live and paged stored), `session.active_list`, `session.transcript` pages for the
+// open history, the REST routes for archived rows, one row, search, the mutation snapshot and
+// fenced edits, plus the events an edit broadcasts. It runs in memory, with no network and no
+// secrets, and shares one state between the gateway and `HostApi.request`.
 //
 // Every answer and refusal follows the Hermes Agent source files §3 cites at the pinned commit:
 //   gateway/session_listing.py, gateway/session_active_list.py, gateway/session_controls.py,
-//   tui_gateway/change_watcher.py, tui_gateway/prompt_turn.py,
+//   gateway/session_stored_reads.py, tui_gateway/change_watcher.py, tui_gateway/prompt_turn.py,
 //   hermes_cli/web_routers/sessions.py and hermes_cli/web_server_sessions.py.
 import { HermesError, type GatewayEvent, type TranscriptMessage } from '@xolo/hermes-client/gateway'
 import { DEMO_CWD } from './fixtures'
@@ -34,6 +34,8 @@ export interface DemoSessionHost {
   listSessions(params: Record<string, unknown>): unknown
   /** `session.active_list`: the sessions live in this run. */
   activeList(params: Record<string, unknown>): unknown
+  /** `session.transcript`: pages of a stored session's rows from the contract's `StoredTranscriptParams`. */
+  transcript(params: Record<string, unknown>): unknown
   /** One REST request, answering as the FastAPI routes do (`{status, body}`). */
   http(method: string, path: string, body?: unknown): DemoHttpResponse
   /** Events the host broadcasts (`sessions.changed`, `session.title`). */
@@ -52,6 +54,11 @@ const BASE64URL_INDEX = new Map(Array.from(BASE64URL, (character, index) => [cha
 /** The gateway's refusal of invalid params at the pin (`gateway/session_controls.py` 4001). */
 function invalidParams(): HermesError {
   return new HermesError({ kind: 'rpc', code: 4001, message: 'invalid_params' })
+}
+
+/** A missing stored session at the pin (`gateway/session_stored_reads.py` not_found). */
+function notFound(): HermesError {
+  return new HermesError({ kind: 'rpc', code: 4001, message: 'not_found' })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -587,6 +594,96 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
     return { sessions: rows }
   }
 
+  function transcript(params: Record<string, unknown>): unknown {
+    const allowed = new Set([
+      'session_id',
+      'profile',
+      'subagent_id',
+      'cursor',
+      'limit',
+      'order',
+      'inline_images'
+    ])
+    for (const key of Object.keys(params)) {
+      if (!allowed.has(key)) throw invalidParams()
+    }
+    const sessionId = params.session_id
+    if (typeof sessionId !== 'string' || sessionId === '') throw invalidParams()
+    const rawLimit = params.limit === undefined ? 100 : params.limit
+    if (
+      typeof rawLimit !== 'number' ||
+      !Number.isInteger(rawLimit) ||
+      rawLimit < 1 ||
+      rawLimit > 500
+    ) {
+      throw invalidParams()
+    }
+    const limit = rawLimit
+    const order = params.order === undefined ? 'oldest' : params.order
+    if (order !== 'oldest' && order !== 'latest') throw invalidParams()
+    const inlineImages = params.inline_images === undefined ? false : params.inline_images
+    if (typeof inlineImages !== 'boolean') throw invalidParams()
+    const subagentId = params.subagent_id ?? null
+    if (subagentId !== null && (typeof subagentId !== 'string' || subagentId === '')) {
+      throw invalidParams()
+    }
+    const rawCursor = params.cursor ?? null
+    if (rawCursor !== null && typeof rawCursor !== 'string') throw invalidParams()
+
+    const binding = JSON.stringify(['transcript', sessionId, subagentId, order])
+    let pageEdge: number | undefined
+    if (rawCursor !== null) {
+      const decoded = decodeCursor(rawCursor, binding)
+      if (decoded === undefined) throw invalidParams()
+      pageEdge = decoded
+    }
+
+    const row = sessions.get(sessionId)
+    if (!row) throw notFound()
+    if (subagentId !== null) {
+      // The demo host has no delegated child sessions; the host answers an unknown child.
+      return {
+        session_id: sessionId,
+        rows: [],
+        next_cursor: null,
+        reset: false,
+        subagent_id: subagentId,
+        available: false
+      }
+    }
+    const stored = row.transcript.map(message =>
+      message.row_kind === undefined ? { ...message, row_kind: 'message' } : message
+    )
+
+    if (order === 'latest') {
+      // Pages run back from the newest row, `limit` rows at a time, with boundaries wherever the
+      // count lands: a page can start inside a turn, as the host's can. The cursor is the index
+      // the next older page ends before, so rows added at the end do not shift it.
+      const end = pageEdge === undefined ? stored.length : Math.min(pageEdge, stored.length)
+      const start = Math.max(0, end - limit)
+      const page = stored.slice(start, end)
+      if (page.length === 0) {
+        return { session_id: sessionId, rows: [], next_cursor: null, reset: false }
+      }
+      return {
+        session_id: sessionId,
+        rows: page,
+        next_cursor: start === 0 ? null : encodeCursor(start, binding),
+        reset: false
+      }
+    }
+
+    const start = pageEdge ?? 0
+    const page = stored.slice(start, start + limit)
+    // Oldest order keeps a cursor at the end for polling, as the host does.
+    return {
+      session_id: sessionId,
+      rows: page,
+      next_cursor: encodeCursor(start + page.length, binding),
+      reset: false
+    }
+  }
+
   function listRest(query: Record<string, string>): DemoHttpResponse {
     const archived = query.archived ?? 'exclude'
     if (archived !== 'exclude' && archived !== 'only' && archived !== 'include') {
@@ -1004,6 +1101,7 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
     create: createSession,
     listSessions,
     activeList,
+    transcript,
     http,
     subscribe: handler => {
       eventHandlers.add(handler)

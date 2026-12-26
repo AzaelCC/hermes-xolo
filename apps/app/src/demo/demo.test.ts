@@ -105,6 +105,82 @@ it('generates R17’s long session in the demo host', async () => {
   expect(answer.messages).toHaveLength(LARGE_SESSION_ROWS)
 })
 
+it('resumes a session with no rows when omit_messages is set', async () => {
+  const { gateway } = openDemo()
+
+  const answer = (await gateway.request('session.resume', {
+    session_id: 's7',
+    omit_messages: true
+  })) as { messages: unknown[]; messages_omitted?: boolean; message_count: number }
+  expect(answer.messages).toEqual([])
+  expect(answer.messages_omitted).toBe(true)
+  expect(answer.message_count).toBe(LARGE_SESSION_ROWS)
+  expect(readSessionAnswer(answer)?.snapshot.rows).toEqual([])
+
+  const full = (await gateway.request('session.resume', { session_id: 's7' })) as {
+    messages: unknown[]
+  }
+  expect(full.messages).toHaveLength(LARGE_SESSION_ROWS)
+})
+
+it('pages R17’s 2,000-message session 100 rows at a time to its first row', async () => {
+  const { gateway } = openDemo()
+  const pages: Array<{ rows: Array<Record<string, unknown>>; next_cursor: string | null }> = []
+  let cursor: string | null = null
+
+  for (let guard = 0; guard < 25; guard++) {
+    const params: Record<string, unknown> = { session_id: 's7', order: 'latest', limit: 100 }
+    if (cursor !== null) params.cursor = cursor
+    const answer = (await gateway.request('session.transcript', params)) as {
+      session_id: string
+      rows: Array<Record<string, unknown>>
+      next_cursor: string | null
+      reset: boolean
+    }
+    expect(answer.session_id).toBe('s7')
+    expect(answer.reset).toBe(false)
+    expect(answer.rows.length).toBeGreaterThan(0)
+    pages.push({ rows: answer.rows, next_cursor: answer.next_cursor })
+    if (answer.next_cursor === null) break
+    expect(answer.next_cursor).toMatch(/^[A-Za-z0-9_-]+$/)
+    cursor = answer.next_cursor
+  }
+
+  expect(pages).toHaveLength(20)
+  expect(pages.at(-1)?.next_cursor).toBeNull()
+  expect(pages[0]?.rows.map(row => row.row_id)).toEqual(
+    Array.from({ length: 100 }, (_, index) => LARGE_SESSION_ROWS - 99 + index)
+  )
+  expect(pages.at(-1)?.rows[0]?.row_id).toBe(1)
+  expect(pages.every(page => page.rows.every(row => row.row_kind === 'message'))).toBe(true)
+  // Pages arrive newest first, and each page is oldest first within itself.
+  const ordered = [...pages].reverse().flatMap(page => page.rows.map(row => row.row_id))
+  expect(ordered).toEqual(Array.from({ length: LARGE_SESSION_ROWS }, (_, index) => index + 1))
+})
+
+it('lets a session.transcript page boundary fall inside a turn', async () => {
+  const { gateway } = openDemo()
+  const first = (await gateway.request('session.transcript', {
+    session_id: 's7',
+    order: 'latest',
+    limit: 101
+  })) as { rows: Array<Record<string, unknown>>; next_cursor: string | null }
+  expect(first.rows).toHaveLength(101)
+  // R17's turns are user and reply pairs, so an odd page size starts on a reply row.
+  expect(first.rows[0]).toMatchObject({ role: 'assistant', row_id: 1900 })
+  expect(first.rows.at(-1)).toMatchObject({ role: 'assistant', row_id: LARGE_SESSION_ROWS })
+  expect(first.next_cursor).toEqual(expect.any(String))
+
+  const second = (await gateway.request('session.transcript', {
+    session_id: 's7',
+    order: 'latest',
+    limit: 101,
+    cursor: first.next_cursor
+  })) as { rows: Array<Record<string, unknown>> }
+  // The user row of the turn the first page started in arrives on the next page.
+  expect(second.rows.at(-1)).toMatchObject({ role: 'user', row_id: 1899 })
+})
+
 it('plays the every-kind turn when a message is sent in that session', async () => {
   const { gateway } = openDemo()
   vi.useFakeTimers()
