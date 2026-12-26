@@ -45,6 +45,7 @@ export {
   MAX_OFFLINE_TOTAL_BYTES,
   MemoryOfflineTranscriptBackend,
   OfflineTranscriptStore,
+  validateOfflineTranscript,
   type OfflineTranscript,
   type OfflineTranscriptBackend,
   type OfflineTranscriptHosts,

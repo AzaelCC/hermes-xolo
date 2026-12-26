@@ -188,11 +188,13 @@ one bounded draft per session in `drafts.<hostId>` on the same queue. `OfflineTr
 keeps transcript copies outside the document store over a small backend interface: it applies
 design 0004 §9.2's row and size limits, evicts by `openedAt`, drops copies that do not parse or
 come from a newer schema, and checks the host under the repository queue around an off-queue
-write. `HostRepository.remove` deletes the host's secrets, session cache, drafts and offline copies
-before its entry; sign-out and a changed URL delete its drafts and offline copies after the sign-in
-is gone, an expired sign-in deletes nothing, and Reset Xolo clears the offline store as well.
-Writes that began before or during a clear are refused so no draft or copy outlives it. Until the
-platform backends land, the app, tests and the demo use the in-memory backend. `AppApi.offline`
+write. On desktop, main stores each copy as `userData/offline/<hostId>/<sha256(sessionId)>.json`,
+written atomically beside a small per-host index that is rebuilt from the copies when damaged.
+The app, tests and the demo still use the in-memory backend on mobile until its backend lands.
+`HostRepository.remove` deletes the host's secrets, session cache, drafts and offline copies before
+its entry; sign-out and a changed URL delete its drafts and offline copies after the sign-in is
+gone, an expired sign-in deletes nothing, and Reset Xolo clears the offline store as well. Writes
+that began before or during a clear are refused so no draft or copy outlives it. `AppApi.offline`
 exposes `get`, `put`, `touch`, `list` and `delete` over the same bridge. Calls through
 `AppApi.host(id)` create a `HostSession` on first use. `AppApi` forwards its auth changes with the
 host ID. Mobile calls this API directly. Electron main serves it through `@xolo/data/ipc`.
