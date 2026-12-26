@@ -233,24 +233,28 @@ function readResponse(response: HttpResponse): unknown {
     const retryAfterMs = parseRetryAfter(headerValue(response, 'retry-after'))
     throw new HermesError({ kind: 'rateLimited', ...(retryAfterMs !== undefined && { retryAfterMs }) })
   }
-  const code = refusalCode(response.body)
+  const code = refusalCodeFromText(response.body)
   const withCode = code === undefined ? {} : { code }
   if (status >= 500 && status < 600) throw new HermesError({ kind: 'server', status, ...withCode })
   throw new HermesError({ kind: 'unexpected', status, ...withCode })
 }
 
 /**
- * A host refusal code from an error body's string `detail` (such as `session_busy`). Only
+ * A host refusal code from a parsed error body's string `detail` (such as `session_busy`). Only
  * identifier-shaped codes cross: a prose detail can echo the request's content or credentials,
  * and neither belongs in an error (§8).
  */
-function refusalCode(body: string): string | undefined {
+export function refusalCode(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || !('detail' in body)) return undefined
+  const detail = body.detail
+  return typeof detail === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(detail) ? detail : undefined
+}
+
+/** `refusalCode` from a raw error body; an empty or non-JSON body has no code. */
+function refusalCodeFromText(body: string): string | undefined {
   if (body.trim() === '') return undefined
   try {
-    const parsed: unknown = JSON.parse(body)
-    if (typeof parsed !== 'object' || parsed === null || !('detail' in parsed)) return undefined
-    const detail = parsed.detail
-    return typeof detail === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(detail) ? detail : undefined
+    return refusalCode(JSON.parse(body))
   } catch {
     return undefined
   }

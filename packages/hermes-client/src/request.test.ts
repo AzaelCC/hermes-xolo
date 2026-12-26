@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HttpRequest } from './adapters'
 import type { HostConfig } from './config'
 import { HermesError, type HermesErrorDetail } from './errors'
-import { CONNECT_TIMEOUT_MS, RESPONSE_TIMEOUT_MS, hostUrl, sendRequest } from './request'
+import { CONNECT_TIMEOUT_MS, RESPONSE_TIMEOUT_MS, hostUrl, refusalCode, sendRequest } from './request'
 import { Secret } from './secret'
 import { FakeTransport, jsonResponse } from './testing'
 import { TEST_TOKEN } from './test-token'
@@ -206,6 +206,16 @@ describe('headers', () => {
 })
 
 describe('HTTP outcomes (§3.5)', () => {
+  it.each([
+    ['an identifier', { detail: 'session_busy' }, 'session_busy'],
+    ['prose', { detail: 'Title too long' }, undefined],
+    ['an object detail', { detail: { code: 'busy' } }, undefined],
+    ['no detail', { error: 'other' }, undefined],
+    ['a non-object body', 'session_busy', undefined]
+  ])('reads a refusal code from %s', (_name, body, code) => {
+    expect(refusalCode(body)).toBe(code)
+  })
+
   it('returns a 2xx body parsed as JSON', async () => {
     const transport = new FakeTransport(jsonResponse(200, { a: [1] }), jsonResponse(204, ''), jsonResponse(200, ' \n'))
     expect(await sendRequest(transport, config(), { method: 'GET', path: '/api/x' })).toEqual({ a: [1] })

@@ -4,12 +4,19 @@ import { expect, it, vi } from 'vitest'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { fakePlatform } from '../testing/fake-gateway'
 import { createConnectionsStore } from './connections'
-import { createSessionActions, type ActionRefusal } from './session-actions'
+import { createSessionActions, type ActionRefusal, type SessionActions } from './session-actions'
 import { createSessionListStore } from './session-list'
 
 const NOW = 1_700_000_000_000
 const TYPED_TITLE = 'Typed secret title 42'
 const SECRET_SESSION_TITLE = 'Secret session title'
+
+const OTHER_HOST: HostSummary = {
+  ...testHost,
+  id: 'other-host',
+  displayName: 'Other host',
+  baseUrl: 'https://other.example.test'
+}
 
 const ROW: SessionRow = {
   sessionId: 's1',
@@ -64,11 +71,13 @@ const missingSnapshot = (sessionId = 's1') => ({
 
 async function setup(options: {
   host?: HostSummary
+  hosts?: HostSummary[]
   rows?: SessionRow[]
   randomIds?: string[]
+  now?: () => number
 } = {}) {
   const host = options.host ?? testHost
-  const fake = fakeAppApi([host])
+  const fake = fakeAppApi(options.hosts ?? [host])
   const platform = fakePlatform()
   const connections = createConnectionsStore(fake.api, platform.platform.buildGateway)
   connections.start()
@@ -76,7 +85,7 @@ async function setup(options: {
     randomId: platform.platform.randomId,
     now: () => 5_000
   })
-  list.show(host.id)
+  const hideList = list.show(host.id)
   const gateway = platform.latest()
   const rows = options.rows ?? [{ ...ROW }]
   gateway.answer('session.list', () => ({ sessions: rawRows(rows) }))
@@ -87,9 +96,9 @@ async function setup(options: {
   const randomId = vi.fn(() => ids.shift() ?? 'req-end')
   const actions = createSessionActions(fake.api, connections, list, host, {
     randomId,
-    now: () => NOW
+    now: options.now ?? (() => NOW)
   })
-  return { fake, host, connections, list, gateway, actions, randomId }
+  return { fake, host, connections, list, gateway, actions, randomId, platform, hideList }
 }
 
 it('renames with the fence fields and applies the row the host returned', async () => {
@@ -154,6 +163,45 @@ it('unarchives with the fence fields and keeps the row in the main list', async 
   ])
   expect(outcome).toEqual({ ok: true, row: { ...ROW, archived: false } })
   expect(list.getState().rows).toEqual([{ ...ROW, archived: false }])
+})
+
+it.each<{
+  name: string
+  answer: Record<string, unknown>
+  real: SessionRow
+  run: (actions: SessionActions) => Promise<unknown>
+}>([
+  {
+    name: 'rename',
+    answer: { ok: true, session_id: 's1', revision: 5, execution_generation: 7, operation: 'sidebar', title: 'Host title' },
+    real: { ...ROW, title: 'Host title' },
+    run: actions => actions.rename('s1', 'Typed title')
+  },
+  {
+    name: 'unarchive',
+    answer: { ok: true, session_id: 's1', revision: 5, execution_generation: 7, operation: 'sidebar', archived: false },
+    real: { ...ROW, archived: false },
+    run: actions => actions.setArchived('s1', false)
+  }
+])('returns ok without inventing a row when $name finds no row, and refreshes the host’s list', async ({ answer, real, run }) => {
+  const other: SessionRow = { ...ROW, sessionId: 'other', lastActiveAt: NOW - 1_000 }
+  const { fake, list, gateway, actions } = await setup({ rows: [other], randomIds: ['req-missing'] })
+  const refreshed = Promise.withResolvers<unknown>()
+  gateway.answer('session.list', () => refreshed.promise)
+  gateway.request.mockClear()
+  const calls: Recorded[] = []
+  serve(fake, calls, call => call.method === 'GET' ? snapshot('s1') : answer)
+
+  const outcome = await run(actions)
+
+  expect(outcome).toEqual({ ok: true })
+  expect(gateway.request).toHaveBeenCalledExactlyOnceWith('session.list', { limit: 200, picker: true })
+  // The made-up row never reaches the list while the host's real row is on its way.
+  expect(list.getState().rows).toEqual([other])
+
+  refreshed.resolve({ sessions: rawRows([real, other]) })
+  await vi.waitFor(() => expect(list.getState().rows).toEqual([real, other]))
+  await vi.waitFor(() => expect(list.getState().refreshing).toBe(false))
 })
 
 it('deletes with expected_generation in the query and removes the row', async () => {
@@ -260,6 +308,83 @@ it('fails after a second conflict and does not retry again', async () => {
   expect(outcome).toEqual({ ok: false, reason: 'failed', message: "Couldn't rename it. Try again." })
   expect(outcome.ok === false && outcome.message).not.toContain(TYPED_TITLE)
   expect(list.getState().rows).toEqual([{ ...ROW }])
+})
+
+it('does not apply a pending rename to a list that switched hosts', async () => {
+  const { fake, list, actions, platform, hideList } = await setup({ hosts: [testHost, OTHER_HOST] })
+  const pending = Promise.withResolvers<unknown>()
+  const calls: Recorded[] = []
+  serve(fake, calls, call => call.method === 'GET' ? snapshot() : pending.promise)
+
+  const running = actions.rename('s1', 'Typed title')
+  await vi.waitFor(() => expect(calls.some(call => call.method === 'PATCH')).toBe(true))
+
+  hideList()
+  list.show(OTHER_HOST.id)
+  const otherGateway = platform.latest()
+  const otherRow: SessionRow = { ...ROW, title: 'Other host row', lastActiveAt: NOW - 5 }
+  otherGateway.answer('session.list', () => ({ sessions: rawRows([otherRow]) }))
+  otherGateway.open()
+  await vi.waitFor(() => expect(list.getState().hostId).toBe(OTHER_HOST.id))
+  await vi.waitFor(() => expect(list.getState().source).toBe('host'))
+  await vi.waitFor(() => expect(list.getState().refreshing).toBe(false))
+  expect(list.getState().rows).toEqual([otherRow])
+  otherGateway.request.mockClear()
+  fake.api.sessions.store.mockClear()
+
+  pending.resolve({
+    ok: true, session_id: 's1', revision: 5, execution_generation: 7, operation: 'sidebar', title: 'Host title'
+  })
+  await expect(running).resolves.toEqual({ ok: true })
+  expect(list.getState().rows).toEqual([otherRow])
+  expect(otherGateway.request).not.toHaveBeenCalled()
+  expect(fake.api.sessions.store).not.toHaveBeenCalled()
+})
+
+it('does not remove a row from a list that switched hosts while a delete was pending', async () => {
+  const { fake, list, actions, platform, hideList } = await setup({ hosts: [testHost, OTHER_HOST] })
+  const pending = Promise.withResolvers<unknown>()
+  const calls: Recorded[] = []
+  serve(fake, calls, call => call.method === 'GET' ? snapshot() : pending.promise)
+
+  const running = actions.delete('s1')
+  await vi.waitFor(() => expect(calls.some(call => call.method === 'DELETE')).toBe(true))
+
+  hideList()
+  list.show(OTHER_HOST.id)
+  const otherGateway = platform.latest()
+  const otherRow: SessionRow = { ...ROW, title: 'Other host row' }
+  otherGateway.answer('session.list', () => ({ sessions: rawRows([otherRow]) }))
+  otherGateway.open()
+  await vi.waitFor(() => expect(list.getState().hostId).toBe(OTHER_HOST.id))
+  await vi.waitFor(() => expect(list.getState().source).toBe('host'))
+  await vi.waitFor(() => expect(list.getState().refreshing).toBe(false))
+
+  pending.resolve({ ok: true, session_id: 's1', operation: 'delete', deleted_ids: ['s1'] })
+  await expect(running).resolves.toEqual({ ok: true })
+  expect(list.getState().rows).toEqual([otherRow])
+})
+
+it('does not use another host’s loaded list as the connection bar’s loaded flag', async () => {
+  const { list, gateway, actions, platform, hideList, connections } = await setup({
+    hosts: [testHost, OTHER_HOST],
+    now: () => Date.now()
+  })
+  const held = connections.acquire(testHost.id)
+  hideList()
+  list.show(OTHER_HOST.id)
+  const otherGateway = platform.latest()
+  otherGateway.answer('session.list', () => ({ sessions: rawRows([ROW]) }))
+  otherGateway.open()
+  await vi.waitFor(() => expect(list.getState().hostId).toBe(OTHER_HOST.id))
+  await vi.waitFor(() => expect(list.getState().source).toBe('host'))
+  await vi.waitFor(() => expect(list.getState().refreshing).toBe(false))
+
+  gateway.setState({ kind: 'connecting', attempt: 1 })
+  const outcome = await actions.rename('s1', TYPED_TITLE)
+
+  expect(outcome).toEqual({ ok: false, reason: 'offline', message: 'Offline.' })
+  held.release()
 })
 
 it('passes the host’s profile on the snapshot, PATCH and DELETE calls', async () => {

@@ -20,15 +20,14 @@ export interface StoresPlatform {
 function createStores(api: AppApi, platform: StoresPlatform) {
   const connections = createConnectionsStore(api, platform.buildGateway)
   const sessionList = createSessionListStore(api, connections, { randomId: platform.randomId })
-  const actions = new Map<string, SessionActions>()
+  const actions = new Map<string, { identity: string; bound: SessionActions }>()
   /** The actions bound to one host; the same object for the same host identity. */
   function sessionActions(host: HostSummary): SessionActions {
-    const key = JSON.stringify([host.id, host.displayName, host.profile ?? null])
-    let bound = actions.get(key)
-    if (!bound) {
-      bound = createSessionActions(api, connections, sessionList, host, { randomId: platform.randomId })
-      actions.set(key, bound)
-    }
+    const identity = JSON.stringify([host.displayName, host.profile ?? null])
+    const cached = actions.get(host.id)
+    if (cached?.identity === identity) return cached.bound
+    const bound = createSessionActions(api, connections, sessionList, host, { randomId: platform.randomId })
+    actions.set(host.id, { identity, bound })
     return bound
   }
   return {

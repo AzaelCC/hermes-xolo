@@ -6,7 +6,7 @@
 // without `EXPO_PUBLIC_XOLO_DEMO=1` never constructs any of this. Only `app/_layout.tsx` imports it.
 import { MemoryOfflineTranscriptBackend, OfflineTranscriptStore, type AppApi, type HostSummary } from '@xolo/data'
 import type { ConnectionState, GatewayEvent, ServerRequest } from '@xolo/hermes-client/gateway'
-import { HermesError, type AuthState, type HostApi, type HostId } from '@xolo/hermes-client/host'
+import { HermesError, refusalCode, type AuthState, type HostApi, type HostId } from '@xolo/hermes-client/host'
 import { DEMO_CWD, demoFileAnswer } from './fixtures'
 import { createDemoSessionHost, type DemoSessionHost } from './session-host'
 import { CHUNK_MS, demoTurnScript, SETTLE_MS } from './turn'
@@ -35,9 +35,7 @@ const unsupported = (): Promise<never> => Promise.reject(new Error('Not in the d
 
 function responseError(response: { status: number; body: unknown }): HermesError {
   const { status, body } = response
-  // Only an identifier-like refusal code crosses; prose could echo content or credentials.
-  const detail = typeof body === 'object' && body !== null && 'detail' in body ? body.detail : undefined
-  const code = typeof detail === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(detail) ? detail : undefined
+  const code = refusalCode(body)
   const withCode = code === undefined ? {} : { code }
   if (status === 401) return new HermesError({ kind: 'unauthorized' })
   if (status === 429) return new HermesError({ kind: 'rateLimited' })

@@ -25,5 +25,5 @@ export {
 } from './host-files'
 export { HostSession, type HostSessionAdapters } from './host-session'
 export type { HostStatus, Provider } from './public-endpoints'
-export { CONNECT_TIMEOUT_MS, MANAGED_HEADERS, RESPONSE_TIMEOUT_MS, checkPath, hostUrl } from './request'
+export { CONNECT_TIMEOUT_MS, MANAGED_HEADERS, RESPONSE_TIMEOUT_MS, checkPath, hostUrl, refusalCode } from './request'
 export { Secret } from './secret'

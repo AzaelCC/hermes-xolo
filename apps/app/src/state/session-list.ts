@@ -265,9 +265,11 @@ export function createSessionListStore(
 
     /**
      * Design 0004 §7: a successful rename or archive answer. The row is replaced with the host's
-     * row; an archived row leaves the main list for the Archived one.
+     * row; an archived row leaves the main list for the Archived one. A list showing another host
+     * is left alone.
      */
-    applyRow(row: SessionRow): void {
+    applyRow(hostId: HostId, row: SessionRow): void {
+      if (getState().hostId !== hostId) return
       const { rows } = getState()
       if (row.archived) {
         liveIds.delete(row.sessionId)
@@ -279,8 +281,9 @@ export function createSessionListStore(
       setState({ ...getState(), rows: next })
     },
 
-    /** Design 0004 §7: a deleted row, or one the host reported gone. */
-    removeRow(sessionId: string): void {
+    /** Design 0004 §7: a deleted row, or one the host reported gone. Another host's list is left alone. */
+    removeRow(hostId: HostId, sessionId: string): void {
+      if (getState().hostId !== hostId) return
       liveIds.delete(sessionId)
       const { rows } = getState()
       if (!rows) return

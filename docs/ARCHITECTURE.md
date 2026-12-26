@@ -169,7 +169,9 @@ one, which `cached()` treats as absent. [Design
 reads `GET /api/sessions/{id}/mutation-snapshot`, sends `PATCH` or `DELETE` with a fresh
 `request_id` and the expected revision (delete also its generation), retries once from a fresh
 snapshot on `revision_conflict` or `stale_generation`, maps refusals to fixed messages naming only
-the host's display name, and applies the host's row to `SessionListStore` ([design
+the host's display name, and applies the host's row to `SessionListStore` only while the list
+still shows that host and already has the row; otherwise it refreshes the list rather than invent
+one ([design
 0004 §7](design/0004-sessions-and-history.md#7-rename-archive-and-delete-r13r15)). REST refusals
 keep the host's identifier-shaped refusal code on `HermesErrorDetail`'s `unexpected` and `server`
 details, never its prose ([ADR 0014](adr/0014-carry-rest-refusal-codes-on-hermes-errors.md)).

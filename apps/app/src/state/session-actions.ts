@@ -60,7 +60,9 @@ export function createSessionActions(
 
   /** Design 0005 §9.5: the connection bar's text is the reason while the connection is not open. */
   function offline(): ActionOutcome {
-    const bar = connections.bar(host.id, host.displayName, list.getState().source === 'host', now())
+    const state = list.getState()
+    const loaded = state.hostId === host.id && state.source === 'host'
+    const bar = connections.bar(host.id, host.displayName, loaded, now())
     return refusal('offline', bar?.text ?? 'Offline.')
   }
 
@@ -90,7 +92,7 @@ export function createSessionActions(
       }
       if (detail.kind === 'unexpected') {
         if (detail.status === 404) {
-          list.removeRow(sessionId)
+          list.removeRow(host.id, sessionId)
           return refusal('notFound', `This session is no longer on ${host.displayName}.`)
         }
         if (detail.status === 403) {
@@ -111,26 +113,25 @@ export function createSessionActions(
     return failed(verb)
   }
 
-  function rewrittenRow(sessionId: string, answer: unknown): SessionRow | undefined {
-    if (!isRecord(answer) || !('title' in answer)) return undefined
+  type RowAnswer =
+    | { kind: 'row'; row: SessionRow }
+    | { kind: 'missing' }
+    | { kind: 'invalid' }
+
+  function rewrittenRow(previous: SessionRow | undefined, answer: unknown): RowAnswer {
+    if (!isRecord(answer) || !('title' in answer)) return { kind: 'invalid' }
     const raw = answer.title
-    if (raw !== null && typeof raw !== 'string') return undefined
-    const previous = list.getState().rows?.find(row => row.sessionId === sessionId)
+    if (raw !== null && typeof raw !== 'string') return { kind: 'invalid' }
+    if (!previous) return { kind: 'missing' }
     const hasTitle = typeof raw === 'string' && raw.trim() !== ''
-    const title = hasTitle ? raw : ((previous?.preview && titleFromPreview(previous.preview)) || UNTITLED)
-    const base: SessionRow = previous ?? {
-      sessionId, title, untitled: !hasTitle, lastActiveAt: 0, messageCount: 0, archived: false
-    }
-    return { ...base, title, untitled: !hasTitle }
+    const title = hasTitle ? raw : ((previous.preview && titleFromPreview(previous.preview)) || UNTITLED)
+    return { kind: 'row', row: { ...previous, title, untitled: !hasTitle } }
   }
 
-  function archivedRow(sessionId: string, answer: unknown): SessionRow | undefined {
-    if (!isRecord(answer) || typeof answer.archived !== 'boolean') return undefined
-    const previous = list.getState().rows?.find(row => row.sessionId === sessionId)
-    const base: SessionRow = previous ?? {
-      sessionId, title: UNTITLED, untitled: true, lastActiveAt: 0, messageCount: 0, archived: false
-    }
-    return { ...base, archived: answer.archived }
+  function archivedRow(previous: SessionRow | undefined, answer: unknown): RowAnswer {
+    if (!isRecord(answer) || typeof answer.archived !== 'boolean') return { kind: 'invalid' }
+    if (!previous) return { kind: 'missing' }
+    return { kind: 'row', row: { ...previous, archived: answer.archived } }
   }
 
   async function readSnapshot(sessionId: string): Promise<Snapshot | 'missing' | 'invalid'> {
@@ -208,7 +209,7 @@ export function createSessionActions(
         return failureOutcome(error, verb, sessionId)
       }
       if (snapshot === 'missing') {
-        list.removeRow(sessionId)
+        list.removeRow(host.id, sessionId)
         return refusal('notFound', `This session is no longer on ${host.displayName}.`)
       }
       if (snapshot === 'invalid') return failed(verb)
@@ -225,15 +226,25 @@ export function createSessionActions(
         return failureOutcome(error, verb, sessionId)
       }
       if (verb === 'delete') {
-        list.removeRow(sessionId)
+        list.removeRow(host.id, sessionId)
         return { ok: true }
       }
-      const row = verb === 'rename'
-        ? rewrittenRow(sessionId, answer)
-        : archivedRow(sessionId, answer)
-      if (!row) return failed(verb)
-      list.applyRow(row)
-      return { ok: true, row }
+      const state = list.getState()
+      const previous = state.hostId === host.id
+        ? state.rows?.find(row => row.sessionId === sessionId)
+        : undefined
+      const answerRow = verb === 'rename'
+        ? rewrittenRow(previous, answer)
+        : archivedRow(previous, answer)
+      if (answerRow.kind === 'invalid') return failed(verb)
+      if (answerRow.kind === 'missing') {
+        // No row to update (for example an archived or searched session): ask the host for its
+        // real row instead of inventing one from the answer's title or archived flag.
+        if (list.getState().hostId === host.id) void list.refresh()
+        return { ok: true }
+      }
+      list.applyRow(host.id, answerRow.row)
+      return { ok: true, row: answerRow.row }
     }
   }
 
