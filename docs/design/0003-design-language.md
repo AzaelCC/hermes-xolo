@@ -1,6 +1,6 @@
 # Design 0003: Design language
 
-- **Status:** Accepted
+- **Status:** Implemented
 - **Feature issue:** [#15](https://github.com/AzaelCC/hermes-xolo/issues/15)
 - **PRD:** [0001](../prd/0001-chat.md), requirements R1–R7
 - **Decisions:** [ADR 0005](../adr/0005-one-typescript-app-expo-and-electron.md),
@@ -9,6 +9,12 @@
   chose the look in three rounds of visual options; its decisions are recorded on #3. The approved
   mockups are in [`0003-design-language/`](0003-design-language/). The throwaway prototype is kept
   at the tag `spike-3-prototype-2`.
+
+Built elsewhere: §6.8 in `apps/app/src/design/` as `ActionSheet`, `Menu` and `Dialog`; §6.9 by the
+transcript of [design 0005](0005-transcript.md#6-rendering); the diff colour roles of §4.2 and §4.3
+by [#94](https://github.com/AzaelCC/hermes-xolo/issues/94), not yet in
+`apps/app/src/design/tokens.ts`; and §12.1's open question was settled by
+[#45](https://github.com/AzaelCC/hermes-xolo/issues/45).
 
 Sections are numbered so tasks can point at them ("implement §6.4"). Once Implemented this document
 is frozen. The rules that keep applying to every screen live on in [DESIGN.md](../DESIGN.md).
@@ -675,10 +681,9 @@ Settled by the maintainer on 2026-12-09, on #3: the composer keeps its hairline 
 blocks keep Shiki's default light and dark themes (§6.9). Themes derived from the roles may come
 later, as a task of their own.
 
-Still open:
-
-1. **The mark as a vector:** the bitmap is cut from the maintainer's sheet. The app-icon task draws
-   the SVG.
+Settled by [#45](https://github.com/AzaelCC/hermes-xolo/issues/45): **the mark as a vector**. The
+bitmap was traced to `apps/app/assets/mark.svg`, which `Mark` draws and `pnpm icons:render`
+rasterizes for the app icon, launch screen and window icon. No open questions remain.
 
 ### 12.2 Task map
 
