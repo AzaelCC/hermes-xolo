@@ -212,15 +212,27 @@ export function createHistoryWindow({ sessionId, request }: HistoryWindowOptions
   }
 
   /**
+   * A reset means the cursor's rows changed shape: drop the window and read the newest page again
+   * once. If that newest read fails, the window stays empty and the failure is the newest read's.
+   */
+  async function freshAfterReset(): Promise<HistoryState> {
+    commit(emptyState())
+    try {
+      return await freshFrom(undefined, false)
+    } catch {
+      throw new Error(LOAD_LATEST_FAILED)
+    }
+  }
+
+  /**
    * Reads a newest page from scratch, loading on through pages with no user row. A reset while
    * reading an earlier page drops the window and starts again at the newest page once.
    */
   async function freshFrom(page: Page | undefined, allowReset: boolean): Promise<HistoryState> {
     let nextPage = page ?? await fetchPage()
     if (nextPage.reset && allowReset) {
-      commit(emptyState())
-      nextPage = await fetchPage()
       // A newest page that reports reset is already the first page; use it without looping.
+      return freshAfterReset()
     }
     const state = emptyState()
     for (;;) {
@@ -232,8 +244,7 @@ export function createHistoryWindow({ sessionId, request }: HistoryWindowOptions
       const next = await fetchPage(nextPage.nextCursor)
       if (next.reset) {
         if (!allowReset) throw new Error('history reset')
-        commit(emptyState())
-        return freshFrom(undefined, false)
+        return freshAfterReset()
       }
       nextPage = next
     }
@@ -245,8 +256,7 @@ export function createHistoryWindow({ sessionId, request }: HistoryWindowOptions
       const nextPage = await fetchPage(state.nextCursor)
       if (nextPage.reset) {
         if (!allowReset) throw new Error('history reset')
-        commit(emptyState())
-        return freshFrom(undefined, false)
+        return freshAfterReset()
       }
       const pageHasUser = nextPage.rows.some(row => isHumanUserRow(row))
       addOlderRows(state, nextPage.rows)
@@ -286,8 +296,7 @@ export function createHistoryWindow({ sessionId, request }: HistoryWindowOptions
     try {
       const page = await fetchPage()
       if (page.reset) {
-        commit(emptyState())
-        commit(await freshFrom(undefined, true))
+        commit(await freshAfterReset())
         return
       }
       if (current.loaded.size === 0) {
@@ -303,39 +312,45 @@ export function createHistoryWindow({ sessionId, request }: HistoryWindowOptions
   async function loadEarlierPages(): Promise<void> {
     const cursor = current.nextCursor
     if (cursor === null) return
+    let page: Page
     try {
-      let page = await fetchPage(cursor)
-      if (page.reset) {
-        commit(emptyState())
-        commit(await freshFrom(undefined, false))
-        return
-      }
-      const draft = cloneState(current)
-      for (;;) {
-        const pageHasUser = page.rows.some(row => isHumanUserRow(row))
-        addOlderRows(draft, page.rows)
-        draft.nextCursor = page.nextCursor
-        if (pageHasUser || page.nextCursor === null) break
-
-        // A page with no user row has no anchor yet; load on until one arrives or the start does.
-        const next = await fetchPage(page.nextCursor)
-        if (next.reset) {
-          commit(emptyState())
-          commit(await freshFrom(undefined, false))
-          return
-        }
-        page = next
-      }
-      commit(draft)
+      page = await fetchPage(cursor)
     } catch {
       throw new Error(LOAD_EARLIER_FAILED)
     }
+    if (page.reset) {
+      commit(await freshAfterReset())
+      return
+    }
+    const draft = cloneState(current)
+    for (;;) {
+      const pageHasUser = page.rows.some(row => isHumanUserRow(row))
+      addOlderRows(draft, page.rows)
+      draft.nextCursor = page.nextCursor
+      if (pageHasUser || page.nextCursor === null) break
+
+      // A page with no user row has no anchor yet; load on until one arrives or the start does.
+      let next: Page
+      try {
+        next = await fetchPage(page.nextCursor)
+      } catch {
+        throw new Error(LOAD_EARLIER_FAILED)
+      }
+      if (next.reset) {
+        commit(await freshAfterReset())
+        return
+      }
+      page = next
+    }
+    commit(draft)
   }
 
   function loadEarlier(): Promise<void> {
     if (inFlight !== undefined) {
       if (inFlight.kind === 'earlier') return inFlight.promise
-      return inFlight.promise.then(() => loadEarlier())
+      const next = () => loadEarlier()
+      // The queued load runs whether the load ahead of it succeeded or failed.
+      return inFlight.promise.then(next, next)
     }
     if (current.nextCursor === null) return Promise.resolve()
     const token = ++loads
@@ -349,7 +364,9 @@ export function createHistoryWindow({ sessionId, request }: HistoryWindowOptions
   function readNewest(): Promise<void> {
     if (inFlight !== undefined) {
       if (inFlight.kind === 'newest') return inFlight.promise
-      return inFlight.promise.then(() => readNewest())
+      const next = () => readNewest()
+      // The queued load runs whether the load ahead of it succeeded or failed.
+      return inFlight.promise.then(next, next)
     }
     const token = ++loads
     const promise = loadNewest().finally(() => {

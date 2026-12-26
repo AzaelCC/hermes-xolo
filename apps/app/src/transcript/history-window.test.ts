@@ -309,6 +309,68 @@ it('waits for an in-flight loadEarlier instead of loading two pages at once', as
   expect(window.hasEarlier).toBe(false)
 })
 
+it('runs a queued readNewest after a loadEarlier fails instead of dropping it', async () => {
+  const pending = deferred<Answer>()
+  const { window, calls } = setup((_params, call) => {
+    if (call === 1) return page([user(10), assistant(11)], 'c1')
+    if (call === 2) return pending.promise
+    return page([user(10), assistant(11), user(12), assistant(13)], 'c2')
+  })
+
+  await window.readNewest()
+  const earlier = window.loadEarlier()
+  const newest = window.readNewest()
+  expect(calls).toHaveLength(2)
+
+  pending.reject(new Error('offline'))
+  await expect(earlier).rejects.toThrow(LOAD_EARLIER_FAILED)
+  await expect(newest).resolves.toBeUndefined()
+
+  expect(calls).toHaveLength(3)
+  expect(calls[2]?.params).toEqual({
+    session_id: 's1',
+    order: 'latest',
+    limit: HISTORY_PAGE_SIZE
+  })
+  expect(window.rows.map(row => row.row_id)).toEqual([10, 11, 12, 13])
+})
+
+it('runs a queued loadEarlier after a readNewest fails instead of dropping it', async () => {
+  const pending = deferred<Answer>()
+  const { window, calls } = setup((_params, call) => {
+    if (call === 1) return page([user(10), assistant(11)], 'c1')
+    if (call === 2) return pending.promise
+    return page([user(1), assistant(2)], null)
+  })
+
+  await window.readNewest()
+  const newest = window.readNewest()
+  const earlier = window.loadEarlier()
+  expect(calls).toHaveLength(2)
+
+  pending.reject(new Error('offline'))
+  await expect(newest).rejects.toThrow(LOAD_LATEST_FAILED)
+  await expect(earlier).resolves.toBeUndefined()
+
+  expect(calls).toHaveLength(3)
+  expect(calls[2]?.params.cursor).toBe('c1')
+  expect(window.rows.map(row => row.row_id)).toEqual([1, 2, 10, 11])
+  expect(window.hasEarlier).toBe(false)
+})
+
+it('reports a latest failure when a reset’s newest read fails', async () => {
+  const { window } = setup((_params, call) => {
+    if (call === 1) return page([user(10), user(20)], 'c1')
+    if (call === 2) return page([], null, true)
+    throw new Error('offline')
+  })
+
+  await window.readNewest()
+  await expect(window.loadEarlier()).rejects.toThrow(LOAD_LATEST_FAILED)
+  expect(window.rows).toEqual([])
+  expect(window.hasEarlier).toBe(false)
+})
+
 it('rejects a failed page with the fixed message and leaves hasEarlier true for Retry', async () => {
   const { window, calls } = setup((_params, call) => {
     if (call === 1) return page([user(10), assistant(11)], 'c1')
