@@ -120,7 +120,8 @@ attaches the Chrome DevTools Protocol, presses Tab and records every stop's elem
 name and focus indicator — the 2 px ring, or a text field's focus edge — against its resting style.
 It prints the report and exits non-zero when a route has no stops or a stop has no name or no
 indicator. Without the variable main starts the app as usual and the debugger never attaches
-(design 0003 §7.4, §10.6).
+([design 0003 §7.4](design/0003-design-language.md#74-keyboard-and-focus-on-desktop),
+[§10](design/0003-design-language.md#10-testing)).
 
 Sessions shows cached rows first, then refreshes from the host. If the gateway returns a live
 list, the app also requests stored conversations, merges by session ID and caches the latest 50.
