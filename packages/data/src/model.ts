@@ -19,10 +19,29 @@ export interface StoredHost {
   lastUsedAt: number
 }
 
+/** A session as the list shows it (design 0004 §4.1). */
+export interface SessionRow {
+  sessionId: string
+  /** The host's title, or the start of the first message (R8). */
+  title: string
+  /** The host has no title: `title` came from the preview, or is the fallback. */
+  untitled: boolean
+  /** The last reply or first message. */
+  preview?: string
+  /** Epoch milliseconds. */
+  lastActiveAt: number
+  messageCount: number
+  archived: boolean
+}
+
+export type CachedRow = Omit<SessionRow, 'untitled'> & { untitled?: boolean }
+
+/** Design 0004 §4.7: the first rows of each list. `fetchedAt: 0` means nothing was ever fetched. */
 export interface SessionListDocument {
-  schema: 1
+  schema: 2
   fetchedAt: number
-  sessions: Array<{ sessionId: string; title?: string; preview?: string; updatedAt: number }>
+  sessions: CachedRow[]
+  archived: CachedRow[]
 }
 
 export interface InstallDocument { schema: 1; installId: string; createdAt: number }
@@ -45,12 +64,19 @@ export const hostsSchema: DocumentSchema<HostsDocument> = {
     Array.isArray(value.hosts) && value.hosts.every(isStoredHost)
 }
 
+const isCachedRow = (row: unknown): boolean => isRecord(row) && typeof row.sessionId === 'string' &&
+  typeof row.title === 'string' && (row.untitled === undefined || typeof row.untitled === 'boolean') &&
+  optionalString(row.preview) && timestamp(row.lastActiveAt) && timestamp(row.messageCount) &&
+  typeof row.archived === 'boolean'
+
 export const sessionListSchema: DocumentSchema<SessionListDocument> = {
-  version: 1,
-  isValid: (value): value is SessionListDocument => isRecord(value) && value.schema === 1 &&
-    timestamp(value.fetchedAt) && Array.isArray(value.sessions) && value.sessions.every((row: unknown) =>
-      isRecord(row) && typeof row.sessionId === 'string' && optionalString(row.title) &&
-      optionalString(row.preview) && timestamp(row.updatedAt))
+  version: 2,
+  isValid: (value): value is SessionListDocument => isRecord(value) && value.schema === 2 &&
+    timestamp(value.fetchedAt) && Array.isArray(value.sessions) && value.sessions.every(isCachedRow) &&
+    Array.isArray(value.archived) && value.archived.every(isCachedRow),
+  // Schema-1 rows lack the message count and the archived flag: reloading a cache is cheaper than
+  // inventing them (design 0004 §4.7).
+  migrations: { 1: (): SessionListDocument => ({ schema: 2, fetchedAt: 0, sessions: [], archived: [] }) }
 }
 
 export const installSchema: DocumentSchema<InstallDocument> = {

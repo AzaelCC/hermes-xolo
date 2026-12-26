@@ -110,6 +110,15 @@ sidebar, grouped into Today and Earlier with the open session marked; the narrow
 of rows. Both load, refresh and create sessions through the same hook.
 [Screen design](design/0002-device-data-and-first-app.md#76-screens)
 
+`SessionListStore` lists every session of the host, newest activity first. A reload reads the
+sessions open on the host and the first page of 50 of `session.list`'s stored feed, merged by id;
+further pages load as a row within 10 of the end comes into view, until the host gives no cursor.
+Older rows already loaded stay until a page covers them again, and a page asked for before a newer
+reload is dropped. `sessionRowFrom` builds one row from either shape the host returns.
+`SessionListDocument` (schema 2) caches the first 100 rows; a schema-1 list migrates to an empty
+one, which `cached()` treats as absent. [Design
+0004 §4](design/0004-sessions-and-history.md#4-the-session-list-r8r10-r14-r16)
+
 | Platform | How it runs |
 |---|---|
 | iPhone, iPad, Android | An Expo React Native app on the Hermes engine, as Expo dev builds (not Expo Go: sign-in needs a native module of our own) |

@@ -6,7 +6,7 @@ vi.hoisted(() => { delete process.env.EXPO_PUBLIC_XOLO_DEMO })
 
 import { createConnectionsStore } from '../state/connections'
 import { createSessionStore } from '../state/session'
-import { readSessionList } from '../state/session-list'
+import { readSessionList } from '../state/session-row'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { readSessionAnswer } from '../transcript/answer'
 import { DEMO_HOST, demoApi, demoMode, demoPlatform } from './demo'

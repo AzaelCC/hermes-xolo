@@ -14,7 +14,7 @@ import type { TranscriptDomProps } from '../transcript/dom/transcript-dom'
 import { useFeed } from '../transcript/dom/use-feed'
 import type { TranscriptFeed } from '../transcript/feed'
 import { SessionScreen } from './session'
-import { SessionsScreen } from './sessions'
+import { SessionsScreen, SessionsSidebar } from './sessions'
 
 const navigation = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn(), dismissTo: vi.fn() },
@@ -119,6 +119,51 @@ it('lists the sessions, creates one and offers sign-in when the connection needs
   expect(onSignIn).toHaveBeenCalledOnce()
 })
 
+const storedFeed = ({ scope, cursor }: Record<string, unknown>) => {
+  if (scope !== 'stored') return { scope: 'live', sessions: [] }
+  const from = cursor === undefined ? 0 : 50
+  return {
+    scope,
+    sessions: Array.from({ length: from ? 20 : 50 }, (_, index) => ({
+      id: `s${from + index}`, title: `Session ${from + index}`, last_active_at: 10_000 - from - index
+    })),
+    next_cursor: from ? null : 'more'
+  }
+}
+
+/** Scrolls the list so the row of `key` is the last on screen. */
+async function scrollTo(key: string) {
+  let node = screen.getByRole('header', { name: 'Earlier' }).parent
+  while (node && !node.props.onViewableItemsChanged) node = node.parent
+  await act(() => node?.props.onViewableItemsChanged({ viewableItems: [{ item: { key, id: key, session: {} } }], changed: [] }))
+}
+
+it.each([
+  ['the phone list', SessionsScreen],
+  ['the sidebar', SessionsSidebar]
+])('pages %s as it scrolls, with Retry after a failed page', async (_name, List) => {
+  const { platform } = await mount(
+    <List host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+  )
+  const fake = platform.latest()
+  expect(screen.getByLabelText('Loading sessions…')).toBeOnTheScreen()
+  const page = Promise.withResolvers<unknown>()
+  fake.answer('session.list', params => params.cursor ? page.promise : storedFeed(params))
+  await act(() => fake.open())
+  expect(await screen.findByRole('button', { name: /^Session 0,/ })).toBeOnTheScreen()
+
+  await scrollTo('s45')
+  // The end of a long list is drawn only as it comes into view.
+  expect(fake.request).toHaveBeenCalledWith('session.list', expect.objectContaining({ cursor: 'more' }))
+  await act(() => page.reject(new Error('refused')))
+  const failure = await screen.findByText('Couldn’t load more sessions.')
+  expect(failure).toBeOnTheScreen()
+
+  fake.answer('session.list', storedFeed)
+  await fireEvent.press(button('Retry'))
+  expect(screen.queryByText('Couldn’t load more sessions.')).toBeNull()
+})
+
 it('says a header value is missing on the sessions screen and offers Edit host', async () => {
   const fake = fakeAppApi()
   fake.host.authState.mockRejectedValueOnce(new DataError('missingSecret'))
@@ -135,7 +180,7 @@ it('says a header value is missing on the sessions screen and offers Edit host',
   const connection = platform.latest()
 
   expect(await screen.findByText(/A custom header value for this host is missing/)).toBeOnTheScreen()
-  expect(screen.queryByText('Loading sessions…')).toBeNull()
+  expect(screen.queryByLabelText('Loading sessions…')).toBeNull()
   await fireEvent.press(button('Edit host'))
   expect(onEditHost).toHaveBeenCalledOnce()
 
@@ -406,13 +451,13 @@ it('says when the list is loading, empty, stale or could not grow', async () => 
     <SessionsScreen host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
   )
   const fake = platform.latest()
-  expect(screen.getByText('Loading sessions…')).toBeOnTheScreen()
+  expect(screen.getByLabelText('Loading sessions…')).toBeOnTheScreen()
 
   fake.answer('session.list', () => ({ sessions: [] }))
   fake.answer('session.create', () => Promise.reject(new Error('refused')))
   await act(() => fake.open())
   expect(await screen.findByText('No sessions yet.')).toBeOnTheScreen()
-  expect(screen.queryByText('Loading sessions…')).toBeNull()
+  expect(screen.queryByLabelText('Loading sessions…')).toBeNull()
 
   await fireEvent.press(button('New session'))
   expect(await screen.findByText('The session could not be created. Try again.')).toBeOnTheScreen()
@@ -429,11 +474,11 @@ it('groups the sidebar by day and keeps the connection and its actions there', a
     { id: 'old', title: 'Last week', last_active_at: seconds(lastWeek) }
   ] }))
   expect(button('New session')).toBeDisabled()
-  expect(screen.getByText('Loading sessions…')).toBeOnTheScreen()
+  expect(screen.getByLabelText('Loading sessions…')).toBeOnTheScreen()
   await act(() => fake.open())
 
   expect(await screen.findByRole('header', { name: 'Today' })).toBeOnTheScreen()
-  expect(screen.queryByText('Loading sessions…')).toBeNull()
+  expect(screen.queryByLabelText('Loading sessions…')).toBeNull()
   expect(screen.getByRole('header', { name: 'Earlier' })).toBeOnTheScreen()
   expect(button('Just now, now')).toBeOnTheScreen()
   expect(button('Last week, 7 d')).toBeOnTheScreen()

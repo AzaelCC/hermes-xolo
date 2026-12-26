@@ -1,13 +1,13 @@
 // Design 0002 §7.6 (Sessions): `session.list` for the host, from the cache first; refresh on open
 // and on pull; new session. Narrow windows show it as a screen, wide ones as the sidebar beside
 // the open session (design 0003 §6.4 and §6.5).
-import type { HostSummary } from '@xolo/data'
+import type { HostSummary, SessionRow } from '@xolo/data'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { View } from 'react-native'
-import { Button, EmptyState, ListRow, Notice, Screen, Sidebar, Text } from '../design'
+import {
+  Button, EmptyState, ListEnd, ListRow, Notice, PlaceholderRows, Screen, SectionTitle, Sidebar, useTheme
+} from '../design'
 import { isMissingSecret } from '../state/hosts'
 import { useStores } from '../state/provider'
-import type { SessionRow } from '../state/session-list'
 import { ConnectionBanner } from './connection-banner'
 import { MissingHeaderBanner } from './missing-header-banner'
 import { formatAge, isToday, useNow } from './session-age'
@@ -20,12 +20,21 @@ interface SessionsProps {
   onBack(): void
 }
 
-const titleOf = (row: SessionRow): string => row.title ?? 'Untitled session'
+/** What the phone list draws under its notices. */
+type ListItem =
+  | { key: string; heading: string }
+  | { key: string; row: SessionRow }
+
+function section(heading: string, rows: SessionRow[]): ListItem[] {
+  if (rows.length === 0) return []
+  return [{ key: `heading:${heading}`, heading }, ...rows.map(row => ({ key: row.sessionId, row }))]
+}
 
 /** What the screen and the sidebar share: the host's rows, and what can be done with them. */
 function useHostSessions({ host, onOpen }: SessionsProps) {
   const { auth, connections, sessionList } = useStores()
-  const { rows, refreshing, failed } = useSyncExternalStore(sessionList.subscribe, sessionList.getState)
+  const { rows, refreshing, failed, loadingMore, moreFailed } =
+    useSyncExternalStore(sessionList.subscribe, sessionList.getState)
   const open = useSyncExternalStore(
     connections.subscribe,
     () => connections.getState().byHost.get(host.id)?.kind === 'open'
@@ -36,7 +45,7 @@ function useHostSessions({ host, onOpen }: SessionsProps) {
   /** A read failed for a missing value; the next successful one skips the retry delay. */
   const wasMissing = useRef(false)
 
-  useEffect(() => sessionList.show(host.id), [sessionList, host.id])
+  useEffect(() => sessionList.show(host.id, host.profile), [sessionList, host.id, host.profile])
 
   // Design 0002 §5.1: a host that lost a header value cannot build a session, so the socket and
   // every call fail. Ask the host for its sign-in state to tell that apart from a network failure.
@@ -85,6 +94,11 @@ function useHostSessions({ host, onOpen }: SessionsProps) {
     headerMissing,
     create,
     createDisabled: !open || creating,
+    more: loadingMore || moreFailed
+      ? { loading: loadingMore, failed: moreFailed, onRetry: () => { void sessionList.retryMore() } }
+      : undefined,
+    /** A key that is no session's, a heading's, is ignored by the store. */
+    reach: sessionList.reach,
     refresh: { refreshing, onRefresh: () => { void sessionList.refresh() } }
   }
 }
@@ -110,31 +124,42 @@ export function SessionsScreen(props: SessionsProps) {
   const { host, onOpen, onBack } = props
   const sessions = useHostSessions(props)
   const now = useNow()
+  const { desktop } = useTheme()
+  const rows = sessions.rows ?? []
+  const items: ListItem[] = [
+    ...section('Today', rows.filter(row => isToday(row.lastActiveAt, now))),
+    ...section('Earlier', rows.filter(row => !isToday(row.lastActiveAt, now)))
+  ]
 
   return (
     <Screen
-      title={`Sessions on ${host.displayName}`}
-      largeTitle
+      title={desktop ? `Sessions on ${host.displayName}` : 'Sessions'}
+      subtitle={host.displayName}
       back={{ label: 'Back to hosts', onPress: onBack }}
       refresh={sessions.refresh}
-    >
-      <Button title="New session" icon="plus" block onPress={sessions.create} disabled={sessions.createDisabled} />
-      <SessionNotices {...props} sessions={sessions} />
-      {sessions.loading && <Text tone="tertiary">Loading sessions…</Text>}
-      {sessions.rows?.length === 0 && <EmptyState message="No sessions yet." />}
-      {!!sessions.rows?.length && (
-        <View>
-          {sessions.rows.map(row => (
+      list={{
+        items,
+        keyOf: item => item.key,
+        render: item => {
+          if ('heading' in item) return <SectionTitle title={item.heading} />
+          const { row } = item
+          return (
             <ListRow
-              key={row.sessionId}
-              title={titleOf(row)}
-              meta={formatAge(row.updatedAt, now)}
+              title={row.title}
+              meta={formatAge(row.lastActiveAt, now)}
               subtitle={row.preview}
               onPress={() => onOpen(row.sessionId)}
             />
-          ))}
-        </View>
-      )}
+          )
+        },
+        onLastVisible: sessions.reach,
+        footer: sessions.more && <ListEnd {...sessions.more} />
+      }}
+    >
+      <Button title="New session" icon="plus" block onPress={sessions.create} disabled={sessions.createDisabled} />
+      <SessionNotices {...props} sessions={sessions} />
+      {sessions.loading && <PlaceholderRows label="Loading sessions…" />}
+      {sessions.rows?.length === 0 && <EmptyState message="No sessions yet." />}
     </Screen>
   )
 }
@@ -149,22 +174,25 @@ export function SessionsSidebar(props: SessionsProps) {
     const shown = session.getState()
     return shown.hostId === host.id ? shown.sessionId : undefined
   })
-  const entry = (row: SessionRow) => ({ id: row.sessionId, title: titleOf(row), age: formatAge(row.updatedAt, now) })
+  const entry = (row: SessionRow) => ({ id: row.sessionId, title: row.title, age: formatAge(row.lastActiveAt, now) })
   const rows = sessions.rows ?? []
 
   return (
     <Sidebar
       hostName={host.displayName}
       connected={sessions.open}
-      today={rows.filter(row => isToday(row.updatedAt, now)).map(entry)}
-      earlier={rows.filter(row => !isToday(row.updatedAt, now)).map(entry)}
+      today={rows.filter(row => isToday(row.lastActiveAt, now)).map(entry)}
+      earlier={rows.filter(row => !isToday(row.lastActiveAt, now)).map(entry)}
       selectedId={selectedId}
       onSwitchHost={onBack}
       onNewSession={sessions.create}
       newSessionDisabled={sessions.createDisabled}
       onSelectSession={onOpen}
       refresh={sessions.refresh}
-      message={sessions.loading ? 'Loading sessions…' : sessions.rows?.length === 0 ? 'No sessions yet.' : undefined}
+      message={sessions.rows?.length === 0 ? 'No sessions yet.' : undefined}
+      placeholder={sessions.loading && <PlaceholderRows label="Loading sessions…" />}
+      more={sessions.more}
+      onLastVisible={sessions.reach}
     >
       <SessionNotices {...props} sessions={sessions} connection={selectedId === undefined} />
     </Sidebar>

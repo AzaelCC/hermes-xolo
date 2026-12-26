@@ -352,20 +352,25 @@ function pickerRow(row: DemoSession, picker: boolean): Record<string, unknown> {
     model: row.model,
     running: false
   }
-  if (picker) {
-    base.preview = row.preview === '' ? null : row.preview
-    base.cwd = row.id === 's1' ? DEMO_CWD : null
-    base.workspace = null
-    base.git_branch = null
-    base.last_active_at = row.last_active
-    base.pinned = false
-    base.last_reply = null
-  }
+  if (picker) Object.assign(base, pickerFields(row))
   return base
 }
 
+/** `fill_picker_fields` in gateway/session_picker_fields.py, on stored and live rows alike. */
+function pickerFields(row: DemoSession): Record<string, unknown> {
+  return {
+    preview: row.preview === '' ? null : row.preview,
+    cwd: row.id === 's1' ? DEMO_CWD : null,
+    workspace: null,
+    git_branch: null,
+    last_active_at: row.last_active,
+    pinned: false,
+    last_reply: null
+  }
+}
+
 /** The live `session.list` feed's row (gateway/session_controls.py `list_sessions`). */
-function liveRow(row: DemoSession): Record<string, unknown> {
+function liveRow(row: DemoSession, picker: boolean): Record<string, unknown> {
   return {
     session_id: row.id,
     id: row.id,
@@ -374,7 +379,8 @@ function liveRow(row: DemoSession): Record<string, unknown> {
     started_at: row.started_at,
     message_count: row.message_count,
     model: row.model,
-    running: row.id in DEMO_LIVE_STATUS
+    running: row.id in DEMO_LIVE_STATUS,
+    ...(picker ? pickerFields(row) : {})
   }
 }
 
@@ -510,7 +516,7 @@ export function createDemoSessionHost(options: { now?: () => number } = {}): Dem
           row => liveSessions.has(row.id) && (includeHidden || !row.archived)
         )
       )
-      return { sessions: rows.slice(0, limit).map(liveRow), scope: 'live' }
+      return { sessions: rows.slice(0, limit).map(row => liveRow(row, picker)), scope: 'live' }
     }
 
     if (typeof params.title === 'string' && params.title.trim() !== '') {

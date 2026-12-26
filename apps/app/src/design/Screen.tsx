@@ -1,11 +1,28 @@
-import { useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode } from 'react'
-import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  useRef, useState, type ComponentRef, type PropsWithChildren, type ReactElement, type ReactNode
+} from 'react'
+import {
+  FlatList, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View
+} from 'react-native'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { useStyles, useTheme, type Theme } from './theme'
+import { useLastVisible } from './use-last-visible'
 import { useRefreshShortcut } from './useRefreshShortcut'
 
-interface ScreenProps {
+/** Rows under the children, drawn as they come into view: for a list with no cap. */
+interface ScreenList<Item> {
+  items: readonly Item[]
+  keyOf(item: Item): string
+  render(item: Item): ReactElement
+  /** The last item on screen that `keyOf` names, as the user scrolls. */
+  onLastVisible?(key: string): void
+  /** Below the last item, always drawn. */
+  footer?: ReactElement
+}
+
+interface ScreenProps<Item> {
+  list?: ScreenList<Item>
   title: string
   subtitle?: string
   /** List screens show a large title below the bar on iOS. */
@@ -24,10 +41,10 @@ interface ScreenProps {
 
 const MAX_TITLE_SCALE = 2
 
-export function Screen({
+export function Screen<Item = never>({
   title, subtitle, largeTitle = false, back, actions, width = 'reading',
-  scroll = true, refresh, surface = 'canvas', bar = true, footer, children
-}: PropsWithChildren<ScreenProps>) {
+  scroll = true, refresh, surface = 'canvas', bar = true, footer, list, children
+}: PropsWithChildren<ScreenProps<Item>>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const large = bar && largeTitle && Platform.OS === 'ios'
@@ -44,6 +61,11 @@ export function Screen({
   const [top, setTop] = useState(0)
 
   useRefreshShortcut(desktopRefresh)
+  const visible = useLastVisible<Item>(item => list?.keyOf(item), list?.onLastVisible)
+  const refreshControl = !theme.desktop && refresh ? (
+    <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh}
+      tintColor={theme.colors.textTertiary} colors={[theme.colors.textTertiary]} />
+  ) : undefined
 
   const content = (
     <>
@@ -56,15 +78,25 @@ export function Screen({
     </>
   )
 
-  const body = scroll ? (
+  const body = list ? (
+    <FlatList
+      {...visible}
+      style={styles.content}
+      contentContainerStyle={[column, styles.listPadding]}
+      data={list.items}
+      keyExtractor={list.keyOf}
+      renderItem={({ item }) => list.render(item)}
+      ListHeaderComponent={<View style={styles.listHeader}>{content}</View>}
+      ListFooterComponent={list.footer}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={refreshControl}
+    />
+  ) : scroll ? (
     <ScrollView
       style={styles.content}
       contentContainerStyle={[column, styles.padded]}
       keyboardShouldPersistTaps="handled"
-      refreshControl={!theme.desktop && refresh ? (
-        <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh}
-          tintColor={theme.colors.textTertiary} colors={[theme.colors.textTertiary]} />
-      ) : undefined}
+      refreshControl={refreshControl}
     >
       {content}
     </ScrollView>
@@ -136,5 +168,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   reading: { maxWidth: t.layout.readingWidth },
   form: { maxWidth: t.layout.formWidth },
   padded: { padding: t.space.lg, gap: t.space.lg },
+  listPadding: { padding: t.space.lg },
+  listHeader: { gap: t.space.lg, paddingBottom: t.space.lg },
   largeTitle: { ...t.type.largeTitle, color: t.colors.textPrimary, paddingTop: t.space.sm }
 })
