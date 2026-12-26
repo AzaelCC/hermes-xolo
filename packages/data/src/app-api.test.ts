@@ -3,7 +3,10 @@ import type { AuthState, HostId } from '@xolo/hermes-client/host'
 import { FakeTransport, jsonResponse, MemorySecretStore } from '@xolo/hermes-client/testing'
 import { DataError } from './errors'
 import type { HostDraft } from './hosts'
-import { authSecretKey, headerSecretKey, MAX_HEADERS, SECRET_HOST_INDEX } from './index'
+import { authSecretKey, draftKey, headerSecretKey, MAX_HEADERS, SECRET_HOST_INDEX } from './index'
+import {
+  MemoryOfflineTranscriptBackend, type OfflineTranscript, type OfflineTranscriptBackend
+} from './offline'
 import { createTestAppApi, MemoryDocumentStore } from './testing'
 
 const HEADER_VALUE = 'known-header-value-7f3a'
@@ -187,6 +190,261 @@ describe('onAuthState', () => {
     await fixture.api.hosts.remove(id)
     answer?.()
     await signIn.catch(() => {})
+    expect(fixture.store.values.size).toBe(0)
+  })
+})
+
+describe('deleting drafts and offline copies with the host', () => {
+  const savedCopy = (hostId: HostId): OfflineTranscript => ({
+    schema: 1 as const, hostId, sessionId: 's-1', title: 'Saved chat', savedAt: 10, openedAt: 10,
+    complete: true, firstOrdinal: 0, rows: [{ role: 'user', row_kind: 'message', text: 'Hello' }]
+  })
+
+  async function seed(fixture: ReturnType<typeof createTestAppApi>, hostId: HostId): Promise<void> {
+    await fixture.api.drafts.set(hostId, 's-1', 'kept until sign-out')
+    await fixture.api.offline.put(savedCopy(hostId))
+  }
+
+  function watch(fixture: ReturnType<typeof createTestAppApi>): string[] {
+    const events: string[] = []
+    const deleteSecret = fixture.store.delete.bind(fixture.store)
+    vi.spyOn(fixture.store, 'delete').mockImplementation(async key => {
+      events.push(`secret delete ${key}`)
+      await deleteSecret(key)
+    })
+    const deleteDocument = fixture.documents.delete.bind(fixture.documents)
+    vi.spyOn(fixture.documents, 'delete').mockImplementation(async key => {
+      events.push(`document delete ${key}`)
+      await deleteDocument(key)
+    })
+    const deleteOffline = fixture.offline.delete.bind(fixture.offline)
+    vi.spyOn(fixture.offline, 'delete').mockImplementation(async (hostId, sessionId) => {
+      events.push(`offline delete ${hostId}/${sessionId}`)
+      await deleteOffline(hostId, sessionId)
+    })
+    return events
+  }
+
+  it('deletes drafts and offline copies on sign-out, after the sign-in is gone, keeping the host', async () => {
+    const fixture = createTestAppApi({ transport: new FakeTransport(ME) })
+    const keep = await fixture.api.hosts.add(draft({ baseUrl: 'https://other.example' }))
+    const id = await fixture.api.hosts.add(draft())
+    await fixture.api.host(id).signInWithToken(TOKEN)
+    await seed(fixture, id)
+    await seed(fixture, keep)
+    const events = watch(fixture)
+
+    await fixture.api.host(id).signOut()
+
+    const authIndex = events.indexOf(`secret delete ${authSecretKey(id)}`)
+    const draftIndex = events.indexOf(`document delete ${draftKey(id)}`)
+    const offlineIndex = events.indexOf(`offline delete ${id}/s-1`)
+    expect(authIndex).toBeGreaterThan(-1)
+    expect(authIndex).toBeLessThan(draftIndex)
+    expect(draftIndex).toBeLessThan(offlineIndex)
+    expect(await fixture.api.host(id).authState()).toEqual({ kind: 'signedOut' })
+    expect(await fixture.api.drafts.get(id, 's-1')).toBeUndefined()
+    expect(fixture.documents.values.has(draftKey(id))).toBe(false)
+    expect((await fixture.offline.list()).filter(entry => entry.hostId === id)).toEqual([])
+    expect(await fixture.api.drafts.get(keep, 's-1')).toBe('kept until sign-out')
+    expect((await fixture.offline.list()).filter(entry => entry.hostId === keep)).toHaveLength(1)
+    expect((await fixture.api.hosts.list()).map(host => host.id).sort()).toEqual([keep, id].sort())
+  })
+
+  it('deletes drafts and offline copies when the URL changes, after the sign-in is gone', async () => {
+    const fixture = createTestAppApi({ transport: new FakeTransport(ME) })
+    const keep = await fixture.api.hosts.add(draft({ baseUrl: 'https://other.example' }))
+    const id = await fixture.api.hosts.add(draft())
+    await fixture.api.host(id).signInWithToken(TOKEN)
+    await seed(fixture, id)
+    await seed(fixture, keep)
+    const events = watch(fixture)
+
+    await fixture.api.hosts.update(id, draft({ baseUrl: 'https://changed.example' }))
+
+    const authIndex = events.indexOf(`secret delete ${authSecretKey(id)}`)
+    const draftIndex = events.indexOf(`document delete ${draftKey(id)}`)
+    const offlineIndex = events.indexOf(`offline delete ${id}/s-1`)
+    expect(authIndex).toBeGreaterThan(-1)
+    expect(authIndex).toBeLessThan(draftIndex)
+    expect(draftIndex).toBeLessThan(offlineIndex)
+    expect(fixture.documents.values.has(draftKey(id))).toBe(false)
+    expect((await fixture.offline.list()).filter(entry => entry.hostId === id)).toEqual([])
+    expect((await fixture.api.hosts.list()).find(host => host.id === id)?.baseUrl)
+      .toBe('https://changed.example')
+    expect(await fixture.api.drafts.get(keep, 's-1')).toBe('kept until sign-out')
+    expect((await fixture.offline.list()).filter(entry => entry.hostId === keep)).toHaveLength(1)
+  })
+
+  it('still aborts a sign-in and reports signedOut when URL cleanup cannot delete offline copies', async () => {
+    const inner = new MemoryOfflineTranscriptBackend()
+    let failDelete = false
+    const backend: OfflineTranscriptBackend = {
+      read: (hostId, sessionId) => inner.read(hostId, sessionId),
+      write: copy => inner.write(copy),
+      commit: (hostId, sessionId) => inner.commit(hostId, sessionId),
+      list: () => inner.list(),
+      async delete(hostId, sessionId) {
+        if (failDelete) throw new Error('disk full')
+        await inner.delete(hostId, sessionId)
+      }
+    }
+    let answer: (() => void) | undefined
+    const transport = new FakeTransport(ME, () => new Promise(resolve => {
+      answer = () => resolve(ME)
+    }))
+    const fixture = createTestAppApi({ transport, offline: backend })
+    const id = await fixture.api.hosts.add(draft())
+    await fixture.api.host(id).signInWithToken(TOKEN)
+    await seed(fixture, id)
+    failDelete = true
+    const seen = vi.fn()
+    fixture.api.onAuthState(seen)
+
+    let release = () => {}
+    let reached = () => {}
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const atGate = new Promise<void>(resolve => { reached = resolve })
+    const setDocument = fixture.documents.set.bind(fixture.documents)
+    vi.spyOn(fixture.documents, 'set').mockImplementation(async (key, value) => {
+      if (key === 'hosts') {
+        reached()
+        await gate
+      }
+      await setDocument(key, value)
+    })
+
+    const updated = fixture.api.hosts.update(id, draft({ baseUrl: 'https://changed.example', headers: [] }))
+      .catch((error: unknown) => error)
+    await atGate
+    // A sign-in begun from the old configuration while the new URL is being written.
+    let settled = false
+    const signIn = fixture.api.host(id).signInWithToken(TOKEN).catch((error: unknown) => error)
+      .finally(() => { settled = true })
+    release()
+    await vi.waitFor(() => expect(answer !== undefined || settled).toBe(true))
+
+    const failure = await updated
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toBe('disk full')
+    answer?.()
+    await signIn
+
+    expect(seen).toHaveBeenCalledWith(id, { kind: 'signedOut' })
+    expect(fixture.store.values.has(authSecretKey(id))).toBe(false)
+    expect(fixture.store.values.has(headerSecretKey(id, 0))).toBe(false)
+    expect((await fixture.api.hosts.list()).find(host => host.id === id)?.baseUrl)
+      .toBe('https://changed.example')
+    expect(await fixture.api.host(id).authState()).toEqual({ kind: 'signedOut' })
+  })
+
+  it('discards an offline copy staged while its host signs out', async () => {
+    const inner = new MemoryOfflineTranscriptBackend()
+    let releaseWrite = () => {}
+    let writeStarted = () => {}
+    const started = new Promise<void>(resolve => { writeStarted = resolve })
+    const gate = new Promise<void>(resolve => { releaseWrite = resolve })
+    let commits = 0
+    const backend: OfflineTranscriptBackend = {
+      read: (hostId, sessionId) => inner.read(hostId, sessionId),
+      async write(copy) {
+        writeStarted()
+        await gate
+        await inner.write(copy)
+      },
+      async commit(hostId, sessionId) {
+        commits += 1
+        await inner.commit(hostId, sessionId)
+      },
+      delete: (hostId, sessionId) => inner.delete(hostId, sessionId),
+      list: () => inner.list()
+    }
+    const fixture = createTestAppApi({ offline: backend })
+    const id = await fixture.api.hosts.add(draft())
+
+    const put = fixture.api.offline.put(savedCopy(id))
+    await started
+    await fixture.api.host(id).signOut()
+    releaseWrite()
+
+    expect(await kindOf(put)).toBe('unknownHost')
+    expect(commits).toBe(0)
+    expect(await inner.list()).toEqual([])
+    expect(await inner.read(id, 's-1')).toBeNull()
+    await expect(inner.commit(id, 's-1')).rejects.toThrow()
+  })
+
+  it('refuses a draft write queued behind its host sign-out', async () => {
+    const fixture = createTestAppApi()
+    const id = await fixture.api.hosts.add(draft())
+    await fixture.api.drafts.set(id, 's-1', 'before sign-out')
+    let release = () => {}
+    let reached = () => {}
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const atGate = new Promise<void>(resolve => { reached = resolve })
+    const deleteDocument = fixture.documents.delete.bind(fixture.documents)
+    vi.spyOn(fixture.documents, 'delete').mockImplementation(async key => {
+      if (key === draftKey(id)) {
+        reached()
+        await gate
+      }
+      await deleteDocument(key)
+    })
+
+    const signedOut = fixture.api.host(id).signOut()
+    await atGate
+    const written = fixture.api.drafts.set(id, 's-1', 'written during sign-out')
+    release()
+    await signedOut
+
+    expect(await kindOf(written)).toBe('unknownHost')
+    expect(fixture.documents.values.has(draftKey(id))).toBe(false)
+    expect(await fixture.api.drafts.get(id, 's-1')).toBeUndefined()
+  })
+
+  it('keeps drafts and offline copies when an edit leaves the URL alone', async () => {
+    const fixture = createTestAppApi()
+    const id = await fixture.api.hosts.add(draft())
+    await seed(fixture, id)
+
+    await fixture.api.hosts.update(id, draft({ displayName: 'Renamed' }))
+
+    expect(await fixture.api.drafts.get(id, 's-1')).toBe('kept until sign-out')
+    expect(await fixture.api.offline.get(id, 's-1')).toMatchObject({ sessionId: 's-1' })
+  })
+
+  it('deletes nothing when a sign-in expires', async () => {
+    const fixture = createTestAppApi({
+      transport: new FakeTransport(ME, jsonResponse(401, { error: 'session_expired' }))
+    })
+    const id = await fixture.api.hosts.add(draft())
+    await fixture.api.host(id).signInWithToken(TOKEN)
+    await seed(fixture, id)
+    await fixture.api.sessions.store(id, { schema: 2, fetchedAt: 5, sessions: [], archived: [] })
+    const seen: AuthState[] = []
+    fixture.api.onAuthState((_hostId, state) => seen.push(state))
+
+    await expect(fixture.api.host(id).request('GET', '/api/sessions'))
+      .rejects.toMatchObject({ detail: { kind: 'sessionExpired' } })
+
+    expect(await fixture.api.host(id).authState()).toEqual({ kind: 'expired' })
+    expect(seen.at(-1)).toEqual({ kind: 'expired' })
+    expect(await fixture.api.drafts.get(id, 's-1')).toBe('kept until sign-out')
+    expect(await fixture.api.offline.get(id, 's-1')).toMatchObject({ sessionId: 's-1' })
+    expect(await fixture.api.sessions.cached(id)).toMatchObject({ fetchedAt: 5 })
+    expect((await fixture.api.hosts.list()).map(host => host.id)).toEqual([id])
+  })
+
+  it('clears the offline store on reset, even when the documents are unreadable', async () => {
+    const fixture = createTestAppApi()
+    const id = await fixture.api.hosts.add(draft())
+    await seed(fixture, id)
+    fixture.documents.values.set('hosts', '{')
+
+    await fixture.api.reset()
+
+    expect(await fixture.offline.list()).toEqual([])
+    expect(fixture.documents.values.size).toBe(0)
     expect(fixture.store.values.size).toBe(0)
   })
 })

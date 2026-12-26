@@ -10,6 +10,7 @@ import {
   MAX_DRAFT_CHARS,
   type DraftsDocument
 } from './model'
+import { authSecretKey } from './secrets'
 import { createTestAppApi } from './testing'
 
 const hostDraft = (baseUrl: string): HostDraft => ({ baseUrl, allowCleartext: false, headers: [] })
@@ -189,6 +190,33 @@ describe('DraftStore', () => {
     for (const host of [h0, h2, h3, h4, h5]) {
       expect(jsonBytes(fixture.documents.values.get(draftKey(host)) ?? '')).toBeLessThanOrEqual(MAX_DRAFT_BYTES_PER_HOST)
     }
+  })
+
+  it('refuses a draft write queued behind its host removal and leaves no document', async () => {
+    const fixture = createTestAppApi()
+    const id = await addHost(fixture)
+    let release = () => {}
+    let started = () => {}
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const reached = new Promise<void>(resolve => { started = resolve })
+    const deleteSecret = fixture.store.delete.bind(fixture.store)
+    vi.spyOn(fixture.store, 'delete').mockImplementation(async key => {
+      if (key === authSecretKey(id)) {
+        started()
+        await gate
+      }
+      await deleteSecret(key)
+    })
+
+    const removed = fixture.api.hosts.remove(id)
+    await reached
+    const written = fixture.api.drafts.set(id, 's-1', 'written during removal')
+    release()
+    await removed
+
+    expect(await kindOf(written)).toBe('unknownHost')
+    expect(fixture.documents.values.has(draftKey(id))).toBe(false)
+    expect(await kindOf(fixture.api.drafts.get(id, 's-1'))).toBe('unknownHost')
   })
 
   it.each([
