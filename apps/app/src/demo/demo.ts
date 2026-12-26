@@ -33,11 +33,16 @@ const STREAMED_REPLY =
 
 const unsupported = (): Promise<never> => Promise.reject(new Error('Not in the demo host.'))
 
-function responseError(status: number): HermesError {
+function responseError(response: { status: number; body: unknown }): HermesError {
+  const { status, body } = response
+  // Only an identifier-like refusal code crosses; prose could echo content or credentials.
+  const detail = typeof body === 'object' && body !== null && 'detail' in body ? body.detail : undefined
+  const code = typeof detail === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(detail) ? detail : undefined
+  const withCode = code === undefined ? {} : { code }
   if (status === 401) return new HermesError({ kind: 'unauthorized' })
   if (status === 429) return new HermesError({ kind: 'rateLimited' })
-  if (status >= 500) return new HermesError({ kind: 'server', status })
-  return new HermesError({ kind: 'unexpected', status })
+  if (status >= 500) return new HermesError({ kind: 'server', status, ...withCode })
+  return new HermesError({ kind: 'unexpected', status, ...withCode })
 }
 
 async function demoRequest(
@@ -51,7 +56,7 @@ async function demoRequest(
   if (route === '/api/media' || route === '/api/files/read') return demoFileAnswer(method, path)
   const response = sessionHost.http(method, path, body)
   if (response.status >= 200 && response.status < 300) return response.body
-  throw responseError(response.status)
+  throw responseError(response)
 }
 
 function demoHostApi(sessionHost: DemoSessionHost): HostApi {

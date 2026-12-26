@@ -255,7 +255,7 @@ describe('HostApi socket preparation', () => {
 })
 
 describe('HostApi requests and results', () => {
-  it.each(['GET', 'POST', 'PUT', 'DELETE'] as const)('authenticates %s requests and returns JSON under the prefix', async method => {
+  it.each(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const)('authenticates %s requests and returns JSON under the prefix', async method => {
     const { host, transport } = session()
     transport.answer(jsonResponse(200, { sessions: [{ id: 's-1' }] }))
     expect(await host.request(method, '/api/sessions?limit=2', { message: 'hello' })).toEqual({ sessions: [{ id: 's-1' }] })

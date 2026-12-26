@@ -22,7 +22,7 @@ export const MANAGED_HEADERS: readonly string[] = [
   'x-hermes-window-ticket'
 ]
 
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface HostRequest {
   method: HttpMethod
@@ -233,8 +233,27 @@ function readResponse(response: HttpResponse): unknown {
     const retryAfterMs = parseRetryAfter(headerValue(response, 'retry-after'))
     throw new HermesError({ kind: 'rateLimited', ...(retryAfterMs !== undefined && { retryAfterMs }) })
   }
-  if (status >= 500 && status < 600) throw new HermesError({ kind: 'server', status })
-  throw new HermesError({ kind: 'unexpected', status })
+  const code = refusalCode(response.body)
+  const withCode = code === undefined ? {} : { code }
+  if (status >= 500 && status < 600) throw new HermesError({ kind: 'server', status, ...withCode })
+  throw new HermesError({ kind: 'unexpected', status, ...withCode })
+}
+
+/**
+ * A host refusal code from an error body's string `detail` (such as `session_busy`). Only
+ * identifier-shaped codes cross: a prose detail can echo the request's content or credentials,
+ * and neither belongs in an error (§8).
+ */
+function refusalCode(body: string): string | undefined {
+  if (body.trim() === '') return undefined
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (typeof parsed !== 'object' || parsed === null || !('detail' in parsed)) return undefined
+    const detail = parsed.detail
+    return typeof detail === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(detail) ? detail : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** Hermes Agent answers `{"error":"session_expired"}` when a sign-in can no longer be renewed. */
