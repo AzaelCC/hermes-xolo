@@ -1,6 +1,7 @@
 import { FakeTransport, MemorySecretStore } from '@xolo/hermes-client/testing'
 import { createAppApi, type AppApiOptions } from '../app-api'
 import type { InstallDocument } from '../model'
+import { MemoryOfflineTranscriptBackend } from '../offline'
 import { IndexedSecretStore } from '../secrets'
 import { MemoryDocumentStore } from './memory-document-store'
 
@@ -24,7 +25,7 @@ export function countingRandom() {
 }
 
 /** An AppApi over in-memory stores with an installed `install` document. */
-export function createTestAppApi(options: Partial<Pick<AppApiOptions, 'secretsPersist' | 'now'>> & {
+export function createTestAppApi(options: Partial<Pick<AppApiOptions, 'secretsPersist' | 'now' | 'offline'>> & {
   documents?: MemoryDocumentStore
   store?: MemorySecretStore
   transport?: FakeTransport
@@ -43,12 +44,14 @@ export function createTestAppApi(options: Partial<Pick<AppApiOptions, 'secretsPe
   const store = options.store ?? new MemorySecretStore()
   const transport = options.transport ?? new FakeTransport()
   const secrets = new IndexedSecretStore({ store, documents, createInstall: () => install })
+  const offline = options.offline ?? new MemoryOfflineTranscriptBackend()
   const api = createAppApi({
     documents,
     secrets,
     adapters: { transport, random: countingRandom() },
     secretsPersist: options.secretsPersist ?? true,
+    offline,
     now: options.now ?? (() => 1_000)
   })
-  return { api, documents, store, transport, secrets }
+  return { api, documents, store, transport, secrets, offline }
 }

@@ -8,6 +8,14 @@ import { isSessionId } from './drafts'
 import { DataError, isDataErrorKind, type DataErrorKind } from './errors'
 import type { HostDraft } from './hosts'
 import { MAX_DRAFT_CHARS, sessionListSchema, type SessionListDocument } from './model'
+import {
+  fitOfflineTranscript,
+  MAX_OFFLINE_COPY_BYTES,
+  MAX_OFFLINE_ROWS,
+  offlineTranscriptBytes,
+  validateOfflineTranscript,
+  type OfflineTranscript
+} from './offline'
 import { isRecord } from './schema'
 
 /**
@@ -22,6 +30,11 @@ export type AppApiMethod =
   | 'hosts.markUsed'
   | 'sessions.cached'
   | 'sessions.store'
+  | 'offline.get'
+  | 'offline.put'
+  | 'offline.touch'
+  | 'offline.list'
+  | 'offline.delete'
   | 'drafts.get'
   | 'drafts.set'
   | 'drafts.delete'
@@ -136,15 +149,30 @@ async function dispatch(api: AppApi, method: unknown, args: unknown[]): Promise<
     case 'sessions.store':
       arity(args, 2)
       return api.sessions.store(readHostId(args[0]), readSessionList(args[1]))
+    case 'offline.get':
+      arity(args, 2)
+      return api.offline.get(readHostId(args[0]), readSessionId(args[1]))
+    case 'offline.put':
+      arity(args, 1)
+      return api.offline.put(readOfflineTranscript(args[0]))
+    case 'offline.touch':
+      arity(args, 3)
+      return api.offline.touch(readHostId(args[0]), readSessionId(args[1]), readTimestamp(args[2]))
+    case 'offline.list':
+      arity(args, 1)
+      return api.offline.list(readHostId(args[0]))
+    case 'offline.delete':
+      arity(args, 2)
+      return api.offline.delete(readHostId(args[0]), readSessionId(args[1]))
     case 'drafts.get':
       arity(args, 2)
-      return api.drafts.get(readHostId(args[0]), readDraftSessionId(args[1]))
+      return api.drafts.get(readHostId(args[0]), readSessionId(args[1]))
     case 'drafts.set':
       arity(args, 3)
-      return api.drafts.set(readHostId(args[0]), readDraftSessionId(args[1]), readDraftText(args[2]))
+      return api.drafts.set(readHostId(args[0]), readSessionId(args[1]), readDraftText(args[2]))
     case 'drafts.delete':
       arity(args, 2)
-      return api.drafts.delete(readHostId(args[0]), readDraftSessionId(args[1]))
+      return api.drafts.delete(readHostId(args[0]), readSessionId(args[1]))
     case 'secretsPersist':
       arity(args, 0)
       return api.secretsPersist()
@@ -196,9 +224,23 @@ function readSessionList(value: unknown): SessionListDocument {
   return value
 }
 
-function readDraftSessionId(value: unknown): string {
+function readSessionId(value: unknown): string {
   if (!isSessionId(value)) throw invalidCall()
   return value
+}
+
+function readTimestamp(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw invalidCall()
+  return value
+}
+
+function readOfflineTranscript(value: unknown): OfflineTranscript {
+  if (isRecord(value)) readSessionId(value.sessionId)
+  const copy = validateOfflineTranscript(value)
+  if (copy.rows.length > MAX_OFFLINE_ROWS || offlineTranscriptBytes(copy) > MAX_OFFLINE_COPY_BYTES) {
+    throw new DataError('invalidDocument')
+  }
+  return copy
 }
 
 function readDraftText(value: unknown): string {
@@ -293,6 +335,13 @@ export function createAppApiProxy(bridge: AppApiBridge): AppApi {
     sessions: {
       cached: hostId => call('sessions.cached', [hostId]),
       store: (hostId, list) => call('sessions.store', [hostId, list])
+    },
+    offline: {
+      get: (hostId, sessionId) => call('offline.get', [hostId, sessionId]),
+      put: async copy => call('offline.put', [fitOfflineTranscript(copy)]),
+      touch: (hostId, sessionId, openedAt) => call('offline.touch', [hostId, sessionId, openedAt]),
+      list: hostId => call('offline.list', [hostId]),
+      delete: (hostId, sessionId) => call('offline.delete', [hostId, sessionId])
     },
     drafts: {
       get: (hostId, sessionId) => call('drafts.get', [hostId, sessionId]),

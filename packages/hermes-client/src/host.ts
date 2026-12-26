@@ -18,6 +18,7 @@ export { isLocalHostName, isTransportAllowed } from './cleartext'
 export type { CustomHeader, HostConfig, HostId } from './config'
 export { HermesError, type HermesErrorDetail } from './errors'
 export type { GatewayTicket, HostApi, SocketPrep } from './host-api'
+export type { StoredTranscriptRow } from '@xolo/hermes-vendored/gateway-contract.generated'
 export {
   HOST_FILE_CACHE_BYTES, createHostFiles, isHostFileReason, resolveHostPath,
   type HostFileData, type HostFileReason, type HostFiles, type HostFilesOptions, type HostFileResult

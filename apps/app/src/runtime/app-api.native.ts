@@ -1,4 +1,6 @@
-import { createAppApi, createDocumentStore, IndexedSecretStore, type AppApi } from '@xolo/data'
+import {
+  createAppApi, createDocumentStore, IndexedSecretStore, MemoryOfflineTranscriptBackend, type AppApi
+} from '@xolo/data'
 import { randomUUID } from 'expo-crypto'
 import { loopbackReceiver } from '../../modules/loopback-receiver'
 import {
@@ -24,6 +26,7 @@ export function createRuntimeApi(): AppApi {
       browser: mobileBrowserLauncher,
       random: mobileRandom
     },
-    secretsPersist: true
+    secretsPersist: true,
+    offline: new MemoryOfflineTranscriptBackend()
   })
 }

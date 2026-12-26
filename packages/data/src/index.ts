@@ -39,6 +39,21 @@ export {
   type StoredHost
 } from './model'
 export {
+  MAX_OFFLINE_COPY_BYTES,
+  MAX_OFFLINE_PER_HOST,
+  MAX_OFFLINE_ROWS,
+  MAX_OFFLINE_TOTAL_BYTES,
+  MemoryOfflineTranscriptBackend,
+  OfflineTranscriptStore,
+  validateOfflineTranscript,
+  type OfflineTranscript,
+  type OfflineTranscriptBackend,
+  type OfflineTranscriptHosts,
+  type OfflineTranscriptStoreOptions,
+  type OfflineTranscriptSummary,
+  type OfflineTranscriptWrite
+} from './offline'
+export {
   authSecretKey,
   headerSecretKey,
   IndexedSecretStore,

@@ -13,6 +13,7 @@ import { DocumentDraftStore, type DraftStore } from './drafts'
 import { DataError } from './errors'
 import { DocumentHostRepository, validateDraft, type HostRepository } from './hosts'
 import type { SessionListDocument } from './model'
+import { OfflineTranscriptStore, type OfflineTranscriptBackend } from './offline'
 import type { IndexedSecretStore, InstallRead } from './secrets'
 import { SessionCache } from './session-cache'
 
@@ -22,6 +23,7 @@ export interface AppApi {
     cached(hostId: HostId): Promise<SessionListDocument | undefined>
     store(hostId: HostId, list: SessionListDocument): Promise<void>
   }
+  offline: Pick<OfflineTranscriptStore, 'get' | 'put' | 'touch' | 'list' | 'delete'>
   host(hostId: HostId): HostApi
   onAuthState(handler: (hostId: HostId, state: AuthState) => void): () => void
   /** False when secrets last only until the app quits (Linux without a keyring, §4.2). */
@@ -41,6 +43,8 @@ export interface AppApiOptions {
    * every composition root decides.
    */
   secretsPersist: boolean
+  /** Platform storage for offline transcript copies; in memory until the platform backends land. */
+  offline: OfflineTranscriptBackend
   now?: () => number
 }
 
@@ -79,6 +83,7 @@ export function createAppApi(options: AppApiOptions): AppApi {
     documents, secrets, random: adapters.random, ...(options.now ? { now: options.now } : {})
   })
   const cache = new SessionCache(documents, repository)
+  const offlineStore = new OfflineTranscriptStore({ backend: options.offline, hosts: repository })
   const drafts = new DocumentDraftStore(documents, repository, options.now ? { now: options.now } : {})
   const live = new Map<HostId, Live>()
   const authHandlers = new Set<(hostId: HostId, state: AuthState) => void>()
@@ -218,6 +223,13 @@ export function createAppApi(options: AppApiOptions): AppApi {
     sessions: {
       cached: hostId => cache.cached(hostId),
       store: (hostId, list) => cache.store(hostId, list)
+    },
+    offline: {
+      get: (hostId, sessionId) => offlineStore.get(hostId, sessionId),
+      put: copy => offlineStore.put(copy),
+      touch: (hostId, sessionId, openedAt) => offlineStore.touch(hostId, sessionId, openedAt),
+      list: hostId => offlineStore.list(hostId),
+      delete: (hostId, sessionId) => offlineStore.delete(hostId, sessionId)
     },
     host: hostApi,
     onAuthState(handler) {

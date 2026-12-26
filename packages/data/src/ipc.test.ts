@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { HermesError, type AuthState, type HostId, type HostSessionAdapters } from '@xolo/hermes-client/host'
+import {
+  HermesError, type AuthState, type HostId, type HostSessionAdapters, type StoredTranscriptRow
+} from '@xolo/hermes-client/host'
 import { FakeTransport, jsonResponse, MemorySecretStore } from '@xolo/hermes-client/testing'
 import { createAppApi, type AppApi } from './app-api'
 import { draftKey } from './drafts'
@@ -10,6 +12,9 @@ import {
   type AppApiBridge, type AppApiHandler, type AppApiMethod
 } from './ipc'
 import { MAX_DRAFT_CHARS, type InstallDocument, type SessionListDocument } from './model'
+import {
+  MAX_OFFLINE_COPY_BYTES, MAX_OFFLINE_ROWS, MemoryOfflineTranscriptBackend, type OfflineTranscript
+} from './offline'
 import { headerSecretKey, IndexedSecretStore, SECRET_HOST_INDEX, authSecretKey } from './secrets'
 import { countingRandom, createTestAppApi, MemoryDocumentStore } from './testing'
 
@@ -18,6 +23,19 @@ const TOKEN = 'ipc-session-token-only-in-main-a04b'
 const ME = jsonResponse(200, { user_id: 'u1', provider: 'token', display_name: 'Ada' })
 const install: InstallDocument = { schema: 1, installId: 'test-install', createdAt: 1 }
 const LIST: SessionListDocument = { schema: 1, fetchedAt: 5, sessions: [{ sessionId: 's-1', updatedAt: 4 }] }
+const offlineRow = (role: string, text: string): StoredTranscriptRow => ({ role, row_kind: 'message', text })
+const offlineCopy = (hostId: HostId, overrides: Partial<OfflineTranscript> = {}): OfflineTranscript => ({
+  schema: 1,
+  hostId,
+  sessionId: 's-1',
+  title: 'Saved chat',
+  savedAt: 10,
+  openedAt: 10,
+  complete: true,
+  firstOrdinal: 0,
+  rows: [offlineRow('user', 'Hello')],
+  ...overrides
+})
 
 const draft = (overrides: Partial<HostDraft> = {}): HostDraft => ({
   baseUrl: 'https://hermes.example', allowCleartext: false, profile: 'work',
@@ -37,6 +55,7 @@ function mainApi(
   const registered: Array<[string, Record<string, string>]> = []
   const api = createAppApi({
     documents, secrets, secretsPersist: false, now: () => 1_000,
+    offline: new MemoryOfflineTranscriptBackend(),
     adapters: { ...signInAdapters, transport, random: countingRandom(), registerSocketHeaders: (url, headers) => { registered.push([url, headers]) } }
   })
   return { api, transport, store, documents, registered }
@@ -330,6 +349,103 @@ describe('AppApi over IPC', () => {
     await raw('hosts.add', [{ ...draft(), extra: 'dropped', headers: [{ name: 'X-A', value: 'v', more: 1 }] }])
     expect(add).toHaveBeenCalledWith({
       baseUrl: 'https://hermes.example', allowCleartext: false, profile: 'work', headers: [{ name: 'X-A', value: 'v' }]
+    })
+  })
+
+  describe('offline transcripts', () => {
+    it('carries put, get, list, touch and delete through the bridge', async () => {
+      const { proxy } = wire(mainApi().api)
+      const id = await proxy.hosts.add(draft())
+      const saved = offlineCopy(id)
+
+      await proxy.offline.put(saved)
+      expect(await proxy.offline.get(id, saved.sessionId)).toEqual(saved)
+      expect(await proxy.offline.list(id)).toEqual([{ sessionId: saved.sessionId, savedAt: saved.savedAt }])
+
+      await proxy.offline.touch(id, saved.sessionId, 500)
+      expect(await proxy.offline.get(id, saved.sessionId)).toMatchObject({ openedAt: 500 })
+
+      await proxy.offline.delete(id, saved.sessionId)
+      expect(await proxy.offline.get(id, saved.sessionId)).toBeUndefined()
+      expect(await proxy.offline.list(id)).toEqual([])
+    })
+
+    it('refuses an unknown host for every offline call', async () => {
+      const { proxy } = wire(mainApi().api)
+      expect(await kindOf(proxy.offline.get('missing', 's-1'))).toBe('unknownHost')
+      expect(await kindOf(proxy.offline.put(offlineCopy('missing')))).toBe('unknownHost')
+      expect(await kindOf(proxy.offline.touch('missing', 's-1', 1))).toBe('unknownHost')
+      expect(await kindOf(proxy.offline.list('missing'))).toBe('unknownHost')
+      expect(await kindOf(proxy.offline.delete('missing', 's-1'))).toBe('unknownHost')
+    })
+
+    it.each([
+      ['empty', ''],
+      ['over 256 characters', 'x'.repeat(257)]
+    ])('refuses a session id that is %s', async (_name, sessionId) => {
+      const { proxy, raw } = wire(mainApi().api)
+      const id = await proxy.hosts.add(draft())
+      expect(await kindOf(proxy.offline.get(id, sessionId))).toBe('ipc')
+      expect(await kindOf(proxy.offline.put(offlineCopy(id, { sessionId })))).toBe('invalidDocument')
+      expect(await raw('offline.put', [offlineCopy(id, { sessionId })]))
+        .toEqual({ ok: false, error: { kind: 'ipc' } })
+      expect(await kindOf(proxy.offline.touch(id, sessionId, 1))).toBe('ipc')
+      expect(await kindOf(proxy.offline.delete(id, sessionId))).toBe('ipc')
+      // 256 characters is the allowed maximum.
+      await expect(proxy.offline.get(id, 'x'.repeat(256))).resolves.toBeUndefined()
+    })
+
+    it('refuses an invalid or oversized copy before main stores it', async () => {
+      const api = mainApi().api
+      const put = vi.spyOn(api.offline, 'put')
+      const { proxy, raw } = wire(api)
+      const id = await proxy.hosts.add(draft())
+
+      const tooManyRows = offlineCopy(id, {
+        rows: Array.from({ length: MAX_OFFLINE_ROWS + 1 }, (_, index) => offlineRow('user', `${index}`))
+      })
+      const tooLarge = offlineCopy(id, {
+        rows: [offlineRow('user', 'x'.repeat(MAX_OFFLINE_COPY_BYTES))]
+      })
+      expect(await raw('offline.put', [tooManyRows]))
+        .toEqual({ ok: false, error: { kind: 'invalidDocument' } })
+      expect(await raw('offline.put', [tooLarge]))
+        .toEqual({ ok: false, error: { kind: 'invalidDocument' } })
+      expect(await raw('offline.put', [{ ...offlineCopy(id), rows: ['not an object'] }]))
+        .toEqual({ ok: false, error: { kind: 'invalidDocument' } })
+      expect(await raw('offline.put', [{ ...offlineCopy(id), title: 7 }]))
+        .toEqual({ ok: false, error: { kind: 'invalidDocument' } })
+      expect(await raw('offline.touch', [id, 's-1', -1]))
+        .toEqual({ ok: false, error: { kind: 'ipc' } })
+      expect(await raw('offline.get', [id]))
+        .toEqual({ ok: false, error: { kind: 'ipc' } })
+      expect(put).not.toHaveBeenCalled()
+    })
+
+    it('cuts an over-limit copy through the proxy just as mobile does', async () => {
+      const { proxy } = wire(mainApi().api)
+      const id = await proxy.hosts.add(draft())
+      const tooManyRows = offlineCopy(id, {
+        firstOrdinal: 5,
+        rows: Array.from({ length: MAX_OFFLINE_ROWS + 1 }, (_, index) =>
+          offlineRow(index % 2 === 0 ? 'user' : 'assistant', `${index}`))
+      })
+      await proxy.offline.put(tooManyRows)
+
+      const saved = await proxy.offline.get(id, tooManyRows.sessionId)
+      expect(saved?.complete).toBe(false)
+      expect(saved?.rows).toHaveLength(MAX_OFFLINE_ROWS - 1)
+      expect(saved?.rows[0]?.role).toBe('user')
+      expect(saved?.firstOrdinal).toBe(6)
+
+      const tooLarge = offlineCopy(id, {
+        sessionId: 'big',
+        rows: [offlineRow('user', 'x'.repeat(MAX_OFFLINE_COPY_BYTES))]
+      })
+      await proxy.offline.put(tooLarge)
+      const fitted = await proxy.offline.get(id, 'big')
+      expect(fitted?.complete).toBe(false)
+      expect(fitted?.rows).toEqual([])
     })
   })
 

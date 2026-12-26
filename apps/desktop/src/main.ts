@@ -79,7 +79,8 @@ async function serveTrustedHalf(): Promise<void> {
       registerSocketHeaders: (urlPrefix, headers) => sockets.register(urlPrefix, headers)
     },
     // Linux's basic_text backend keeps secrets in memory only (design 0002 §4.2).
-    secretsPersist: adapters.secrets.persists
+    secretsPersist: adapters.secrets.persists,
+    offline: adapters.offline
   })
 
   let handler: AppApiHandler | undefined

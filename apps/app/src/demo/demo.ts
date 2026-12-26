@@ -4,7 +4,7 @@
 //
 // `demoMode` is read at bundle time: Expo inlines `process.env.EXPO_PUBLIC_*`, so a build made
 // without `EXPO_PUBLIC_XOLO_DEMO=1` never constructs any of this. Only `app/_layout.tsx` imports it.
-import type { AppApi, HostSummary } from '@xolo/data'
+import { MemoryOfflineTranscriptBackend, OfflineTranscriptStore, type AppApi, type HostSummary } from '@xolo/data'
 import type { ConnectionState, GatewayEvent, ServerRequest } from '@xolo/hermes-client/gateway'
 import { HermesError, type AuthState, type HostApi, type HostId } from '@xolo/hermes-client/host'
 import { DEMO_CWD, demoFileAnswer } from './fixtures'
@@ -135,15 +135,22 @@ function demoGateway(sessionHost: DemoSessionHost): Gateway {
       const created = sessionHost.create()
       return { session_id: `run-${created.id}`, stored_session_id: created.id, messages: [] }
     },
+    'session.transcript': params => sessionHost.transcript(params),
     'session.resume': params => {
       const stored = String(params.session_id)
       const session = sessionHost.open(stored)
+      const rows = session?.transcript ?? []
+      const omit = params.omit_messages === true
       return {
         session_id: `run-${stored}`,
         stored_session_id: stored,
+        message_count: session?.message_count ?? rows.length,
         // The cwd joins a relative path in a reply to a file on the host (design 0005 §6.5, §6.7).
         info: { title: session?.title ?? 'New session', cwd: DEMO_CWD },
-        messages: (session?.transcript ?? []).map(row => ({ ...row })),
+        // `omit_messages: true` attaches without reading the history (design 0004 §8.1).
+        ...(omit
+          ? { messages: [], messages_omitted: true }
+          : { messages: rows.map(row => ({ ...row })) }),
         running: false,
         prompts: []
       }
@@ -200,6 +207,13 @@ export function demoApi(): AppApi {
   const sessionHost = createDemoSessionHost()
   const hostApi = demoHostApi(sessionHost)
   sessionHosts.set(hostApi, sessionHost)
+  const offline = new OfflineTranscriptStore({
+    backend: new MemoryOfflineTranscriptBackend(),
+    hosts: {
+      has: async id => id === DEMO_HOST.id,
+      exclusive: async work => work()
+    }
+  })
   return {
     hosts: {
       list: async () => [DEMO_HOST],
@@ -212,6 +226,13 @@ export function demoApi(): AppApi {
     sessions: {
       cached: async () => undefined,
       store: async () => {}
+    },
+    offline: {
+      get: (hostId, sessionId) => offline.get(hostId, sessionId),
+      put: copy => offline.put(copy),
+      touch: (hostId, sessionId, openedAt) => offline.touch(hostId, sessionId, openedAt),
+      list: hostId => offline.list(hostId),
+      delete: (hostId, sessionId) => offline.delete(hostId, sessionId)
     },
     drafts: {
       get: async () => undefined,
