@@ -183,12 +183,36 @@ describe('desktop offline transcript backend', () => {
     expect(await restarted.get(HOST, 's-b')).toEqual(second)
   })
 
+  it('deletes one copy without reading the remaining copy bodies', async () => {
+    const first = copy({ sessionId: 's-a', savedAt: 10, openedAt: 11 })
+    const second = copy({ sessionId: 's-b', savedAt: 20, openedAt: 22 })
+    const writer = store(createDesktopOfflineTranscriptBackend(directory))
+    await writer.put(first)
+    await writer.put(second)
+
+    const reads: string[] = []
+    function trackingReadFile(file: string): Promise<Buffer>
+    function trackingReadFile(file: string, encoding: 'utf8'): Promise<string>
+    function trackingReadFile(file: string, encoding?: 'utf8'): Promise<Buffer | string> {
+      reads.push(file)
+      return encoding === undefined ? fs.readFile(file) : fs.readFile(file, encoding)
+    }
+    const backend = createDesktopOfflineTranscriptBackend(directory, { ...fs, readFile: trackingReadFile })
+    const cache = store(backend)
+    await cache.delete(HOST, 's-a')
+
+    expect(reads.filter(file => file.endsWith('.json') && !file.endsWith('index.json'))).toEqual([])
+    expect(reads.some(file => file.endsWith('index.json'))).toBe(true)
+    expect(await cache.list(HOST)).toEqual([{ sessionId: 's-b', savedAt: 20 }])
+    expect(await cache.get(HOST, 's-b')).toEqual(second)
+  })
+
   it('recovers an interrupted commit from its backup and drops orphaned temporary files', async () => {
     const previous = copy({ sessionId: 's-recovered', title: 'Old', savedAt: 10, openedAt: 10 })
     await store(createDesktopOfflineTranscriptBackend(directory)).put(previous)
     const hash = sha256(previous.sessionId)
     const final = copyFile(previous.sessionId)
-    const backup = path.join(hostDirectory(), `${hash}.1234.bak`)
+    const backup = path.join(hostDirectory(), `${hash}.bak`)
     const orphan = path.join(hostDirectory(), `${hash}.5678.tmp`)
     await fs.rename(final, backup)
     await fs.writeFile(orphan, 'partial')

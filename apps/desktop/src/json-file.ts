@@ -5,6 +5,7 @@ import path from 'node:path'
 import { DataError } from '@xolo/data'
 
 export type FileOperations = Pick<typeof fs, 'mkdir' | 'readFile' | 'writeFile' | 'rename' | 'unlink'>
+export type AtomicWriteOperations = Pick<FileOperations, 'mkdir' | 'writeFile' | 'rename' | 'unlink'>
 
 export class SerialQueue {
   #tail: Promise<void> = Promise.resolve()
@@ -24,7 +25,7 @@ function isMissing(error: unknown): boolean {
 export async function writeFileAtomically(
   file: string,
   contents: string,
-  files: FileOperations = fs
+  files: AtomicWriteOperations = fs
 ): Promise<void> {
   const temporary = `${file}.${randomUUID()}.tmp`
   try {

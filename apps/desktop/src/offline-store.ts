@@ -16,7 +16,9 @@ import {
 import type { HostId } from '@xolo/hermes-client/host'
 import { SerialQueue, writeFileAtomically, type FileOperations } from './json-file'
 
-export type OfflineFileOperations = FileOperations & {
+export type OfflineFileOperations = Omit<FileOperations, 'readFile'> & {
+  readFile(path: string): Promise<Buffer>
+  readFile(path: string, encoding: 'utf8'): Promise<string>
   readdir(path: string): Promise<string[]>
   readdir(path: string, options: { withFileTypes: true }): Promise<Dirent[]>
 }
@@ -38,7 +40,7 @@ interface StagedCopy {
 
 const SAFE_HOST_ID = /^[A-Za-z0-9_-]+$/
 const COPY_FILE = /^([0-9a-f]{64})\.json$/
-const BACKUP_FILE = /^([0-9a-f]{64})\.[0-9a-f-]+\.bak$/
+const BACKUP_FILE = /^([0-9a-f]{64})\.bak$/
 const TEMP_FILE = /^(?:[0-9a-f]{64}|index\.json)\.[0-9a-f-]+\.tmp$/
 const MAX_SESSION_ID_CHARS = 256
 
@@ -72,8 +74,7 @@ function parseIndex(raw: string): IndexCopy[] | undefined {
   for (const item of value.copies) {
     if (!isRecord(item) || typeof item.sessionId !== 'string' || item.sessionId.length < 1 ||
         item.sessionId.length > MAX_SESSION_ID_CHARS ||
-        typeof item.openedAt !== 'number' || !isTimestamp(item.openedAt) ||
-        typeof item.savedAt !== 'number' || !isTimestamp(item.savedAt) ||
+        !isTimestamp(item.openedAt) || !isTimestamp(item.savedAt) ||
         typeof item.bytes !== 'number' || !Number.isSafeInteger(item.bytes) || item.bytes < 0 ||
         seen.has(item.sessionId)) {
       return undefined
@@ -154,7 +155,7 @@ export class DesktopOfflineTranscriptBackend implements OfflineTranscriptBackend
       try {
         const directory = this.#hostDirectory(hostId)
         const final = path.join(directory, `${staged.hash}.json`)
-        const backup = path.join(directory, `${staged.hash}.${randomUUID()}.bak`)
+        const backup = path.join(directory, `${staged.hash}.bak`)
         const entries = await this.#loadHost(hostId)
         let backedUp = false
         try {
@@ -200,9 +201,10 @@ export class DesktopOfflineTranscriptBackend implements OfflineTranscriptBackend
       const directory = this.#hostDirectory(hostId)
       const hash = fileHash(sessionId)
       const key = keyOf(hostId, sessionId)
+      const entries = await this.#loadHost(hostId)
       const staged = this.#staged.get(key)
       this.#staged.delete(key)
-      if (staged) await this.#files.unlink(staged.path).catch(() => undefined)
+      if (staged) await this.#remove(staged.path)
 
       let names: string[]
       try {
@@ -216,7 +218,8 @@ export class DesktopOfflineTranscriptBackend implements OfflineTranscriptBackend
         const stagedForCopy = name.startsWith(`${hash}.`) && (name.endsWith('.tmp') || name.endsWith('.bak'))
         if (name === copy || stagedForCopy) await this.#remove(path.join(directory, name))
       }
-      await this.#loadHost(hostId)
+      const next = entries.filter(entry => entry.sessionId !== sessionId)
+      if (next.length !== entries.length) await this.#writeIndex(directory, next)
     })
   }
 
@@ -288,28 +291,20 @@ export class DesktopOfflineTranscriptBackend implements OfflineTranscriptBackend
     }
 
     let dirty = false
-    const backups = new Map<string, string[]>()
     for (const name of names) {
       const match = BACKUP_FILE.exec(name)
       if (!match?.[1]) continue
-      const list = backups.get(match[1]) ?? []
-      list.push(name)
-      backups.set(match[1], list)
-    }
-    for (const [hash, files] of backups) {
       dirty = true
-      const final = path.join(directory, `${hash}.json`)
-      if (!names.includes(`${hash}.json`) && files[0]) {
-        const [restore, ...rest] = files.sort()
-        if (!restore) continue
+      const hash = match[1]
+      const finalName = `${hash}.json`
+      if (!names.includes(finalName)) {
         try {
-          await this.#files.rename(path.join(directory, restore), final)
+          await this.#files.rename(path.join(directory, name), path.join(directory, finalName))
         } catch {
           throw new DataError('storage')
         }
-        for (const other of rest) await this.#files.unlink(path.join(directory, other)).catch(() => undefined)
       } else {
-        for (const backup of files) await this.#files.unlink(path.join(directory, backup)).catch(() => undefined)
+        await this.#files.unlink(path.join(directory, name)).catch(() => undefined)
       }
     }
     const tracked = new Set([...this.#staged.values()].map(staged => path.basename(staged.path)))
