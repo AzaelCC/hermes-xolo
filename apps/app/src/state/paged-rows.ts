@@ -88,6 +88,8 @@ export function createPagedRows<From>(source: PageSource<From>, list: Target, ca
 
   function missing(error: unknown): boolean {
     if (!source.missing?.(error)) return false
+    // A page still under way must not bring rows back.
+    ++pages
     cursor = null
     covered = undefined
     list.write({ rows: [], source: 'host', unsupported: true, failed: false, loadingMore: false, moreFailed: false })

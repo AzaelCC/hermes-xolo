@@ -598,3 +598,15 @@ it('asks for the next archived page one earlier after a read row left', async ()
   // Nothing was skipped: a50 moved up to the 50th place and is still read.
   expect(archivedIds(list)).toContain('a50')
 })
+
+it('keeps a late page out of an archived list the host no longer has', async () => {
+  const { host, list } = await shownBoth(3, 120)
+  const late = Promise.withResolvers<unknown>()
+  host.request.mockImplementationOnce(() => late.promise)
+  list.reach('a49', 'archived')
+  host.request.mockRejectedValue(new HermesError({ kind: 'unexpected', status: 404 }))
+  await list.refresh('archived')
+  late.resolve({ sessions: [{ id: 'stale', last_active: 1 }] })
+  await settle()
+  expect(list.getState().archived).toMatchObject({ unsupported: true, rows: [], loadingMore: false })
+})
