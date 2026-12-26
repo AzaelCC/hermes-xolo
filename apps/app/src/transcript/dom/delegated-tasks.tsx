@@ -21,7 +21,7 @@ function Task({ task, callRunning }: { task: DelegatedTask; callRunning: boolean
   return (
     <li className="flex items-start gap-2">
       {/* As tall as the goal's first line, so the glyph sits on it at any text size. */}
-      <span className="flex h-(--xolo-leading-small) shrink-0 items-center">
+      <span className="flex h-[1lh] shrink-0 items-center text-small">
         <Mark glyph={glyph} />
       </span>
       <span className="flex min-w-0 flex-col">
