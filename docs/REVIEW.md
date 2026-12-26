@@ -134,6 +134,8 @@ a finding.
   - Verification is `strong` (deterministic tests prove every criterion), `partial` or `weak` (the
     main risk is checked by hand, or not at all). Rate what you saw proved, not what the PR claims.
   - Rate the diff yourself. The brief's assessment is a hint, and you may rate the risk higher.
+  - If the PR edits a design, say in the summary, before that line, "design edit: record" or "design
+    edit: decision", as [section 6](#design-edits-that-only-record) defines them, and why.
   - Count every finding still open, including those of earlier rounds and any answer you disagree with.
 - Prefer few findings you are sure of over many you are not. Do not comment on formatting.
 
@@ -169,12 +171,26 @@ merges while a `blocking` finding is open: the author fixes it first, and answer
 - it changes what governs the agents: `.github/`, `.agent-workflow/`, `.claude/`, `AGENTS.md`,
   `CLAUDE.md`, `docs/REVIEW.md` or `docs/WORKFLOW.md`;
 - it changes what CI runs, or removes or loosens a check or a test;
-- merging it is a decision: a PRD, a design, an ADR or `ROADMAP.md`;
+- merging it is a decision: a PRD, an ADR, `ROADMAP.md`, or a design edit that is not a
+  [record](#design-edits-that-only-record);
 - a screen looks different and no approved mockup shows it;
 - a `blocking` finding is disputed, the review disagrees with an answer, a finding came back after it
   was answered, or a second try did not fix one;
 - it comes from a fork or carries an outside contributor's commits;
 - the maintainer asked to merge it or to hold it, or objected to it.
+
+### Design edits that only record
+
+A design edit is a record, and does not by itself need the maintainer, when all of these hold:
+
+- it only writes down what this PR or an earlier merged one built, within what the design already
+  asked for, or it is the wrap-up task marking the design Implemented;
+- it changes no requirement, limit, security or privacy rule, contract with the host, or approved
+  mockup or look, and reverses nothing the design says;
+- the review's summary says "design edit: record".
+
+Anything else is a decision, and so is an edit you are unsure about or the review does not name.
+Every other row of the list above still applies to a PR with a record in it.
 
 **The rating comes from a review the author did not write:** the last line of its summary, never the
 author's own view.
