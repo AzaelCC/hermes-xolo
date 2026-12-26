@@ -1,4 +1,4 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
+import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { EmptyState, Screen, Text } from '../../../src/design'
 import { SessionsScreen } from '../../../src/screens/sessions'
 import { useWideSessions } from '../../../src/screens/sessions-layout'
@@ -6,6 +6,7 @@ import { useHost } from '../../../src/screens/use-host'
 
 export default function SessionsRoute() {
   const router = useRouter()
+  const focused = useIsFocused()
   const wide = useWideSessions()
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
   const host = useHost(hostId)
@@ -22,6 +23,7 @@ export default function SessionsRoute() {
     <SessionsScreen
       key={host.id}
       host={host}
+      focused={focused}
       onOpen={sessionId => router.push({
         pathname: '/sessions/[hostId]/[sessionId]', params: { hostId: host.id, sessionId }
       })}

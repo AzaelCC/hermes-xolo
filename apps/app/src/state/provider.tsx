@@ -5,6 +5,7 @@ import { createConnectionsStore } from './connections'
 import type { GatewayFactory } from './gateway'
 import { createHostsStore } from './hosts'
 import { createLifecycle, type Lifecycle } from './lifecycle'
+import { createLiveStates } from './live-states'
 import { createSessionStore } from './session'
 import { createSessionActions, type SessionActions } from './session-actions'
 import { createSessionListStore } from './session-list'
@@ -34,6 +35,7 @@ function createStores(api: AppApi, platform: StoresPlatform) {
     auth: createAuthStore(api),
     connections,
     hosts: createHostsStore(api),
+    liveStates: createLiveStates(connections),
     session: createSessionStore(connections, { randomId: platform.randomId }),
     sessionActions,
     sessionList
@@ -51,11 +53,13 @@ export function StoresProvider({ api, platform, children }: PropsWithChildren<{ 
     const stopAuth = stores.auth.start()
     const stopConnections = stores.connections.start()
     const stopSession = stores.session.start()
-    const lifecycle = createLifecycle(stores.connections)
+    const stopLiveStates = stores.liveStates.start()
+    const lifecycle = createLifecycle(stores.connections, stores.liveStates)
     const stopWatching = platform.watchLifecycle(lifecycle)
     return () => {
       stopWatching()
       lifecycle.dispose()
+      stopLiveStates()
       stopSession()
       stopConnections()
       stopAuth()
