@@ -319,10 +319,10 @@ it('puts subagent events on the running delegation call’s task (R31)', () => {
   )
 
   expect((lastTurn(running).parts[0] as { tasks?: unknown }).tasks).toEqual([
-    { key: 'sub_1', goal: 'Read the tests', status: 'running', now: 'Searching' }
+    { key: 'sub_1', goal: 'Read the tests', status: 'running', now: 'Searching', startedAt: at }
   ])
   expect((lastTurn(completed).parts[0] as { tasks?: unknown }).tasks).toEqual([
-    { key: 'sub_1', goal: 'Read the tests', status: 'completed', summary: '5 files', durationS: 3.2 }
+    { key: 'sub_1', goal: 'Read the tests', status: 'completed', summary: '5 files', startedAt: at, durationS: 3.2 }
   ])
 })
 
@@ -335,7 +335,7 @@ it('puts a subagent event on the latest running part when no delegation is runni
   )
 
   expect((lastTurn(state).parts[0] as { tasks?: unknown }).tasks).toEqual([
-    { key: '1/2', goal: 'Work', status: 'running', now: 'Halfway' }
+    { key: '1/2', goal: 'Work', status: 'running', now: 'Halfway', startedAt: at }
   ])
 })
 
@@ -359,7 +359,7 @@ it('completes a subagent.complete that names no outcome', () => {
   )
 
   expect((lastTurn(done).parts[0] as { tasks?: unknown }).tasks).toEqual([
-    { key: 'sub_1', goal: 'Work', status: 'completed', summary: '4 files' }
+    { key: 'sub_1', goal: 'Work', status: 'completed', summary: '4 files', startedAt: at }
   ])
 })
 
@@ -612,4 +612,17 @@ it('adds the store’s own notices, keeping their ids, and drops them by text', 
   expect(dropNotice(second, 'Xolo could not refresh this session.').items).toEqual([
     { kind: 'notice', id: 'notice:1', tone: 'info', text: 'Earlier messages were compacted.' }
   ])
+})
+
+it('keeps the time a task was first seen running, and gives a queued task none', () => {
+  const withTool = apply(apply(empty, start()), frame('tool.start', { tool_id: 'call_1', name: 'delegate_task' }))
+  const task = (status: string) =>
+    frame('subagent.progress', { goal: 'Work', subagent_id: 'sub_1', status })
+  const queued = applyEvent(withTool, task('queued'), at)
+  const running = applyEvent(queued, task('running'), at + 5_000)
+  const later = applyEvent(running, task('running'), at + 9_000)
+
+  expect(lastTurn(queued).parts[0]).toMatchObject({ tasks: [{ status: 'queued' }] })
+  expect(lastTurn(queued).parts[0]).not.toHaveProperty(['tasks', 0, 'startedAt'])
+  expect(lastTurn(later).parts[0]).toMatchObject({ tasks: [{ startedAt: at + 5_000 }] })
 })

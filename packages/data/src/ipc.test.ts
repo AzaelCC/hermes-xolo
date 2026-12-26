@@ -22,7 +22,10 @@ const HEADER_VALUE = 'ipc-header-value-only-in-main-5d1e'
 const TOKEN = 'ipc-session-token-only-in-main-a04b'
 const ME = jsonResponse(200, { user_id: 'u1', provider: 'token', display_name: 'Ada' })
 const install: InstallDocument = { schema: 1, installId: 'test-install', createdAt: 1 }
-const LIST: SessionListDocument = { schema: 1, fetchedAt: 5, sessions: [{ sessionId: 's-1', updatedAt: 4 }] }
+const LIST: SessionListDocument = {
+  schema: 2, fetchedAt: 5, archived: [],
+  sessions: [{ sessionId: 's-1', title: 'Chat', lastActiveAt: 4, messageCount: 1, archived: false }]
+}
 const offlineRow = (role: string, text: string): StoredTranscriptRow => ({ role, row_kind: 'message', text })
 const offlineCopy = (hostId: HostId, overrides: Partial<OfflineTranscript> = {}): OfflineTranscript => ({
   schema: 1,

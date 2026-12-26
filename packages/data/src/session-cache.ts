@@ -1,4 +1,4 @@
-// Design 0002 §5.2: the latest session list per host, so the list opens instantly.
+// Design 0002 §5.2 and design 0004 §4.7: the latest session list per host, so the list opens instantly.
 import type { HostId } from '@xolo/hermes-client/host'
 import type { DocumentStore } from './documents'
 import { DataError } from './errors'
@@ -15,12 +15,15 @@ export class SessionCache {
     this.#hosts = hosts
   }
 
-  /** Undefined when nothing is cached; an unreadable or newer entry is an error, as for any document. */
+  /**
+   * Undefined when nothing is cached, a list never fetched (`fetchedAt: 0`, as a migrated one)
+   * included; an unreadable or newer entry is an error, as for any document.
+   */
   async cached(hostId: HostId): Promise<SessionListDocument | undefined> {
     if (!isHostId(hostId)) throw new DataError('unknownHost')
     const read = await this.#documents.get<SessionListDocument>(sessionListKey(hostId))
     if (read.kind === 'absent') return undefined
-    if (read.kind === 'ok') return read.value
+    if (read.kind === 'ok') return read.value.fetchedAt === 0 ? undefined : read.value
     throw new DataError(read.kind)
   }
 

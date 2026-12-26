@@ -2,6 +2,7 @@ import { useContext, useState, type ReactNode } from 'react'
 import type { IconPathName } from '../../design/icon-paths'
 import type { ToolKind, ToolPart as Part } from '../model'
 import { Glyph, Spinner } from './glyph'
+import { DelegatedTasks } from './delegated-tasks'
 import { RowContext, useOpen } from './row-state'
 import { argumentsText, diffLines, formatDuration, isFromHistory, outputView, rowText, type DiffLine } from './tool-view'
 import { useElapsed } from './use-elapsed'
@@ -106,7 +107,10 @@ function Opened({ part }: { part: Part }) {
 export function ToolPart({ part }: { part: Part }) {
   const [open, toggle] = useOpen(`row:${part.id}`)
   const running = part.state === 'running'
-  const elapsed = useElapsed(part.startedAt, running)
+  const tasks = part.tasks ?? []
+  // The counting line says how far the work is, and each task has its own time.
+  const elapsed = useElapsed(part.startedAt, running && tasks.length === 0)
+  const showTasks = tasks.length > 0 && (running || open)
   return (
     <div className="flex flex-col items-start">
       <button
@@ -121,8 +125,10 @@ export function ToolPart({ part }: { part: Part }) {
         <span className="min-w-0">
           {rowText(part)}{elapsed === undefined ? '' : ` · ${formatDuration(elapsed)}`}
         </span>
-        {open && <Glyph name="chevronDown" size={14} className="text-tertiary" />}
+        {/* Also while task lines show, as the mockup draws it; aria-expanded is the details alone. */}
+        {(open || showTasks) && <Glyph name="chevronDown" size={14} className="text-tertiary" />}
       </button>
+      {showTasks && <DelegatedTasks tasks={tasks} callRunning={running} />}
       {open && <Opened part={part} />}
     </div>
   )

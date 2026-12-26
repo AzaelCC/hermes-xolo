@@ -558,7 +558,12 @@ function onToolComplete(
  * `subagent.*`: updates the delegated task with the frame's key on the turn's running delegation
  * call, else on its latest running one (R31).
  */
-function onSubagent(state: TranscriptState, payload: unknown, terminal: boolean): TranscriptState {
+function onSubagent(
+  state: TranscriptState,
+  payload: unknown,
+  terminal: boolean,
+  now: number
+): TranscriptState {
   const live = liveTurn(state)
   if (live === undefined) return state
   const { item: turn } = live
@@ -589,6 +594,8 @@ function onSubagent(state: TranscriptState, payload: unknown, terminal: boolean)
   const running = status === 'queued' || status === 'running'
   const keptDoing = running ? (doing ?? previous?.now) : undefined
   if (keptDoing !== undefined) task.now = keptDoing
+  const startedAt = previous?.startedAt ?? (status === 'running' ? now : undefined)
+  if (startedAt !== undefined) task.startedAt = startedAt
   const keptDuration = durationS ?? previous?.durationS
   if (keptDuration !== undefined) task.durationS = keptDuration
 
@@ -791,9 +798,9 @@ export function applyEvent(
     case 'subagent.progress':
     case 'subagent.tool':
     case 'subagent.thinking':
-      return onSubagent(state, payload, false)
+      return onSubagent(state, payload, false, now)
     case 'subagent.complete':
-      return onSubagent(state, payload, true)
+      return onSubagent(state, payload, true, now)
     case 'status.update':
       return onStatusUpdate(state, payload)
     case 'message.complete':

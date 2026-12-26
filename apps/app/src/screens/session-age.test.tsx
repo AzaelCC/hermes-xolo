@@ -17,7 +17,14 @@ it.each([
   [HOUR, '1 h'],
   [24 * HOUR - 1, '23 h'],
   [24 * HOUR, '1 d'],
-  [40 * 24 * HOUR, '40 d'],
+  [13 * 24 * HOUR, '13 d'],
+  [14 * 24 * HOUR, '2 w'],
+  [60 * 24 * HOUR, '8 w'],
+  [61 * 24 * HOUR, '2 mo'],
+  [92 * 24 * HOUR, '3 mo'],
+  [364 * 24 * HOUR, '11 mo'],
+  [365 * 24 * HOUR, '1 y'],
+  [800 * 24 * HOUR, '2 y'],
   [-5 * MINUTE, 'now']
 ])('calls a session active %i ms ago "%s"', (elapsed, age) => {
   expect(formatAge(NOON - elapsed, NOON)).toBe(age)
