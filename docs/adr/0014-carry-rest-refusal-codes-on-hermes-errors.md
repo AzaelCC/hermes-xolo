@@ -1,6 +1,6 @@
 # ADR 0014: Carry REST refusal codes on Hermes errors
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 
 ## Context
