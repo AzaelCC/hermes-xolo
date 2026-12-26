@@ -11,6 +11,7 @@ import type { TranscriptFeed } from '../feed'
 import type { TranscriptHost } from './host'
 import { createReplyCache } from './reply-cache'
 import { ReplyContext } from './reply-markdown'
+import { createOpenStore, RowContext } from './row-state'
 import { TranscriptRow } from './transcript-row'
 import { hasTurnContent } from './turn-item'
 import { useFeed } from './use-feed'
@@ -27,7 +28,9 @@ export interface TranscriptDomProps extends TranscriptHost {
 
 const estimateRow = () => 64
 
-export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset, openLink }: TranscriptDomProps) {
+export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset, copy, openLink }: TranscriptDomProps) {
+  const [openStore] = useState(createOpenStore)
+  const rows = useMemo(() => ({ open: openStore, copy }), [openStore, copy])
   const [cache] = useState(createReplyCache)
   const reply = useMemo(() => ({ cache, openLink }), [cache, openLink])
   const { items: receivedItems } = useFeed(feed, requestReset)
@@ -82,35 +85,37 @@ export default function TranscriptDom({ feed, vars = {}, scheme, native, request
   } as CSSProperties
 
   return (
-    <div
-      ref={scroller}
-      role="log"
-      aria-label="Conversation"
-      aria-live="off"
-      className={`xolo-transcript ${scheme === 'dark' ? 'dark' : ''}`}
-      style={style}
-    >
-      <div className="xolo-transcript-column">
-        <div className="relative" style={{ height: list.getTotalSize() }}>
-          {list.getVirtualItems().map(row => {
-            const item = items[row.index]
-            if (item === undefined) return null
-            return (
-              <div
-                key={row.key}
-                data-index={row.index}
-                ref={list.measureElement}
-                className="absolute left-0 top-0 w-full"
-                style={{ transform: `translateY(${row.start}px)` }}
-              >
-                <ReplyContext.Provider value={reply}>
-                  <TranscriptRow item={item} />
-                </ReplyContext.Provider>
-              </div>
-            )
-          })}
+    <RowContext value={rows}>
+      <div
+        ref={scroller}
+        role="log"
+        aria-label="Conversation"
+        aria-live="off"
+        className={`xolo-transcript ${scheme === 'dark' ? 'dark' : ''}`}
+        style={style}
+      >
+        <div className="xolo-transcript-column">
+          <div className="relative" style={{ height: list.getTotalSize() }}>
+            {list.getVirtualItems().map(row => {
+              const item = items[row.index]
+              if (item === undefined) return null
+              return (
+                <div
+                  key={row.key}
+                  data-index={row.index}
+                  ref={list.measureElement}
+                  className="absolute left-0 top-0 w-full"
+                  style={{ transform: `translateY(${row.start}px)` }}
+                >
+                  <ReplyContext value={reply}>
+                    <TranscriptRow item={item} />
+                  </ReplyContext>
+                </div>
+              )
+            })}
+          </div>
         </div>
       </div>
-    </div>
+    </RowContext>
   )
 }

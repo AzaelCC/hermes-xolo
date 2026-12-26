@@ -11,7 +11,7 @@
   --color-background: var(--xolo-color-canvas);
   --color-raised: var(--xolo-color-surface-raised);
   --color-bubble: var(--xolo-color-surface-bubble);
-  --color-code: var(--xolo-color-surface-code);
+  --color-code-surface: var(--xolo-color-surface-code);
   --color-muted: var(--xolo-color-surface-code);
   --color-tool: var(--xolo-color-surface-tool);
   --color-primary-text: var(--xolo-color-text-primary);
@@ -28,6 +28,10 @@
   --color-focus: var(--xolo-color-focus-ring);
   --color-danger: var(--xolo-color-danger-text);
   --color-danger-surface: var(--xolo-color-danger-surface);
+  --color-diff-added: var(--xolo-color-diff-added-surface);
+  --color-diff-added-text: var(--xolo-color-diff-added-text);
+  --color-diff-removed: var(--xolo-color-diff-removed-surface);
+  --color-diff-removed-text: var(--xolo-color-diff-removed-text);
   --radius-chip: var(--xolo-radius-chip);
   --radius-card: var(--xolo-radius-card);
   --radius-bubble: var(--xolo-radius-bubble);
@@ -106,6 +110,21 @@
 .xolo-transcript :focus-visible {
   outline: 2px solid var(--xolo-color-focus-ring);
   outline-offset: 2px;
+}
+
+/* The cut output fades out (design 0005 §6.8). On the text, so the block's focus ring stays whole. */
+.xolo-output-fade {
+  -webkit-mask-image: linear-gradient(to bottom, black 60%, transparent);
+  mask-image: linear-gradient(to bottom, black 60%, transparent);
+}
+
+/* Design 0003 §7.5. */
+@media (prefers-reduced-motion: reduce) {
+  .xolo-transcript *,
+  .xolo-transcript *::before,
+  .xolo-transcript *::after {
+    animation: none !important;
+  }
 }
 
 /* Reply prose (design 0003 §6.9, design 0005 §6.2). Unlayered, so it wins over utility classes. */
