@@ -179,19 +179,6 @@ merges while a `blocking` finding is open: the author fixes it first, and answer
 - it comes from a fork or carries an outside contributor's commits;
 - the maintainer asked to merge it or to hold it, or objected to it.
 
-### Design edits that only record
-
-A design edit is a record, and does not by itself need the maintainer, when all of these hold:
-
-- it only writes down what this PR or an earlier merged one built, within what the design already
-  asked for, or it is the wrap-up task marking the design Implemented;
-- it changes no requirement, limit, security or privacy rule, contract with the host, or approved
-  mockup or look, and reverses nothing the design says;
-- the review's summary says "design edit: record".
-
-Anything else is a decision, and so is an edit you are unsure about or the review does not name.
-Every other row of the list above still applies to a PR with a record in it.
-
 **The rating comes from a review the author did not write:** the last line of its summary, never the
 author's own view.
 
@@ -220,3 +207,16 @@ merges what the table gives to it or to the author. Without a coordinator, the m
    green again, agents merge nothing but that revert. You may merge it yourself, whatever the table
    says, if it is exactly what `git revert` of your merge produces: it needs no rating, and the red
    branch does not stop it. The rest of steps 1 to 3 still applies.
+
+### Design edits that only record
+
+A design edit is a record, and does not by itself need the maintainer, when all of these hold:
+
+- it only writes down what this PR or an earlier merged one built, within what the design already
+  asked for, or it is the wrap-up task marking the design Implemented;
+- it changes no requirement, limit, security or privacy rule, contract with the host, or approved
+  mockup or look, and reverses nothing the design says;
+- the review's summary says "design edit: record".
+
+Anything else is a decision, and so is an edit you are unsure about or the review does not name.
+Every other row of the list above still applies to a PR with a record in it.
