@@ -125,6 +125,7 @@ export function ToolPart({ part }: { part: Part }) {
         <span className="min-w-0">
           {rowText(part)}{elapsed === undefined ? '' : ` · ${formatDuration(elapsed)}`}
         </span>
+        {/* Also while task lines show, as the mockup draws it; aria-expanded is the details alone. */}
         {(open || showTasks) && <Glyph name="chevronDown" size={14} className="text-tertiary" />}
       </button>
       {showTasks && <DelegatedTasks tasks={tasks} callRunning={running} />}

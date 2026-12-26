@@ -24,7 +24,10 @@ export function rowText(part: ToolPart): string {
   return part.state === 'failed' ? `${text} · failed` : text
 }
 
-/** "Delegating 2 tasks · 1 of 2 done", "Delegated …" once the call has ended. */
+/**
+ * "Delegating 2 tasks · 1 of 2 done", "Delegated …" once the call has ended. By its tasks, not its
+ * kind: subagent events can land on another kind of call (R31), which then delegated too.
+ */
 function delegationText({ tasks, state }: ToolPart): string | undefined {
   if (tasks === undefined || tasks.length === 0) return undefined
   const verb = state === 'running' ? 'Delegating' : 'Delegated'
