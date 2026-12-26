@@ -11,10 +11,22 @@ function fakeConnections() {
   return { suspend: vi.fn(), resume: vi.fn(), wake: vi.fn(), network: vi.fn() }
 }
 
+const fakeScreen = () => ({ foreground: vi.fn() })
+
 describe('mobile', () => {
+  it('reports the foreground at once, and only on a change', () => {
+    const screen = fakeScreen()
+    const lifecycle = createLifecycle(fakeConnections(), screen)
+    lifecycle.activity('active')
+    lifecycle.activity('background')
+    lifecycle.activity('background')
+    lifecycle.activity('active')
+    expect(screen.foreground.mock.calls).toEqual([[false], [true]])
+  })
+
   it('keeps the connection through a background shorter than 30 s, and wakes it on return', () => {
     const connections = fakeConnections()
-    const lifecycle = createLifecycle(connections)
+    const lifecycle = createLifecycle(connections, fakeScreen())
 
     lifecycle.activity('background')
     vi.advanceTimersByTime(BACKGROUND_STOP_MS - 1)
@@ -28,7 +40,7 @@ describe('mobile', () => {
 
   it('stops the connection after 30 s in the background and rebuilds it on return', () => {
     const connections = fakeConnections()
-    const lifecycle = createLifecycle(connections)
+    const lifecycle = createLifecycle(connections, fakeScreen())
 
     lifecycle.activity('background')
     vi.advanceTimersByTime(BACKGROUND_STOP_MS)
@@ -50,7 +62,7 @@ describe('mobile', () => {
     // React Native on Android pauses JS timers in the background (JavaTimerManager.onHostPause):
     // the clock moves on while the stop timer waits.
     const connections = fakeConnections()
-    const lifecycle = createLifecycle(connections)
+    const lifecycle = createLifecycle(connections, fakeScreen())
 
     lifecycle.activity('background')
     vi.setSystemTime(Date.now() + BACKGROUND_STOP_MS)
@@ -72,7 +84,7 @@ describe('mobile', () => {
 
   it('wakes when the network comes back, not on the first report or a repeat', () => {
     const connections = fakeConnections()
-    const lifecycle = createLifecycle(connections)
+    const lifecycle = createLifecycle(connections, fakeScreen())
 
     lifecycle.network(true)
     lifecycle.network(true)
@@ -85,7 +97,7 @@ describe('mobile', () => {
 
   it('cancels a pending stop on dispose', () => {
     const connections = fakeConnections()
-    const lifecycle = createLifecycle(connections)
+    const lifecycle = createLifecycle(connections, fakeScreen())
     lifecycle.activity('background')
     lifecycle.dispose()
     vi.advanceTimersByTime(BACKGROUND_STOP_MS)
@@ -102,7 +114,7 @@ describe('mobile', () => {
 
 it('wakes on a desktop event unless the connections are stopped', () => {
   const connections = fakeConnections()
-  const lifecycle = createLifecycle(connections)
+  const lifecycle = createLifecycle(connections, fakeScreen())
   lifecycle.wake()
   expect(connections.wake).toHaveBeenCalledOnce()
 })
@@ -111,7 +123,7 @@ it('drives real connections: stop after 30 s, then a new started connection on r
   const { api } = fakeAppApi()
   const platform = fakePlatform()
   const connections = createConnectionsStore(api, platform.platform.buildGateway)
-  const lifecycle = createLifecycle(connections)
+  const lifecycle = createLifecycle(connections, fakeScreen())
   connections.acquire(testHost.id)
   const first = platform.latest()
   first.open()

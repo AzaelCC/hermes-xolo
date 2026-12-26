@@ -18,7 +18,9 @@ import { SessionsScreen, SessionsSidebar } from './sessions'
 
 const navigation = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn(), dismissTo: vi.fn() },
-  sessionId: undefined as string | undefined
+  sessionId: undefined as string | undefined,
+  /** Something is pushed over the sessions. */
+  covered: false
 }))
 
 const bridge = vi.hoisted(() => ({ deliver: vi.fn<(feed: TranscriptFeed) => void>() }))
@@ -52,6 +54,7 @@ vi.mock('expo-router', () => ({
     </>
   ),
   useRouter: () => navigation.router,
+  useIsFocused: () => !navigation.covered,
   useLocalSearchParams: () => ({ hostId: testHost.id, sessionId: navigation.sessionId }),
   useNavigation: () => ({
     isFocused: () => true,
@@ -71,6 +74,7 @@ afterEach(async () => {
   Object.assign(Platform, { OS: originalPlatform })
   await act(() => Dimensions.set(originalDimensions))
   navigation.sessionId = undefined
+  navigation.covered = false
   vi.clearAllMocks()
 })
 
@@ -97,7 +101,7 @@ it('lists the sessions, creates one and offers sign-in when the connection needs
   const onOpen = vi.fn()
   const onSignIn = vi.fn()
   const { platform } = await mount(
-    <SessionsScreen host={testHost} onOpen={onOpen} onSignIn={onSignIn} onEditHost={vi.fn()} onBack={vi.fn()} />
+    <SessionsScreen focused host={testHost} onOpen={onOpen} onSignIn={onSignIn} onEditHost={vi.fn()} onBack={vi.fn()} />
   )
   const fake = platform.latest()
   expect(screen.getByText('Connecting…')).toBeOnTheScreen()
@@ -143,7 +147,7 @@ it.each([
   ['the sidebar', SessionsSidebar]
 ])('pages %s as it scrolls, with Retry after a failed page', async (_name, List) => {
   const { platform } = await mount(
-    <List host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+    <List focused host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
   )
   const fake = platform.latest()
   expect(screen.getByLabelText('Loading sessions…')).toBeOnTheScreen()
@@ -172,7 +176,7 @@ it('says a header value is missing on the sessions screen and offers Edit host',
   const ui = (host: typeof testHost) => (
     <ThemeProvider>
       <StoresProvider api={fake.api} platform={platform.platform}>
-        <SessionsScreen host={host} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={onEditHost} onBack={vi.fn()} />
+        <SessionsScreen focused host={host} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={onEditHost} onBack={vi.fn()} />
       </StoresProvider>
     </ThemeProvider>
   )
@@ -448,7 +452,7 @@ it('keeps the gateway open through resizing the list with a session creation in 
 
 it('says when the list is loading, empty, stale or could not grow', async () => {
   const { platform } = await mount(
-    <SessionsScreen host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+    <SessionsScreen focused host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
   )
   const fake = platform.latest()
   expect(screen.getByLabelText('Loading sessions…')).toBeOnTheScreen()
@@ -525,4 +529,34 @@ it('keeps the composer shut until the session loads, and a draft through a lost 
 
   await fireEvent.press(button('Back to sessions'))
   expect(onBack).toHaveBeenCalledOnce()
+})
+
+it.each([
+  ['the phone list', 767],
+  ['the sidebar', 1280]
+])('shows the host’s live states in %s, and asks only while it is on screen', async (_name, width) => {
+  await act(() => setWidth(width))
+  const { platform, view } = await mount(<HostSessionsLayout />)
+  const fake = platform.latest()
+  fake.answer('session.list', () => ({ sessions: [
+    { id: 'busy', title: 'Busy session' }, { id: 'asks', title: 'Asking session' }
+  ] }))
+  fake.answer('session.active_list', () => ({ sessions: [
+    { id: 'busy', session_key: 'busy', status: 'working' }, { id: 'asks', session_key: 'asks', status: 'waiting' }
+  ] }))
+  await act(() => fake.open())
+
+  expect(await screen.findByRole('button', { name: 'Busy session, running' })).toBeOnTheScreen()
+  expect(button('Asking session, needs your answer')).toBeOnTheScreen()
+
+  const polls = () => fake.request.mock.calls.filter(([method]) => method === 'session.active_list').length
+  const asked = polls()
+  navigation.covered = true
+  await view.rerender(<HostSessionsLayout />)
+  expect(screen.queryByText('Running')).toBeNull()
+  expect(polls()).toBe(asked)
+  navigation.covered = false
+  await view.rerender(<HostSessionsLayout />)
+  expect(await screen.findByText('Running')).toBeOnTheScreen()
+  expect(polls()).toBe(asked + 1)
 })

@@ -1,12 +1,13 @@
-// Design 0002 §7.6 (Sessions) and design 0004 §4 and §12.3: every session of the host, from the
+// Design 0002 §7.6 (Sessions) and design 0004 §4, §5 and §12.3: every session of the host, from the
 // cache first; refresh on open and on pull; a page at a time; new session. Narrow windows show it as a screen, wide ones as the sidebar beside
 // the open session (design 0003 §6.4 and §6.5).
 import type { HostSummary, SessionRow } from '@xolo/data'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  Button, EmptyState, ListEnd, ListRow, Notice, PlaceholderRows, Screen, SectionTitle, Sidebar, useTheme
+  Button, EmptyState, ListEnd, ListRow, Notice, PlaceholderRows, Screen, SectionTitle, Sidebar, useTheme, type RowState
 } from '../design'
 import { isMissingSecret } from '../state/hosts'
+import type { LiveState } from '../state/live-states'
 import { useStores } from '../state/provider'
 import { ConnectionBanner } from './connection-banner'
 import { MissingHeaderBanner } from './missing-header-banner'
@@ -14,10 +15,17 @@ import { formatAge, isToday, useNow } from './session-age'
 
 interface SessionsProps {
   host: HostSummary
+  /** The list is on screen, not under another one: only then is the host asked for live states. */
+  focused: boolean
   onOpen(sessionId: string): void
   onSignIn(): void
   onEditHost(): void
   onBack(): void
+}
+
+const ROW_STATES: Record<LiveState, RowState> = {
+  running: { tone: 'neutral', label: 'Running', name: 'running' },
+  needsYou: { tone: 'warning', label: 'Needs you', name: 'needs your answer' }
 }
 
 /** What the phone list draws under its notices. */
@@ -31,8 +39,9 @@ function section(heading: string, rows: SessionRow[]): ListItem[] {
 }
 
 /** What the screen and the sidebar share: the host's rows, and what can be done with them. */
-function useHostSessions({ host, onOpen }: SessionsProps) {
-  const { auth, connections, sessionList } = useStores()
+function useHostSessions({ host, focused, onOpen }: SessionsProps) {
+  const { auth, connections, liveStates, sessionList } = useStores()
+  const live = useSyncExternalStore(liveStates.subscribe, liveStates.getState)
   const { rows, refreshing, failed, loadingMore, moreFailed } =
     useSyncExternalStore(sessionList.subscribe, sessionList.getState)
   const open = useSyncExternalStore(
@@ -46,6 +55,11 @@ function useHostSessions({ host, onOpen }: SessionsProps) {
   const wasMissing = useRef(false)
 
   useEffect(() => sessionList.show(host.id, host.profile), [sessionList, host.id, host.profile])
+
+  useEffect(
+    () => focused ? liveStates.watch(host.id, host.profile) : undefined,
+    [liveStates, focused, host.id, host.profile]
+  )
 
   // Design 0002 §5.1: a host that lost a header value cannot build a session, so the socket and
   // every call fail. Ask the host for its sign-in state to tell that apart from a network failure.
@@ -87,6 +101,10 @@ function useHostSessions({ host, onOpen }: SessionsProps) {
 
   return {
     rows,
+    stateOf(row: SessionRow): RowState | undefined {
+      const state = live.hostId === host.id ? live.byId.get(row.sessionId) : undefined
+      return state && ROW_STATES[state]
+    },
     loading,
     failed,
     open,
@@ -152,6 +170,7 @@ export function SessionsScreen(props: SessionsProps) {
             <ListRow
               title={row.title}
               meta={formatAge(row.lastActiveAt, now)}
+              state={sessions.stateOf(row)}
               subtitle={row.preview}
               onPress={() => onOpen(row.sessionId)}
             />
@@ -179,7 +198,9 @@ export function SessionsSidebar(props: SessionsProps) {
     const shown = session.getState()
     return shown.hostId === host.id ? shown.sessionId : undefined
   })
-  const entry = (row: SessionRow) => ({ id: row.sessionId, title: row.title, age: formatAge(row.lastActiveAt, now) })
+  const entry = (row: SessionRow) => ({
+    id: row.sessionId, title: row.title, age: formatAge(row.lastActiveAt, now), state: sessions.stateOf(row)
+  })
   const rows = sessions.rows ?? []
 
   return (

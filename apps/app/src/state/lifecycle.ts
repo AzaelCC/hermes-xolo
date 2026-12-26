@@ -29,11 +29,15 @@ export interface Lifecycle {
   network(connected: boolean): void
   /** Desktop: resume from sleep, `online`, or the window shown again. */
   wake(): void
+  /** Desktop: whether the window can be seen. Mobile's `activity` says the same. */
+  shown(visible: boolean): void
   dispose(): void
 }
 
 export function createLifecycle(
-  connections: Pick<ConnectionsStore, 'suspend' | 'resume' | 'wake' | 'network'>
+  connections: Pick<ConnectionsStore, 'suspend' | 'resume' | 'wake' | 'network'>,
+  /** What stops as soon as nobody sees the app, long before the connections do. */
+  screen: { foreground(shown: boolean): void }
 ): Lifecycle {
   let stopTimer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
@@ -51,6 +55,7 @@ export function createLifecycle(
     activity(state) {
       if (state === activity) return
       activity = state
+      screen.foreground(state === 'active')
       if (state === 'background') {
         cancelStop()
         backgroundAt = Date.now()
@@ -86,6 +91,9 @@ export function createLifecycle(
     },
     wake() {
       if (!stopped) connections.wake()
+    },
+    shown(visible) {
+      screen.foreground(visible)
     },
     dispose() {
       cancelStop()
