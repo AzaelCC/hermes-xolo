@@ -28,8 +28,9 @@ it('announces a reply once, when it is complete and not chunk by chunk', async (
   const done = turn('The **upload** is [fixed](https://example.com).', 'complete')
   await hook.rerender([user, done])
   await hook.rerender([user, { ...done, rowIds: [2] }])
-  expect(hook.result.current?.text).toBe('The upload is fixed.')
   expect(announce).toHaveBeenCalledExactlyOnceWith('The upload is fixed.')
+  // Not the live region too: TalkBack would speak it twice.
+  expect(hook.result.current).toBeUndefined()
 })
 
 it('announces a reply that started and completed within one batch', async () => {

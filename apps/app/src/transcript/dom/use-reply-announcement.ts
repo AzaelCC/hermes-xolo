@@ -36,8 +36,9 @@ function completed(seen: Seen, items: readonly TranscriptItem[]): string[] {
 }
 
 /**
- * The text for the polite live region. On mobile it is also given to `announce`, because a
- * WebView's live regions are not reliably spoken. What a session holds when it opens is not news.
+ * Announces a completed reply one way: on desktop as the text returned for the polite live region,
+ * on mobile through `announce`. A mobile WebView's live region would be spoken as well, so TalkBack
+ * would say the reply twice. What a session holds when it opens is not news.
  */
 export function useReplyAnnouncement(
   items: readonly TranscriptItem[],
@@ -62,5 +63,5 @@ export function useReplyAnnouncement(
     if (native) void announce(text).catch(() => {})
   }, [announce, items, native])
 
-  return announcement
+  return native ? undefined : announcement
 }

@@ -176,8 +176,8 @@ this device first saw it running, since the host's `subagent.*` events are read 
 
 The transcript follows new output while the view is within 48 px of its end, by scrolling there as
 each size change renders; scrolled up, the virtual list keeps the reader's rows still and Jump to
-latest shows. A completed reply's plain text is announced once, through a hidden live region and, on
-mobile, `host.announce` ([design 0005 §6.13 and
+latest shows. A completed reply's plain text is announced once: through a hidden live region on desktop,
+and through `host.announce` on mobile ([design 0005 §6.13 and
 §10](design/0005-transcript.md#613-following-output-and-jump-to-latest-r36)).
 
 | Platform | How it runs |
