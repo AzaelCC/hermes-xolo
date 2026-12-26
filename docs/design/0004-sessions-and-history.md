@@ -574,7 +574,9 @@ export interface AppApi {
 `offline` and `drafts` cross the IPC bridge (`@xolo/data/ipc`), and main checks every argument
 before it touches storage: a known host id; a session id of 1 to 256 characters; a copy within
 §9.2's limits, with `rows` an array of objects; a draft within §10's. A failure crosses as its
-`DataError` kind.
+`DataError` kind. The desktop proxy applies §9.2's row and size cut to an offline copy before
+sending it, so saving a large window works the same on desktop and mobile; main still refuses an
+over-limit copy that a misbehaving renderer sends.
 
 ## 14. Security and privacy
 
