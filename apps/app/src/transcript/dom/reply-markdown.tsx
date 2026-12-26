@@ -3,10 +3,11 @@
 import { createMathPlugin } from '@streamdown/math'
 import { isSafeLink } from '@xolo/data/links'
 import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
-import { cloneElement, createContext, isValidElement, useContext, useMemo, type ComponentProps } from 'react'
+import { createContext, isValidElement, useContext, useMemo, type ComponentProps } from 'react'
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import { Block, defaultRehypePlugins, Streamdown, type BlockProps, type ExtraProps } from 'streamdown'
 import type { TextPart } from '../model'
+import { CodeBlock } from './code-block'
 import { createReplyCache, type PartCache, type ReplyCache } from './reply-cache'
 import { escapeCurrency, holdBackUnfinished } from './reply-text'
 
@@ -42,17 +43,27 @@ function Link({ href, children }: ComponentProps<'a'> & ExtraProps) {
   )
 }
 
-// streamdown's own elements carry its look. These are plain ones, styled from the tokens. Code
-// blocks get their header and highlighting from #93, images from #98.
+/** A fence or an indented block. Anything else in a `<pre>` came as raw HTML, and stays as it is. */
+function Pre({ children }: ComponentProps<'pre'> & ExtraProps) {
+  if (isValidElement<{ className?: string; children?: unknown }>(children)) {
+    const { className, children: source = '' } = children.props
+    if (typeof source === 'string') {
+      const language = /(?:^|\s)language-(\S+)/.exec(className ?? '')?.[1] ?? ''
+      // The parser ends the last line, which is not part of the block.
+      return <CodeBlock code={source.replace(/\n$/, '')} language={language} />
+    }
+  }
+  return <pre>{children}</pre>
+}
+
+// streamdown's own elements carry its look. These are plain ones, styled from the tokens. Images
+// come with #98.
 const components = {
   a: Link,
   img: ({ alt }: ComponentProps<'img'> & ExtraProps) => <>{alt}</>,
   inlineCode: ({ children }: ComponentProps<'code'> & ExtraProps) => <code>{children}</code>,
   code: ({ children, className }: ComponentProps<'code'> & ExtraProps) => <code className={className}>{children}</code>,
-  pre: ({ children }: ComponentProps<'pre'> & ExtraProps) => (
-    // The mark streamdown reads to tell a block's code from inline code.
-    <pre>{isValidElement<object>(children) ? cloneElement(children, { 'data-block': 'true' } as object) : children}</pre>
-  ),
+  pre: Pre,
   table: ({ children }: ComponentProps<'table'> & ExtraProps) => (
     <div className="xolo-table"><table>{children}</table></div>
   )

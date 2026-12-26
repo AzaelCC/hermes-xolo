@@ -149,6 +149,13 @@ again. Only `http:`, `https:` and `mailto:` URLs are links (`@xolo/data/links`):
 `TranscriptHost.openLink` and, on desktop, Electron's main each check the scheme ([design
 0005 §6.2, §6.6](design/0005-transcript.md#62-reply-text-r22-r24)).
 
+A reply's code block names its language, has a Copy button that goes through `TranscriptHost.copy`,
+and is highlighted by `@streamdown/code` (Shiki). The package asks for every grammar Shiki has, so
+Metro and Vitest give it `transcript/dom/shiki-languages.ts` in place of `shiki`: the languages of
+design 0005 §6.3 and no others, and the Metro build fails if the full set gets back in. The
+highlighter is one chunk, loaded after a code block has painted; until then, and for another
+language, the code is plain ([design 0005 §6.3](design/0005-transcript.md#63-code-r23)).
+
 At 768 dp and wider, the host’s sessions list stays beside the open transcript. The sessions
 layout holds the connection while resizing across the breakpoint. Narrower windows stack the
 list and transcript. Hosts has its own route at every width. The wide list is the design module's
