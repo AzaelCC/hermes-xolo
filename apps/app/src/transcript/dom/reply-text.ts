@@ -23,9 +23,14 @@ const cells = (row: string): number => row.trim().replace(/^\||\|$/g, '').split(
 /** An opener with nothing after it yet: `**`, `_`, `~~`, or part of a code fence. */
 const DANGLING_MARKER = /(?<=^|[\s|>])(?:\*{1,3}|_{1,3}|~{1,2}|`{1,2})$/
 
+const PARTIAL_FENCE = /(?<=\n[ \t>]*)(?:`{1,2}|~{1,2})$/
+
 /** What a streaming reply shows of `markdown`: all of it but the syntax that would show as such. */
 export function holdBackUnfinished(markdown: string): string {
-  return holdBackHalfTable(markdown.replace(DANGLING_MARKER, ''))
+  // Split on the fences, the last part is what follows them: empty while one is still open. In
+  // code a marker is code, all but the first backticks of the line that will close the fence.
+  const inFence = markdown.split(FENCES).at(-1) === ''
+  return holdBackHalfTable(markdown.replace(inFence ? PARTIAL_FENCE : DANGLING_MARKER, ''))
 }
 
 /**

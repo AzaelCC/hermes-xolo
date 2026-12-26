@@ -305,9 +305,6 @@ importers:
       remark-rehype:
         specifier: ^11.1.2
         version: 11.1.2
-      remend:
-        specifier: 1.4.0
-        version: 1.4.0
       streamdown:
         specifier: ~2.7.1
         version: 2.7.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)

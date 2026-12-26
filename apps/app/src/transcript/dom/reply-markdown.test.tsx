@@ -134,3 +134,14 @@ it('draws a completed part as a streaming one', () => {
   const text = STREAMED
   expect(html(text)).toBe(html(text, { streaming: true }))
 })
+
+// Inline, so the stylesheet's `text-align: start` for the other columns does not override it.
+it('aligns a column as its delimiter row says', () => {
+  const table = html('| File | Lines |\n|:---:|---:|\n| a.ts | 2 |')
+  expect(table.match(/style="text-align:center"/g)).toHaveLength(2)
+  expect(table.match(/style="text-align:right"/g)).toHaveLength(2)
+})
+
+it('keeps a trailing marker inside a code block that is still streaming', () => {
+  expect(visible(html('```\na = b *', { streaming: true }))).toContain('a = b *')
+})
