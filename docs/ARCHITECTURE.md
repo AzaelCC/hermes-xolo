@@ -77,8 +77,8 @@ the provider writes the `--xolo-*` CSS variables and `color-scheme` to the docum
 ([design 0003 §5](design/0003-design-language.md#5-styling-approach)). [ADR 0007](adr/0007-styling-approach.md)
 decides the approach: `StyleSheet` with the typed theme for screens, and Tailwind on the same
 tokens for the DOM transcript. [DESIGN.md](DESIGN.md) holds the rules every screen keeps. A
-contrast test checks every role pair of design 0003 §4.3 in both schemes, and an ESLint rule
-fails on a colour literal outside `src/design/`.
+contrast test checks every role pair of [design 0003 §4.3](design/0003-design-language.md#43-contrast)
+in both schemes, and an ESLint rule fails on a colour literal outside `src/design/`.
 
 On Android, `apps/app/modules/font-scale` is a local Expo module (`XoloFontScale`) that listens for
 the system font-scale configuration change, so the open screen stays mounted when the text size
