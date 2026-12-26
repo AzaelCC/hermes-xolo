@@ -60,6 +60,8 @@ it('keeps a table’s header back until its delimiter row arrives, and no longer
   expect(visible(html('Changes:\n\n| File | Lines |', { streaming: true }))).toBe('Changes:')
   expect(visible(html('Changes:\n\n| File | Lines |\n|---|', { streaming: true }))).toBe('Changes:')
   expect(html('| File | Lines |\n|---|---|', { streaming: true })).toContain('<table>')
+  // Code in a header cell does not hide the row's start.
+  expect(visible(html('Changes:\n\n| `a.ts` | `b.ts` |', { streaming: true }))).toBe('Changes:')
   // Once the reply is complete, what was never a table shows as written.
   expect(visible(html('| not a table'))).toBe('| not a table')
 })
@@ -75,9 +77,14 @@ it('typesets $…$ inline and $$…$$ on its own lines with KaTeX', () => {
 it.each([
   'It costs $5 and $10 a month.',
   'From R$ 12.345 to R$ 98.765 this year.',
-  'Run `echo $HOME $PATH` first.'
+  'Run `echo $HOME $PATH` first.',
+  'See https://example.com/?min=$5&max=$10 for both.'
 ])('leaves dollars that are not math: %s', text => {
   expect(html(text)).not.toContain('katex')
+})
+
+it('leaves a dollar in a bare URL as it is', () => {
+  expect(html('https://example.com/?price=$5')).toContain('href="https://example.com/?price=$5"')
 })
 
 it('draws http, https and mailto links', () => {

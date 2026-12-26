@@ -1,12 +1,17 @@
 // What is done to a reply's Markdown before it is parsed (design 0005 §6.2).
 
-/** Fenced blocks, closed or still open, then inline code spans. Capturing, so code is odd-indexed. */
-const CODE = /(^[ \t]*(?:```|~~~)[\s\S]*?(?:^[ \t]*(?:```|~~~)|(?![\s\S]))|`[^`\n]+`)/m
+/** A fenced block, closed or still open. */
+const FENCE = /^[ \t]*(?:```|~~~)[\s\S]*?(?:^[ \t]*(?:```|~~~)|(?![\s\S]))/.source
+
+// Both capturing, so what they match is odd-indexed in a split.
+const FENCES = new RegExp(`(${FENCE})`, 'm')
+/** Where a `$` is never a price or math: code, and a bare URL, which an escape would break. */
+const KEPT = new RegExp(`(${FENCE}|\`[^\`\\n]+\`|https?:\\/\\/[^\\s<>()]+)`, 'm')
 
 /** Keeps prices such as `$5 and $10` from pairing into math. */
 export function escapeCurrency(markdown: string): string {
   return markdown
-    .split(CODE)
+    .split(KEPT)
     .map((segment, index) => (index % 2 === 1 ? segment : escapeCurrencyDollarsPreservingMath(segment)))
     .join('')
 }
@@ -29,7 +34,7 @@ export function holdBackUnfinished(markdown: string): string {
  * streamdown runs for the rest of the unfinished syntax, leaves them.
  */
 function holdBackHalfTable(markdown: string): string {
-  const parts = markdown.split(CODE)
+  const parts = markdown.split(FENCES)
   const tail = parts.at(-1) ?? ''
   const lines = tail.split('\n')
   // The block still being written: the lines after the last blank one.
