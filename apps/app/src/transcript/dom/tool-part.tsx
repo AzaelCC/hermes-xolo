@@ -1,9 +1,10 @@
-import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import type { IconPathName } from '../../design/icon-paths'
 import type { ToolKind, ToolPart as Part } from '../model'
 import { Glyph, Spinner } from './glyph'
 import { RowContext, useOpen } from './row-state'
 import { argumentsText, diffLines, formatDuration, isFromHistory, outputView, rowText, type DiffLine } from './tool-view'
+import { useElapsed } from './use-elapsed'
 
 const GLYPHS: Readonly<Record<ToolKind, IconPathName>> = {
   read: 'file',
@@ -17,20 +18,8 @@ const GLYPHS: Readonly<Record<ToolKind, IconPathName>> = {
 }
 
 const BLOCK = 'm-0 max-w-full overflow-x-auto rounded-chip bg-code-surface px-3 py-2.5 font-mono text-code text-primary-text'
-const ACTION =
+export const ACTION =
   'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-3 text-small font-medium text-link pointer-coarse:min-h-11'
-
-/** Whole seconds since `startedAt`, ticking each second while the call runs. */
-function useElapsed(startedAt: number | undefined, running: boolean): number | undefined {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    if (!running || startedAt === undefined) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1_000)
-    return () => clearInterval(timer)
-  }, [running, startedAt])
-  return running && startedAt !== undefined ? Math.max(0, (now - startedAt) / 1000) : undefined
-}
 
 /** A block that scrolls sideways, reachable with the keyboard and named for it. */
 function Block({ label, className = BLOCK, children }: { label: string; className?: string; children: ReactNode }) {

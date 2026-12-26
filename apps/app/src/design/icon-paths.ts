@@ -21,6 +21,7 @@ export const iconPaths = {
   check: 'M5 12.5l4.5 4.5L19 7',
   step: 'M3 20h5v-5h5v-5h5V5',
   alert: 'M12 7.5v5M12 16.5v.1',
+  plug: 'M9 3v4.5M15 3v4.5M6 7.5h12V12a6 6 0 01-12 0zM12 18v3.75',
   archive: 'M4.5 4h15A1.5 1.5 0 0121 5.5v2A1.5 1.5 0 0119.5 9h-15A1.5 1.5 0 013 7.5v-2A1.5 1.5 0 014.5 4zM5 9v10h14V9M10 13h4',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   warning: 'M12 4l9 16H3zM12 10v4M12 17v.5'
