@@ -27,6 +27,14 @@ export const DEMO_TURN_REPLY = [
   'I left the benchmark at `bench/upload.mjs`; run it with `node bench/upload.mjs --size 50mb`.'
 ].join('\n')
 
+const BENCH_OUTPUT = [
+  'uploading 50 MB, 50 runs',
+  '',
+  ...Array.from({ length: 50 }, (_, run) => `run ${run + 1}/50  ${run === 30 ? '30000 ms  timeout' : `${8_200 + ((run * 97) % 500)} ms  ok`}`),
+  '',
+  'error: The benchmark timed out after 30 s.'
+].join('\n')
+
 /** The first text chunk's time: after the delegation, so the running states are visible first. */
 const TEXT_AT = 4600
 
@@ -79,7 +87,14 @@ export function demoTurnScript(turnId: string): DemoTurnStep[] {
   })
   add(2800, {
     type: 'tool.complete',
-    payload: { tool_id: bench, name: 'terminal', error: 'The benchmark timed out after 30 s.', duration_s: 1.9 }
+    payload: {
+      tool_id: bench,
+      name: 'terminal',
+      error: 'The benchmark timed out after 30 s.',
+      // Longer than an opened row's preview, so Show all has something to open (design 0005 §6.8).
+      result_text: BENCH_OUTPUT,
+      duration_s: 1.9
+    }
   })
   add(2900, { type: 'status.update', payload: { kind: 'status', text: 'Delegating the profiling work' } })
   add(3000, {

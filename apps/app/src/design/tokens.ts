@@ -42,6 +42,10 @@ const palette = {
   red700: '#A3392B',
   red300: '#F0A496',
   red950: '#2A1916',
+  green50: '#E3F0E5',
+  green700: '#2D6A3A',
+  green300: '#8FD19E',
+  green950: '#16261A',
   amber50: '#FBF1DC',
   amber700: '#7F5600',
   amber300: '#E8B75A',
@@ -95,6 +99,12 @@ export interface ColorRoles {
   dangerSurface: string
   warningText: string
   warningSurface: string
+  /** Added lines in a diff (design 0005 §6.8). */
+  diffAddedText: string
+  diffAddedSurface: string
+  /** Removed lines in a diff: the danger values. */
+  diffRemovedText: string
+  diffRemovedSurface: string
   /** The dim behind a sheet or dialog. Nothing is drawn on it, so it has no contrast rule. */
   scrim: string
 }
@@ -124,6 +134,10 @@ export const colorRoles: Record<ColorScheme, ColorRoles> = {
     dangerSurface: palette.red50,
     warningText: palette.amber700,
     warningSurface: palette.amber50,
+    diffAddedText: palette.green700,
+    diffAddedSurface: palette.green50,
+    diffRemovedText: palette.red700,
+    diffRemovedSurface: palette.red50,
     scrim: palette.scrim40
   },
   dark: {
@@ -150,6 +164,10 @@ export const colorRoles: Record<ColorScheme, ColorRoles> = {
     dangerSurface: palette.red950,
     warningText: palette.amber300,
     warningSurface: palette.amber950,
+    diffAddedText: palette.green300,
+    diffAddedSurface: palette.green950,
+    diffRemovedText: palette.red300,
+    diffRemovedSurface: palette.red950,
     scrim: palette.scrim60
   }
 }
