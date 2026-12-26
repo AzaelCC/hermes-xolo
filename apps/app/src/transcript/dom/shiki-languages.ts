@@ -59,8 +59,23 @@ export const bundledLanguages = Object.fromEntries(
 // The package reads other aliases from here. There are none beyond the names above.
 export const bundledLanguagesInfo: { id: string; aliases?: string[] }[] = []
 
-export const createHighlighter = createBundledHighlighter<string, string>({
+const createBundled = createBundledHighlighter<string, string>({
   langs: bundledLanguages,
   themes: { 'github-light': async () => githubLight, 'github-dark': async () => githubDark },
-  engine: () => createJavaScriptRegexEngine()
+  engine: () => engine
 })
+
+// ES2018 is named because the engine's own choice, the `v` flag where the runtime has it, compiles
+// these grammars some fifteen times slower in JavaScriptCore: seven seconds for TypeScript's first
+// line. The tokens come out the same.
+const engine = createJavaScriptRegexEngine({ forgiving: true, target: 'ES2018' })
+
+export async function createHighlighter(options: Parameters<typeof createBundled>[0]) {
+  // @streamdown/code passes an engine of its own, which is replaced.
+  const highlighter = await createBundled({ ...options, engine })
+  const codeToTokens: typeof highlighter.codeToTokens = (code, asked) =>
+    // Shiki gives up on a line after 500 ms and draws the rest of it in one colour. A language's
+    // first line compiles its grammar, which on a phone takes that long.
+    highlighter.codeToTokens(code, { ...asked, tokenizeTimeLimit: 5_000 })
+  return { ...highlighter, codeToTokens }
+}

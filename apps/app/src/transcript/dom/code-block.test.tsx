@@ -5,7 +5,7 @@ import type { TextPart } from '../model'
 import { createReplyCache } from './reply-cache'
 import { ReplyContext, ReplyMarkdown } from './reply-markdown'
 import { createOpenStore, RowContext } from './row-state'
-import { bundledLanguages } from './shiki-languages'
+import { bundledLanguages, createHighlighter } from './shiki-languages'
 
 // Design 0005 §6.3's list, as written there.
 const LISTED = [
@@ -34,7 +34,10 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16))
   vi.stubGlobal('cancelAnimationFrame', clearTimeout)
 })
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 async function render(text: string, fields: Partial<TextPart> = {}, copy = vi.fn(async (_text: string) => {})) {
   const root = createRoot({ textComponentTypes: ['button', 'span', 'p', 'pre', 'code', 'div'] })
@@ -147,4 +150,13 @@ it('leaves a pre written as raw HTML as it is', async () => {
   const view = await render('<pre>as is</pre>')
   expect(view.all(node => node.type === 'button')).toHaveLength(0)
   expect(view.textOf(view.all(node => node.type === 'pre')[0]!)).toBe('as is')
+})
+
+// @streamdown/code brings an engine of its own, and Shiki's limit cut a phone's first line short.
+it('highlights with our engine and time limit, not the package’s', async () => {
+  const failing = { createScanner: () => { throw new Error('the package’s engine') }, createString: (text: string) => ({ content: text }) }
+  const highlighter = await createHighlighter({ themes: ['github-light'], langs: ['typescript'], engine: failing as never })
+  vi.spyOn(Date, 'now').mockImplementation((() => { let now = 0; return () => (now += 1_000) })())
+  const { tokens } = highlighter.codeToTokens('const receipt = await uploadFile(path)', { lang: 'typescript', theme: 'github-light' })
+  expect(new Set(tokens[0]!.map(token => token.color)).size).toBeGreaterThan(2)
 })
