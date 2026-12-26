@@ -20,8 +20,9 @@ const hosts: HostsDocument = {
   }]
 }
 const sessions: SessionListDocument = {
-  schema: 1, fetchedAt: 200,
-  sessions: [{ sessionId: 'session-a', title: 'Chat', preview: 'Hello', updatedAt: 100 }]
+  schema: 2, fetchedAt: 200,
+  sessions: [{ sessionId: 'session-a', title: 'Chat', preview: 'Hello', lastActiveAt: 100, messageCount: 2, archived: false }],
+  archived: [{ sessionId: 'session-b', title: 'Old', untitled: true, lastActiveAt: 1, messageCount: 0, archived: true }]
 }
 
 describe('documents', () => {
@@ -110,8 +111,10 @@ describe('documents', () => {
   it.each([
     ['hosts', { schema: 1, hosts: [{}] }],
     ['hosts', { ...hosts, hosts: [{ ...hosts.hosts[0], headerNames: [42] }] }],
-    ['sessions.h', { schema: 1, fetchedAt: 0, sessions: [{ sessionId: 's', updatedAt: 'now' }] }],
-    ['sessions.h', { schema: 1, fetchedAt: 0, sessions: [{ sessionId: 's', updatedAt: 0, preview: 3 }] }]
+    ['sessions.h', { schema: 2, fetchedAt: 0, sessions: [] }],
+    ['sessions.h', { ...sessions, sessions: [{ ...sessions.sessions[0], lastActiveAt: 'now' }] }],
+    ['sessions.h', { ...sessions, sessions: [{ ...sessions.sessions[0], preview: 3 }] }],
+    ['sessions.h', { ...sessions, archived: [{ ...sessions.sessions[0], archived: 'yes' }] }]
   ])('validates the fields of %s', async (key, document) => {
     const store = new MemoryDocumentStore()
     store.values.set(key, JSON.stringify(document))
@@ -121,8 +124,8 @@ describe('documents', () => {
   for (const [key, replacement] of [['install', install], ['hosts', hosts], ['sessions.host-a', sessions]] as const) {
     it.each([
       ['unreadable', '{invalid'],
-      ['unreadable', '{"schema":1}'],
-      ['newer', '{"schema":2,"future":"data"}']
+      ['unreadable', key === 'sessions.host-a' ? '{"schema":2}' : '{"schema":1}'],
+      ['newer', '{"schema":3,"future":"data"}']
     ])(`preserves a %s ${key} document on every attempted overwrite`, async (kind, raw) => {
       const store = new MemoryDocumentStore()
       store.values.set(key, raw)
@@ -143,6 +146,20 @@ describe('documents', () => {
     store.values.set('future', '{"schema":1,"something":true}')
     await expect(store.set('future', install)).rejects.toMatchObject({ kind: 'unreadable' })
     expect(store.values.get('future')).toBe('{"schema":1,"something":true}')
+  })
+})
+
+describe('the session list’s migration', () => {
+  it('reads a schema-1 list as an empty schema-2 one, without rewriting it', async () => {
+    const store = new MemoryDocumentStore()
+    const old = JSON.stringify({ schema: 1, fetchedAt: 9, sessions: [{ sessionId: 's', updatedAt: 4 }] })
+    store.values.set('sessions.h', old)
+    expect(await store.get('sessions.h')).toEqual({
+      kind: 'ok', value: { schema: 2, fetchedAt: 0, sessions: [], archived: [] }
+    })
+    expect(store.values.get('sessions.h')).toBe(old)
+    await store.set('sessions.h', sessions)
+    expect(await store.get('sessions.h')).toEqual({ kind: 'ok', value: sessions })
   })
 })
 

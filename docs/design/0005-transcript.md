@@ -206,6 +206,7 @@ export interface DelegatedTask {
   status: 'queued' | 'running' | 'completed' | 'failed' | 'interrupted'
   summary?: string
   now?: string              // the latest tool_preview or text while it runs
+  startedAt?: number        // when this device first saw it running; a running task's time counts from it
   durationS?: number
 }
 

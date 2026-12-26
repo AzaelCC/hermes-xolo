@@ -70,7 +70,10 @@ describe('host(id)', () => {
     const documents = new MemoryDocumentStore()
     const before = createTestAppApi({ documents, store: new MemorySecretStore() })
     const id = await before.api.hosts.add(draft())
-    const cached = { schema: 1 as const, fetchedAt: 5, sessions: [{ sessionId: 's-1', title: 'Kept', updatedAt: 4 }] }
+    const cached = {
+      schema: 2 as const, fetchedAt: 5, archived: [],
+      sessions: [{ sessionId: 's-1', title: 'Kept', lastActiveAt: 4, messageCount: 1, archived: false }]
+    }
     await before.api.sessions.store(id, cached)
 
     // A restart on Linux without a keyring: documents stay, secrets do not (design 0002 §4.2).
@@ -417,7 +420,7 @@ describe('deleting drafts and offline copies with the host', () => {
     const id = await fixture.api.hosts.add(draft())
     await fixture.api.host(id).signInWithToken(TOKEN)
     await seed(fixture, id)
-    await fixture.api.sessions.store(id, { schema: 1, fetchedAt: 5, sessions: [] })
+    await fixture.api.sessions.store(id, { schema: 2, fetchedAt: 5, sessions: [], archived: [] })
     const seen: AuthState[] = []
     fixture.api.onAuthState((_hostId, state) => seen.push(state))
 
@@ -459,7 +462,7 @@ describe('results carry no secret', () => {
     results.push(await fixture.api.host(id).signInWithToken(TOKEN))
     results.push(await fixture.api.host(id).authState())
     results.push(await fixture.api.host(id).status())
-    results.push(await fixture.api.sessions.store(id, { schema: 1, fetchedAt: 1, sessions: [] }))
+    results.push(await fixture.api.sessions.store(id, { schema: 2, fetchedAt: 1, sessions: [], archived: [] }))
     results.push(await fixture.api.sessions.cached(id))
     results.push(await fixture.api.hosts.update(id, draft({ displayName: 'Renamed' })))
     results.push(await fixture.api.hosts.markUsed(id))
@@ -600,7 +603,7 @@ describe('reset', () => {
     const one = await fixture.api.hosts.add(draft())
     const two = await fixture.api.hosts.add(draft({ baseUrl: 'https://two.example' }))
     await fixture.api.host(two).signInWithToken(TOKEN)
-    await fixture.api.sessions.store(one, { schema: 1, fetchedAt: 1, sessions: [] })
+    await fixture.api.sessions.store(one, { schema: 2, fetchedAt: 1, sessions: [], archived: [] })
     const seen = vi.fn()
     fixture.api.onAuthState(seen)
     const changed = vi.fn()

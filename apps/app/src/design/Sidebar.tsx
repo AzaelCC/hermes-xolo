@@ -1,9 +1,12 @@
-import { useState, type PropsWithChildren } from 'react'
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useState, type PropsWithChildren, type ReactNode } from 'react'
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Button } from './Button'
 import { Icon } from './icons'
+import { ListEnd, type MoreRows } from './ListEnd'
 import { Mark } from './Mark'
+import { SectionTitle } from './SectionTitle'
 import { useStyles, useTheme, type Theme } from './theme'
+import { useLastVisible } from './use-last-visible'
 import { useRefreshShortcut, type Refresh } from './useRefreshShortcut'
 
 export interface SidebarSession {
@@ -29,12 +32,26 @@ interface SidebarProps {
   refresh?: Refresh
   /** What the list says while it has no rows: loading, or none yet. */
   message?: string
+  /** Under the message while there is nothing to list: placeholder rows, or the empty state. */
+  placeholder?: ReactNode
+  /** The next page of the list, when it is loading or failed. */
+  more?: MoreRows
+  /** The last session row on screen, as the user scrolls. */
+  onLastVisible?(id: string): void
 }
+
+type SidebarItem = { id: string; heading: string } | { id: string; session: SidebarSession }
+
+const section = (heading: string, sessions: readonly SidebarSession[]): SidebarItem[] =>
+  sessions.length === 0 ? [] : [
+    { id: `heading:${heading}`, heading },
+    ...sessions.map(session => ({ id: session.id, session }))
+  ]
 
 /** Its children sit above the sessions: the connection's banner and whatever failed. */
 export function Sidebar({
   hostName, connected, today, earlier, selectedId, onSwitchHost, onNewSession, newSessionDisabled,
-  onSelectSession, onSettings, refresh, message, children
+  onSelectSession, onSettings, refresh, message, placeholder, more, onLastVisible, children
 }: PropsWithChildren<SidebarProps>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
@@ -43,6 +60,8 @@ export function Sidebar({
   const desktopEdge = theme.desktop ? { dataSet: { xoloFocusEdge: true } } : {}
   const desktopRefresh = theme.desktop ? refresh : undefined
   useRefreshShortcut(desktopRefresh)
+  const visible = useLastVisible<SidebarItem>(item => 'session' in item ? item.id : undefined, onLastVisible)
+  const items = [...section('Today', today), ...section('Earlier', earlier)]
 
   return (
     <View style={styles.sidebar}>
@@ -78,20 +97,31 @@ export function Sidebar({
           />
         </View>
       </View>
-      <ScrollView
+      <FlatList
+        {...visible}
         style={styles.list}
         contentContainerStyle={styles.sections}
+        data={items}
+        keyExtractor={item => item.id}
+        renderItem={({ item }) => 'heading' in item
+          ? <SectionTitle title={item.heading} />
+          : <SessionRow session={item.session} selected={item.id === selectedId}
+              onSelect={onSelectSession} styles={styles} />}
+        extraData={selectedId}
+        ListHeaderComponent={(
+          <View style={styles.above}>
+            {children}
+            {!!message && <Text style={styles.message}>{message}</Text>}
+            {placeholder}
+          </View>
+        )}
+        ListFooterComponent={more && <ListEnd {...more} />}
         keyboardShouldPersistTaps="handled"
         refreshControl={!theme.desktop && refresh ? (
           <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh}
             tintColor={theme.colors.textTertiary} colors={[theme.colors.textTertiary]} />
         ) : undefined}
-      >
-        {children}
-        {!!message && <Text style={styles.message}>{message}</Text>}
-        <SessionSection title="Today" sessions={today} selectedId={selectedId} onSelect={onSelectSession} styles={styles} />
-        <SessionSection title="Earlier" sessions={earlier} selectedId={selectedId} onSelect={onSelectSession} styles={styles} />
-      </ScrollView>
+      />
       {(onSettings || desktopRefresh) && (
         <View style={styles.footer}>
           {onSettings && (
@@ -111,27 +141,6 @@ export function Sidebar({
           )}
         </View>
       )}
-    </View>
-  )
-}
-
-interface SessionSectionProps {
-  title: string
-  sessions: readonly SidebarSession[]
-  selectedId?: string
-  onSelect(id: string): void
-  styles: ReturnType<typeof makeStyles>
-}
-
-function SessionSection({ title, sessions, selectedId, onSelect, styles }: SessionSectionProps) {
-  if (sessions.length === 0) return null
-
-  return (
-    <View style={styles.section}>
-      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
-      {sessions.map(session => (
-        <SessionRow key={session.id} session={session} selected={session.id === selectedId} onSelect={onSelect} styles={styles} />
-      ))}
     </View>
   )
 }
@@ -200,15 +209,9 @@ const makeStyles = (t: Theme) => {
     },
     focused: { borderColor: t.colors.focusRing, boxShadow: `0 0 0 1px ${t.colors.focusRing}` },
     list: { flex: 1, minHeight: 0 },
-    sections: {
-      paddingHorizontal: t.space.md, paddingVertical: t.space.xs, gap: t.space.xs + t.space.xxs
-    },
+    sections: { paddingHorizontal: t.space.md, paddingVertical: t.space.xs, gap: t.space.xxs },
+    above: { gap: t.space.xs + t.space.xxs },
     message: { ...t.type.small, color: t.colors.textTertiary, padding: t.space.sm },
-    section: { gap: t.space.xxs },
-    sectionTitle: {
-      ...t.type.caption, fontWeight: '600', color: t.colors.textTertiary,
-      paddingHorizontal: t.space.sm, paddingTop: t.space.sm, paddingBottom: t.space.xs
-    },
     row: {
       flexDirection: 'row', alignItems: 'center', gap: t.space.sm,
       padding: t.space.sm, borderRadius: t.radius.md, minHeight: Math.max(36, t.hitTarget)

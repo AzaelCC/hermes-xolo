@@ -37,7 +37,7 @@ describe('desktop documents', () => {
     expect(await store.get('install')).toEqual({ kind: 'absent' })
     await store.set('install', install)
     await store.set('hosts', hosts)
-    await store.set('sessions.host', { schema: 1, fetchedAt: 1, sessions: [] })
+    await store.set('sessions.host', { schema: 2, fetchedAt: 1, sessions: [], archived: [] })
     const restarted = createDesktopDocumentStore(directory)
     expect(await restarted.get('install')).toEqual({ kind: 'ok', value: install })
     expect(await restarted.keys('sessions.')).toEqual(['sessions.host'])
@@ -75,7 +75,7 @@ describe('desktop documents', () => {
     const store = createDesktopDocumentStore(directory, { ...fs, rename: renamed })
     await store.set('hosts', hosts)
     await expect(store.delete('install')).rejects.toMatchObject({ kind: 'storage' })
-    await store.set('sessions.host', { schema: 1, fetchedAt: 1, sessions: [] })
+    await store.set('sessions.host', { schema: 2, fetchedAt: 1, sessions: [], archived: [] })
     expect(await store.keys('')).toEqual(['hosts', 'install', 'sessions.host'])
   })
 
@@ -92,7 +92,7 @@ describe('desktop documents', () => {
     await Promise.all([
       store.set('install', install),
       store.set('hosts', hosts),
-      ...Array.from({ length: 12 }, (_, index) => store.set(`sessions.${index}`, { schema: 1, fetchedAt: index, sessions: [] }))
+      ...Array.from({ length: 12 }, (_, index) => store.set(`sessions.${index}`, { schema: 2, fetchedAt: index, sessions: [], archived: [] }))
     ])
     expect(maximum).toBe(1)
     expect(await store.keys('')).toHaveLength(14)

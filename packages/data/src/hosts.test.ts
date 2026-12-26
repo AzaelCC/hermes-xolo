@@ -253,7 +253,7 @@ describe('remove', () => {
     const keep = await fixture.api.hosts.add(draft({ headers: [{ name: 'X-A', value: 'kept' }] }))
     const id = await fixture.api.hosts.add(draft({ headers: [{ name: 'X-A', value: 'gone' }] }))
     fixture.store.values.set(authSecretKey(id), 'stored-session')
-    await fixture.api.sessions.store(id, { schema: 1, fetchedAt: 5, sessions: [] })
+    await fixture.api.sessions.store(id, { schema: 2, fetchedAt: 5, sessions: [], archived: [] })
     await fixture.api.drafts.set(id, 's-1', 'kept until removed')
     await fixture.api.offline.put({
       schema: 1, hostId: id, sessionId: 's-1', title: 'Saved chat', savedAt: 10, openedAt: 10,
@@ -330,7 +330,10 @@ describe('config', () => {
 })
 
 describe('session cache', () => {
-  const list = { schema: 1 as const, fetchedAt: 10, sessions: [{ sessionId: 's1', title: 'Hello', updatedAt: 9 }] }
+  const list = {
+    schema: 2 as const, fetchedAt: 10, archived: [],
+    sessions: [{ sessionId: 's1', title: 'Hello', lastActiveAt: 9, messageCount: 1, archived: false }]
+  }
 
   it('returns the latest stored list, and nothing before one is stored', async () => {
     const { api } = createTestAppApi()
@@ -338,6 +341,14 @@ describe('session cache', () => {
     expect(await api.sessions.cached(id)).toBeUndefined()
     await api.sessions.store(id, list)
     expect(await api.sessions.cached(id)).toEqual(list)
+  })
+
+  it('answers nothing for a migrated schema-1 list', async () => {
+    const fixture = createTestAppApi()
+    const id = await fixture.api.hosts.add(draft())
+    fixture.documents.values.set(`sessions.${id}`,
+      JSON.stringify({ schema: 1, fetchedAt: 10, sessions: [{ sessionId: 's1', updatedAt: 9 }] }))
+    expect(await fixture.api.sessions.cached(id)).toBeUndefined()
   })
 
   it('refuses a list for a host that is gone, even one queued behind its removal', async () => {
