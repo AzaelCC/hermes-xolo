@@ -134,7 +134,7 @@ a finding.
   - Verification is `strong` (deterministic tests prove every criterion), `partial` or `weak` (the
     main risk is checked by hand, or not at all). Rate what you saw proved, not what the PR claims.
   - Rate the diff yourself. The brief's assessment is a hint, and you may rate the risk higher.
-  - If the PR edits a design, say in the summary, before that line, "design edit: record" or "design
+  - If the PR edits a design, say in the summary, before the rating line, "design edit: record" or "design
     edit: decision", as [section 6](#design-edits-that-only-record) defines them, and why.
   - Count every finding still open, including those of earlier rounds and any answer you disagree with.
 - Prefer few findings you are sure of over many you are not. Do not comment on formatting.
@@ -215,8 +215,11 @@ A design edit is a record, and does not by itself need the maintainer, when all 
 - it only writes down what this PR or an earlier merged one built, within what the design already
   asked for, or it is the wrap-up task marking the design Implemented;
 - it changes no requirement, limit, security or privacy rule, contract with the host, or approved
-  mockup or look, and reverses nothing the design says;
-- the review's summary says "design edit: record".
+  mockup or look, settles no open question, picks none of the options the design left open, and
+  reverses nothing the design says. A contrast row for a pair the PR draws from existing colour
+  roles, as the design or its mockups ask, changes no look;
+- the summary of the automatic review says "design edit: record". A coordinator's own review does
+  not count here.
 
 Anything else is a decision, and so is an edit you are unsure about or the review does not name.
 Every other row of the list above still applies to a PR with a record in it.
