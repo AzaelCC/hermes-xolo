@@ -80,8 +80,9 @@ export default function TranscriptDom({ feed, vars = {}, scheme, native, request
       const view = scroller.current
       if (view !== null && pageScroll(event, view, scrollsVertically)) interrupt()
     }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
+    // Capture: react-native-web's text inputs stop keys from bubbling to the window.
+    window.addEventListener('keydown', handleKey, true)
+    return () => window.removeEventListener('keydown', handleKey, true)
   }, [interrupt, native])
 
   const style = {
