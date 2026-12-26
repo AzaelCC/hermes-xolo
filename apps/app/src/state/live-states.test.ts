@@ -48,8 +48,8 @@ it('keys a state by the stored id, and skips what it cannot read', async () => {
   const { liveStates, fake, host, shown } = setup()
   host.sessions = [
     { id: 'runtime-1', session_key: 'stored-1', status: 'working' },
-    { id: 'stored-2', status: 'waiting' },
-    { status: 'working' },
+    { session_key: 'stored-2', status: 'waiting' },
+    { id: 'runtime-3', status: 'working' },
     null
   ]
   liveStates.watch(testHost.id)
@@ -96,7 +96,7 @@ it('keeps the last answer through one failed poll and clears on the second', asy
   expect(shown()).toEqual({ s1: 'running' })
 
   // A success in between starts the count again.
-  fake.answer('session.active_list', () => ({ sessions: [{ id: 's1', status: 'waiting' }] }))
+  fake.answer('session.active_list', () => ({ sessions: [{ session_key: 's1', status: 'waiting' }] }))
   await tick(LIVE_POLL_MS)
   fake.answer('session.active_list', refuse)
   await tick(LIVE_POLL_MS)
@@ -107,7 +107,7 @@ it('keeps the last answer through one failed poll and clears on the second', asy
   await tick(LIVE_POLL_MS)
   expect(shown()).toEqual({})
 
-  fake.answer('session.active_list', () => ({ sessions: [{ id: 's1', status: 'working' }] }))
+  fake.answer('session.active_list', () => ({ sessions: [{ session_key: 's1', status: 'working' }] }))
   await tick(LIVE_POLL_MS)
   expect(shown()).toEqual({ s1: 'running' })
   expect(polls()).toBe(6)
@@ -183,7 +183,7 @@ it('drops the answer of a poll that has since stopped', async () => {
   const release = liveStates.watch(testHost.id)
   fake.open()
   release()
-  answer.resolve({ sessions: [{ id: 's1', status: 'working' }] })
+  answer.resolve({ sessions: [{ session_key: 's1', status: 'working' }] })
   await tick(LIVE_POLL_MS * 3)
   expect(shown()).toEqual({})
   expect(vi.getTimerCount()).toBe(0)
@@ -211,7 +211,7 @@ it('asks at once on refresh, and again after a request that was already out', as
 
   liveStates.refresh()
   expect(polls()).toBe(1)
-  fake.answer('session.active_list', () => ({ sessions: [{ id: 's1', status: 'waiting' }] }))
+  fake.answer('session.active_list', () => ({ sessions: [{ session_key: 's1', status: 'waiting' }] }))
   first.resolve({ sessions: [] })
   await tick()
   expect(polls()).toBe(2)

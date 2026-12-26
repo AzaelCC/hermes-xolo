@@ -34,8 +34,8 @@ function readLiveStates(answer: unknown): Map<string, LiveState> {
   const byId = new Map<string, LiveState>()
   for (const item of answer.sessions) {
     if (!isRecord(item)) continue
-    // `session_key` is the stored id; on some hosts `id` is the runtime's.
-    const id = item.session_key || item.id
+    // The stored id, which the rows have; `id` is the runtime's on some hosts.
+    const id = item.session_key
     const state = STATES.get(item.status)
     if (typeof id === 'string' && state) byId.set(id, state)
   }
@@ -84,8 +84,9 @@ export function createLiveStates(connections: ConnectionsStore) {
       if (poll !== run) return
       // The last answer stands for one more poll; after that it may be gone on the host.
       if (++run.failures === 2) setState(NONE)
+    } finally {
+      run.asking = false
     }
-    run.asking = false
     if (run.again) {
       run.again = false
       void ask(run)

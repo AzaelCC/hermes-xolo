@@ -39,7 +39,8 @@ export function ListRow({ title, subtitle, meta, state, selected = false, disabl
           <View style={[styles.line, stacked && styles.stacked]}>
             <Text style={[styles.title, !stacked && styles.inlineTitle]} numberOfLines={1}>{title}</Text>
             {state
-              ? <StatePill state={state} raised={selected || (!disabled && (pressed || hovered))} />
+              ? <StatePill state={state} stacked={stacked}
+                  raised={selected || (!disabled && (pressed || hovered))} />
               : !!meta && <Text style={[styles.meta, !stacked && styles.inlineMeta]}>{meta}</Text>}
           </View>
           {!!subtitle && <Text style={styles.preview} numberOfLines={2}>{subtitle}</Text>}

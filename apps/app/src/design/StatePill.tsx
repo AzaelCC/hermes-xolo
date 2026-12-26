@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { useStyles, useTheme, type Theme } from './theme'
+import { useStyles, type Theme } from './theme'
 
 /** A session's live state as a row shows it (design 0004 §12.2). */
 export interface RowState {
@@ -17,17 +17,18 @@ interface StatePillProps {
   state: RowState
   /** The row is pressed, hovered or selected: the neutral pill's own fill would vanish into it. */
   raised: boolean
+  /** The row has stacked its lines: the pill keeps its own width. */
+  stacked: boolean
 }
 
-export function StatePill({ state, raised }: StatePillProps) {
-  const { fontScale } = useTheme()
+export function StatePill({ state, raised, stacked }: StatePillProps) {
   const styles = useStyles(makeStyles)
   const warning = state.tone === 'warning'
 
   return (
     <View style={[
       styles.pill, warning ? styles.warning : raised ? styles.raised : styles.neutral,
-      fontScale >= STACKED_META_AT && styles.stacked
+      stacked && styles.stacked
     ]}>
       <Text style={[styles.label, warning && styles.warningLabel]}>{state.label}</Text>
     </View>

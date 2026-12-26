@@ -182,7 +182,7 @@ function SessionRow({ session, selected, onSelect, styles }: {
             {title}
           </Text>
           {state
-            ? <StatePill state={state} raised={selected || pressed || hovered} />
+            ? <StatePill state={state} stacked={stacked} raised={selected || pressed || hovered} />
             : !!age && <Text style={styles.secondaryText}>{age}</Text>}
         </>
       )}
