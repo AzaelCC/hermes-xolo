@@ -103,6 +103,12 @@ batcher subscribes to the session store and sends changed items to the virtual l
 component requests a reset through `TranscriptHost` when a batch is missing. The WebView's
 navigation policy allows only its own document. [Design 0005 §5](design/0005-transcript.md#5-the-dom-boundary)
 
+Reply text is drawn by streamdown with KaTeX math, whose fonts a PostCSS plugin writes into the
+stylesheet. The parse of a completed text part is kept, so a row the list drew before is not parsed
+again. Only `http:`, `https:` and `mailto:` URLs are links (`@xolo/data/links`): the DOM component,
+`TranscriptHost.openLink` and, on desktop, Electron's main each check the scheme ([design
+0005 §6.2, §6.6](design/0005-transcript.md#62-reply-text-r22-r24)).
+
 At 768 dp and wider, the host’s sessions list stays beside the open transcript. The sessions
 layout holds the connection while resizing across the breakpoint. Narrower windows stack the
 list and transcript. Hosts has its own route at every width. The wide list is the design module's

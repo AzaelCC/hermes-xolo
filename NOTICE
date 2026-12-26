@@ -2,6 +2,8 @@ Xolo includes material from third-party projects under their own licenses.
 
 Hermes Agent — https://github.com/NousResearch/hermes-agent
 Copyright (c) 2025 Nous Research. MIT License.
+  - apps/app/src/transcript/dom/reply-text.ts: telling a price from inline math adapted from
+    apps/desktop/src/lib/markdown-preprocess.ts
   - apps/app/src/transcript/reasoning.ts: reading an assistant row's `reasoning_details` adapted from
     apps/desktop/src/lib/chat-messages/parts.ts
   - packages/hermes-client/src/browser-sign-in.ts and auth-session.ts: native sign-in protocol

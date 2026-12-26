@@ -9,7 +9,8 @@ function bridge() {
     onAuthState: vi.fn(() => () => {}),
     onResume: vi.fn(() => () => {}),
     registerPreview: vi.fn(async () => 'xolo-preview://frame/a'),
-    releasePreview: vi.fn(async () => {})
+    releasePreview: vi.fn(async () => {}),
+    openLink: vi.fn(async () => {})
   }
 }
 
@@ -24,7 +25,8 @@ describe('readDesktopBridge', () => {
     ['for a bridge that is not an object', { xoloDesktop: 'bridge' }],
     ['for a bridge without the platform', { xoloDesktop: { ...bridge(), platform: undefined } }],
     ['for a bridge missing a function', { xoloDesktop: { ...bridge(), onResume: undefined } }],
-    ['for a bridge missing a preview method', { xoloDesktop: { ...bridge(), registerPreview: undefined } }]
+    ['for a bridge missing a preview method', { xoloDesktop: { ...bridge(), registerPreview: undefined } }],
+    ['for a bridge that cannot open links', { xoloDesktop: { ...bridge(), openLink: undefined } }]
   ])('is undefined %s', (_name, scope) => {
     expect(readDesktopBridge(scope)).toBeUndefined()
   })

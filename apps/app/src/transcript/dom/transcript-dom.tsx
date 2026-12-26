@@ -1,13 +1,16 @@
 'use dom'
 
+import 'katex/dist/katex.min.css'
 import './transcript.css'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { DOMProps } from 'expo/dom'
-import { useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CssVariables } from '../../design/css-variables'
 import { space } from '../../design/tokens'
 import type { TranscriptFeed } from '../feed'
 import type { TranscriptHost } from './host'
+import { createReplyCache } from './reply-cache'
+import { ReplyContext } from './reply-markdown'
 import { TranscriptRow } from './transcript-row'
 import { hasTurnContent } from './turn-item'
 import { useFeed } from './use-feed'
@@ -24,7 +27,9 @@ export interface TranscriptDomProps extends TranscriptHost {
 
 const estimateRow = () => 64
 
-export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset }: TranscriptDomProps) {
+export default function TranscriptDom({ feed, vars = {}, scheme, native, requestReset, openLink }: TranscriptDomProps) {
+  const [cache] = useState(createReplyCache)
+  const reply = useMemo(() => ({ cache, openLink }), [cache, openLink])
   const { items: receivedItems } = useFeed(feed, requestReset)
   const items = useMemo(
     () => receivedItems.filter(item => item.kind !== 'turn' || hasTurnContent(item)),
@@ -98,7 +103,9 @@ export default function TranscriptDom({ feed, vars = {}, scheme, native, request
                 className="absolute left-0 top-0 w-full"
                 style={{ transform: `translateY(${row.start}px)` }}
               >
-                <TranscriptRow item={item} />
+                <ReplyContext.Provider value={reply}>
+                  <TranscriptRow item={item} />
+                </ReplyContext.Provider>
               </div>
             )
           })}

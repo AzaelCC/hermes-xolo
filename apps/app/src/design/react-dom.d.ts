@@ -4,3 +4,9 @@ declare module 'react-dom' {
   import type { ReactNode, ReactPortal } from 'react'
   export function createPortal(children: ReactNode, container: Element): ReactPortal
 }
+
+// The reply renderer's tests draw it without a DOM.
+declare module 'react-dom/server' {
+  import type { ReactNode } from 'react'
+  export function renderToStaticMarkup(node: ReactNode): string
+}

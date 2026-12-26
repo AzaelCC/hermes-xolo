@@ -47,6 +47,12 @@ const CHECK_TRANSCRIPT = `(() => {
       getComputedStyle(newest).visibility !== 'visible') {
     return 'The most recent transcript row is not visible.'
   }
+  // Math is only typeset if KaTeX's own font reached the glyph (design 0005 §6.2, §13.7).
+  const glyph = log.querySelector('.katex .mathnormal')
+  if (glyph && !(getComputedStyle(glyph).fontFamily.startsWith('KaTeX_Math') &&
+      [...document.fonts].some(face => face.family.replace(/"/g, '') === 'KaTeX_Math' && face.status === 'loaded'))) {
+    return 'The math is not drawn in the KaTeX font.'
+  }
   if (log.scrollHeight - log.clientHeight - log.scrollTop > 2) {
     return 'The transcript did not open at the bottom.'
   }

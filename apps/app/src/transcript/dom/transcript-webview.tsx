@@ -34,6 +34,8 @@ export const WebView = forwardRef<RNWebView<WebViewProps>, WebViewProps>(functio
         : props.allowingReadAccessToURL}
       // The wildcard routes all requests to the callback instead of opening other origins externally.
       originWhitelist={['*']}
+      // iOS would load a long-pressed link into a preview without asking the navigation policy.
+      allowsLinkPreview={false}
       injectedJavaScriptObject={bootstrap}
       injectedJavaScriptBeforeContentLoaded={installBootstrap}
       // Android can run the HTML before its document-start injection. Bootstrap again at load
