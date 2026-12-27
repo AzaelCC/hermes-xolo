@@ -860,10 +860,11 @@ width with no radius, a `borderSubtle` line under it
 ## 10. Accessibility
 
 - **R5, screen readers.** The transcript has the `log` role. A reply is announced once complete,
-  not chunk by chunk: on `message.complete` the DOM component puts the reply's plain text into a
-  visually hidden polite live region. On mobile it also calls `host.announce`, which uses
-  `AccessibilityInfo.announceForAccessibility`, because a WebView's live regions are not reliably
-  spoken. Tool rows are buttons with `aria-expanded`; the status line has the `status` role and
+  not chunk by chunk: on `message.complete` the DOM component takes the reply's plain text. On
+  desktop it puts it into a visually hidden polite live region. On mobile it calls `host.announce`
+  instead, which uses `AccessibilityInfo.announceForAccessibility`, because a WebView's live regions
+  are not reliably spoken, and where they are (TalkBack on Android), using both speaks the reply
+  twice. Tool rows are buttons with `aria-expanded`; the status line has the `status` role and
   its seconds do not announce; a failed turn's banner is `alert`.
 - **R6, keyboard on desktop.** Every control in the transcript is a `button` or an `a`, in visual
   order, with design 0003 §7.4's focus ring. Focus inside a message shows its action row. Page Up

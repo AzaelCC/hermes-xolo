@@ -1,0 +1,110 @@
+// Following output and Jump to latest (design 0005 §6.13, R36). The virtualizer keeps the view
+// still when rows above it change size; this decides when the view moves with the output instead.
+// Pure, so it is tested with a measured list and no DOM.
+
+/** Within this many px of the end, the view is at the bottom. */
+export const BOTTOM_THRESHOLD = 48
+
+export interface ScrollView {
+  scrollTop: number
+  readonly scrollHeight: number
+  readonly clientHeight: number
+}
+
+export interface JumpOptions {
+  reduceMotion: boolean
+  /** The list's animated scroll to its end. `onSettled` runs when it arrives or is interrupted. */
+  animate(onSettled: () => void): void
+}
+
+export function createFollower() {
+  let following = true
+  let lastTop = 0
+  let touching = false
+  let jumping = false
+  /** The content height when the user opened or closed a row, until that changes it. */
+  let held: number | undefined
+
+  const distance = (view: ScrollView) => view.scrollHeight - view.clientHeight - view.scrollTop
+  const atBottom = (view: ScrollView) => distance(view) <= BOTTOM_THRESHOLD
+
+  function pin(view: ScrollView): void {
+    view.scrollTop = view.scrollHeight
+    lastTop = view.scrollTop
+  }
+
+  /** The content or the viewport changed size: keeps the last line in view while following. */
+  function update(view: ScrollView): void {
+    // A hidden list has no geometry to act on.
+    if (view.clientHeight === 0) return
+    if (held !== undefined) {
+      if (view.scrollHeight === held) return
+      held = undefined
+      following = atBottom(view)
+    }
+    if (following && !touching && !jumping) pin(view)
+  }
+
+  return {
+    get following() { return following },
+    /** Whether Jump to latest shows: the user is away from the bottom. */
+    away: (view: ScrollView) => !following && !atBottom(view),
+    update,
+
+    /** The view scrolled. Output only ever adds below, so only a move up leaves the bottom. */
+    scrolled(view: ScrollView): void {
+      const movedUp = view.scrollTop < lastTop - 0.5
+      lastTop = view.scrollTop
+      if (jumping) return
+      if (atBottom(view)) {
+        following = true
+        held = undefined
+      } else if (movedUp) following = false
+    },
+
+    /** The user opens or closes a row: what that adds is not new output to follow. */
+    hold(view: ScrollView): void {
+      if (!following) return
+      following = false
+      held = view.scrollHeight
+    },
+
+    /** A prompt was sent: show it, and follow what comes back. */
+    follow(): void {
+      following = true
+      held = undefined
+      jumping = false
+    },
+
+    /** A finger on the list owns the position. */
+    touch(down: boolean, view: ScrollView): void {
+      touching = down
+      if (down) jumping = false
+      else update(view)
+    },
+
+    /** The user scrolls by wheel or key while an animated jump runs. */
+    interrupt(): void {
+      jumping = false
+    },
+
+    /** Jump to latest: scrolls to the bottom and follows again. */
+    jump(view: ScrollView, { reduceMotion, animate }: JumpOptions): void {
+      following = true
+      held = undefined
+      if (reduceMotion) {
+        jumping = false
+        pin(view)
+        return
+      }
+      jumping = true
+      animate(() => {
+        if (!jumping) return
+        jumping = false
+        update(view)
+      })
+    }
+  }
+}
+
+export type Follower = ReturnType<typeof createFollower>
