@@ -1,7 +1,9 @@
 import { assertNever, type TextPart as Reply, type TurnItem as Item, type TurnPart } from '../model'
+import { FailedBanner } from './failed-banner'
 import { Glyph } from './glyph'
 import { ReasoningPart } from './reasoning-part'
 import { useOpen } from './row-state'
+import { StatusLine } from './status-line'
 import { TextPart } from './text-part'
 import { ToolPart } from './tool-part'
 import { foldText } from './tool-view'
@@ -9,7 +11,7 @@ import { foldText } from './tool-view'
 function Part({ part }: { part: TurnPart }) {
   switch (part.kind) {
     case 'text': return <TextPart part={part} />
-    case 'reasoning': return <ReasoningPart />
+    case 'reasoning': return <ReasoningPart part={part} />
     case 'tool': return <ToolPart part={part} />
     default: return assertNever(part)
   }
@@ -21,15 +23,9 @@ function hasPartContent(part: TurnPart): boolean {
   return part.kind !== 'text' || part.text !== ''
 }
 
-function statusText(item: Item): string | undefined {
-  if (item.state === 'running') return 'Replying…'
-  if (item.state === 'failed') return item.error?.message ?? 'The reply failed.'
-  return undefined
-}
-
-/** The list skips turns whose renderer has no visible parts or status. */
+/** The list skips turns with no visible part, status line or failure banner. */
 export function hasTurnContent(item: Item): boolean {
-  return statusText(item) !== undefined || item.parts.some(hasPartContent)
+  return item.state === 'running' || item.state === 'failed' || item.parts.some(hasPartContent)
 }
 
 /** One rail per run of work, interrupted wherever the host wrote reply text. */
@@ -49,7 +45,6 @@ function sectionsOf(parts: readonly TurnPart[]): Section[] {
 }
 
 export function TurnItem({ item }: { item: Item }) {
-  const status = statusText(item)
   const fold = foldText(item)
   const [unfolded, toggleFold] = useOpen(`fold:${item.id}`)
   const folded = fold !== undefined && !unfolded
@@ -87,9 +82,8 @@ export function TurnItem({ item }: { item: Item }) {
           </div>
         )
       })}
-      {status !== undefined && (
-        <p className={`text-small ${item.state === 'failed' ? 'text-danger' : 'text-tertiary'}`}>{status}</p>
-      )}
+      {item.state === 'running' && <StatusLine turn={item} />}
+      {item.state === 'failed' && <FailedBanner error={item.error} />}
     </div>
   )
 }

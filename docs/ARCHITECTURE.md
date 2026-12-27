@@ -196,6 +196,12 @@ one ([design
 keep the host's identifier-shaped refusal code on `HermesErrorDetail`'s `unexpected` and `server`
 details, never its prose ([ADR 0014](adr/0014-carry-rest-refusal-codes-on-hermes-errors.md)).
 
+A turn's thinking is a disclosure on the same rail, open while it streams. A running turn ends with
+the status line, whose seconds are hidden from screen readers so that a tick announces nothing, and
+a failed one with a banner holding the host's message as sent. A plugin card draws its text as
+plain text, never Markdown ([design 0005
+§6.10–§6.14](design/0005-transcript.md#610-thinking-r32)).
+
 A tool call is a row on the turn's rail that opens in place to its arguments, diff and output, and a
 completed turn folds its rows into one chip. What is open is kept above the virtual rows, keyed by
 part and turn id, so it survives a row scrolling away and a repaint ([design
