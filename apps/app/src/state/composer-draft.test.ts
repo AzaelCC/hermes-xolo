@@ -297,6 +297,26 @@ it('lets the reopened composer keep its newer draft when the host refuses the ea
   expect(second.getState().text).toBe('Newer draft')
 })
 
+it('revives a disposed composer and keeps sharing its session record', async () => {
+  const fake = fakeDrafts()
+  const drafts = createComposerDrafts(fake.drafts)
+  const first = drafts.open(HOST, SESSION)
+  first.start()
+  await flush()
+  first.dispose()
+  first.start()
+
+  const second = drafts.open(HOST, SESSION)
+  second.start()
+  await flush()
+  second.change('Shared after revive')
+  expect(second.beginSend()).toBe('Shared after revive')
+  second.refused('Shared after revive')
+  await flush()
+  expect(first.getState().text).toBe('Shared after revive')
+  expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Shared after revive')
+})
+
 it('does not let a closed sender overwrite a newer draft saved after it left', async () => {
   for (const outcome of ['accepted', 'refused'] as const) {
     const fake = fakeDrafts()

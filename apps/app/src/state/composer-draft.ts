@@ -81,7 +81,7 @@ export function createComposerDrafts(drafts: Drafts): ComposerDrafts {
 
   return {
     open(hostId, sessionId) {
-      return createController(drafts, hostId, sessionId, stateFor(hostId, sessionId), release)
+      return createController(drafts, hostId, sessionId, () => stateFor(hostId, sessionId), release)
     }
   }
 }
@@ -90,9 +90,10 @@ function createController(
   drafts: Drafts,
   hostId: HostId,
   sessionId: string,
-  shared: KeyState,
+  acquire: () => KeyState,
   release: (state: KeyState) => void
 ) {
+  let shared = acquire()
   const owner = {}
   const { getState, setState, subscribe } = createStore<ComposerDraftState>({ text: '' })
   let started = false
@@ -256,7 +257,11 @@ function createController(
 
     /** Loads the saved draft; fills the composer only if the user has not typed yet. */
     start(): void {
-      if (disposed) disposed = false
+      if (disposed) {
+        disposed = false
+        // dispose() may have pruned the idle session record; rejoin the live one if there is one.
+        shared = acquire()
+      }
       listen()
       if (started) return
       started = true
