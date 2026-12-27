@@ -11,11 +11,11 @@ import { colorRoles } from './tokens'
 
 // The glyphs' size is on the drawing, so keep the native SVG host out and read its props.
 vi.mock('react-native-svg', async () => {
-  const { View } = await import('react-native')
+  const svg = await import('react-native')
   return {
-    default: (props: React.ComponentProps<typeof View>) => <View testID="glyph" {...props} />,
+    default: (props: React.ComponentProps<typeof svg.View>) => <svg.View testID="glyph" {...props} />,
     Circle: () => null,
-    Path: View
+    Path: svg.View
   }
 })
 
