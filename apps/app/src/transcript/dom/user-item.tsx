@@ -8,7 +8,7 @@ const SEND_STATUS: Record<NonNullable<Item['status']>, string> = {
 export function UserItem({ item }: { item: Item }) {
   return (
     <div className="ml-auto w-fit max-w-[80%]">
-      <p className="rounded-bubble bg-bubble px-[14px] py-[10px] text-message whitespace-pre-wrap">
+      <p data-press className="rounded-bubble bg-bubble px-[14px] py-[10px] text-message whitespace-pre-wrap">
         {item.text}
       </p>
       {item.status && <p className="mt-1 text-right text-caption text-tertiary">{SEND_STATUS[item.status]}</p>}

@@ -12,7 +12,9 @@ export function useFollow(
   scroller: RefObject<HTMLDivElement | null>,
   list: Virtualizer<HTMLDivElement, Element>,
   items: readonly TranscriptItem[],
-  open: OpenStore
+  open: OpenStore,
+  /** The view moved other than by following new output. */
+  onMoved?: () => void
 ) {
   const [follower] = useState(createFollower)
   const [away, setAway] = useState(false)
@@ -71,7 +73,7 @@ export function useFollow(
     jump,
     interrupt: follower.interrupt,
     handlers: {
-      onScroll: () => apply(view => follower.scrolled(view)),
+      onScroll: () => apply(view => { if (follower.scrolled(view)) onMoved?.() }),
       onWheel: follower.interrupt,
       onTouchStart: touched,
       onTouchEnd: touched,

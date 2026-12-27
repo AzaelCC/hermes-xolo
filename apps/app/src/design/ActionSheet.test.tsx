@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native'
-import { AccessibilityInfo, Dimensions, Platform, useColorScheme } from 'react-native'
+import { AccessibilityInfo, Dimensions, Platform, Text, useColorScheme } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ActionSheet, type ActionItem } from './index'
 import {
@@ -84,6 +84,29 @@ it.each([['ios', 44], ['android', 48]] as const)('opens a %s phone’s sheet wit
   const glyphs = screen.getAllByTestId('glyph', { includeHiddenElements: true })
   expect(glyphs.map(glyph => glyph.props.width)).toEqual([20, 20, 20])
   expect(glyphs.every(glyph => glyph.props.height === 20)).toBe(true)
+})
+
+it.each([['a sheet', 390], ['a dialog', 800]])('lifts a preview above the scrim of %s, outside its panel', async (_, width) => {
+  asPlatform('ios')
+  setWindow(width)
+  const onClose = vi.fn()
+  await render(sheet({ preview: <Text>The message</Text>, onClose }))
+
+  const lifted = screen.getByText('The message')
+  const heading = screen.getByRole('header', { name: title })
+  // The same modal, so over the scrim; not inside the panel.
+  expect(modalOf(lifted)).toBe(modalOf(heading))
+  expect(within(panelOf(heading)).queryByText('The message')).toBeNull()
+})
+
+it('draws a quiet title small, with no line under its header', async () => {
+  asPlatform('ios')
+  setWindow(390)
+  await render(sheet({ quietTitle: true }))
+
+  const heading = screen.getByRole('header', { name: title })
+  expect(heading).toHaveStyle({ color: colorRoles.light.textTertiary, fontSize: 12 })
+  expect(heading.parent).toHaveStyle({ borderBottomWidth: 0 })
 })
 
 it('keeps the whole title for a screen reader when it is cut to one line', async () => {

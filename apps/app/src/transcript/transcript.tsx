@@ -9,6 +9,9 @@ import { announce } from './announce'
 import type { TranscriptHost } from './dom/host'
 import TranscriptDom from './dom/transcript-dom'
 import { createFeedBatcher, type TranscriptFeed } from './feed'
+import { isMessage, messageText, type Message } from './message-actions'
+import { MessageSheet } from './message-sheet'
+import type { ItemId } from './model'
 import { openLink } from './open-link'
 
 interface TranscriptProps {
@@ -34,11 +37,10 @@ const hostActions = {
   loadHostFile: async () => ({ ok: false, reason: 'unsupported' }),
   handOffFile: noop,
   openViewer: noop,
-  showMessageActions: noop,
   retry: async () => ({ ok: false, message: 'Retry is unavailable.' }),
   edit: async () => ({ ok: false, message: 'Editing is unavailable.' }),
   announce
-} satisfies Omit<TranscriptHost, 'requestReset'>
+} satisfies Omit<TranscriptHost, 'requestReset' | 'showMessageActions'>
 
 const dom: DOMProps = {
   // SDK 58's default DOM WebView does not expose a navigation decision callback.
@@ -57,6 +59,22 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
   const [feed, setFeed] = useState<TranscriptFeed>()
   const reset = useRef<() => void>(null)
   const requestReset = useCallback(async () => { reset.current?.() }, [])
+  const [sheet, setSheet] = useState<{ message: Message; problem?: string }>()
+  const messageOf = useCallback((id: unknown): Message | undefined => {
+    const item = session.getState().transcript.items.find(candidate => candidate.id === id)
+    return item !== undefined && isMessage(item) && messageText(item) !== '' ? item : undefined
+  }, [session])
+  // The id comes from the WebView: it opens a sheet only for a message the session holds.
+  const showMessageActions = useCallback(async (id: ItemId) => {
+    const message = messageOf(id)
+    if (message !== undefined) setSheet({ message })
+  }, [messageOf])
+  const copyMessage = useCallback((shown: Message) => {
+    setSheet(undefined)
+    // A reply may have grown since the sheet opened.
+    copy(messageText(messageOf(shown.id) ?? shown))
+      .catch(() => setSheet({ message: shown, problem: 'Copy failed. Try again.' }))
+  }, [messageOf])
 
   useEffect(() => {
     let frame: number | undefined
@@ -82,15 +100,24 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
 
   if (feed === undefined) return null
   return (
-    <TranscriptDom
-      feed={feed}
-      vars={vars}
-      scheme={theme.scheme}
-      native={native}
-      connected={connected}
-      requestReset={requestReset}
-      {...hostActions}
-      dom={dom}
-    />
+    <>
+      <TranscriptDom
+        feed={feed}
+        vars={vars}
+        scheme={theme.scheme}
+        native={native}
+        connected={connected}
+        requestReset={requestReset}
+        showMessageActions={showMessageActions}
+        {...hostActions}
+        dom={dom}
+      />
+      <MessageSheet
+        message={sheet?.message}
+        problem={sheet?.problem}
+        onCopy={copyMessage}
+        onClose={() => setSheet(undefined)}
+      />
+    </>
   )
 })

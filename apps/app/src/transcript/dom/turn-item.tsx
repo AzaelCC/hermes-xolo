@@ -56,7 +56,9 @@ export function TurnItem({ item }: { item: Item }) {
   return (
     <div className="flex flex-col gap-(--xolo-transcript-gap)">
       {sections.map((section, index) => {
-        if (section.kind === 'reply') return <Part key={section.part.id} part={section.part} />
+        if (section.kind === 'reply') {
+          return <div key={section.part.id} data-press><Part part={section.part} /></div>
+        }
         const parts = folded ? section.parts.filter(part => part.kind !== 'tool') : section.parts
         const chip = fold !== undefined && index === firstRows
         if (!chip && parts.length === 0) return null

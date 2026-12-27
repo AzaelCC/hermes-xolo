@@ -15,7 +15,7 @@ const rows = (count: number) => Array.from({ length: count }, (_, index) => user
  * The real virtual list, measured by hand, over a scroller that clamps as a browser does. A row is
  * 100 px high, the viewport 400, and a scroll event is delivered only when `scrolled` is called.
  */
-async function mount({ reduceMotion = false } = {}) {
+async function mount({ reduceMotion = false, onMoved }: { reduceMotion?: boolean; onMoved?: () => void } = {}) {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: reduceMotion }) })
   let items = rows(20)
   let offset = 0
@@ -47,7 +47,7 @@ async function mount({ reduceMotion = false } = {}) {
   list.getTotalSize()
   const ref = { current: view as unknown as HTMLDivElement }
   const hook = await renderHook(
-    ({ items: next }: { items: TranscriptItem[] }) => useFollow(ref, list, next, open),
+    ({ items: next }: { items: TranscriptItem[] }) => useFollow(ref, list, next, open, onMoved),
     { initialProps: { items } }
   )
   const scrolled = () => act(async () => {
@@ -184,4 +184,16 @@ it('stays where the user takes it when a wheel interrupts the animation', async 
   await act(async () => { test.hook.result.current.handlers.onWheel() })
   await test.scrollTo(500)
   expect(test.hook.result.current.away).toBe(true)
+})
+
+it('reports a move of the view, but not the pin that follows new output', async () => {
+  const moved = vi.fn()
+  const test = await mount({ onMoved: moved })
+  await test.scrolled()
+  moved.mockClear()
+  await test.resize(19, 500)
+  await test.scrolled()
+  expect(moved).not.toHaveBeenCalled()
+  await test.scrollTo(600)
+  expect(moved).toHaveBeenCalledOnce()
 })

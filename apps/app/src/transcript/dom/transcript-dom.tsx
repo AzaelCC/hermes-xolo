@@ -10,6 +10,7 @@ import { space } from '../../design/tokens'
 import type { TranscriptFeed } from '../feed'
 import type { TranscriptHost } from './host'
 import { JumpToLatest } from './jump-to-latest'
+import { MessageActionsContext } from './message'
 import { pageScroll, scrollsVertically } from './page-keys'
 import { createReplyCache } from './reply-cache'
 import { ReplyContext } from './reply-markdown'
@@ -18,6 +19,8 @@ import { TranscriptRow } from './transcript-row'
 import { hasTurnContent } from './turn-item'
 import { useFeed } from './use-feed'
 import { useFollow } from './use-follow'
+import { useHover } from './use-hover'
+import { useLongPress } from './use-long-press'
 import { useReplyAnnouncement } from './use-reply-announcement'
 
 // Expo marshals only top-level callbacks. The host methods themselves are the action props.
@@ -33,10 +36,13 @@ export interface TranscriptDomProps extends TranscriptHost {
 const estimateRow = () => 64
 
 export default function TranscriptDom({
-  feed, vars = {}, scheme, native, requestReset, copy, openLink, announce
+  feed, vars = {}, scheme, native, requestReset, copy, openLink, announce, showMessageActions
 }: TranscriptDomProps) {
   const [openStore] = useState(createOpenStore)
   const rows = useMemo(() => ({ open: openStore, copy }), [openStore, copy])
+  const hover = useHover()
+  const actions = useMemo(() => ({ hover, showMessageActions }), [hover, showMessageActions])
+  const longPress = useLongPress(showMessageActions)
   const [cache] = useState(createReplyCache)
   const reply = useMemo(() => ({ cache, openLink }), [cache, openLink])
   const { items: receivedItems } = useFeed(feed, requestReset)
@@ -78,7 +84,7 @@ export default function TranscriptDom({
   }, [native, rootSize])
 
   // Also opens the session at the bottom.
-  const { away, jump, interrupt, handlers } = useFollow(scroller, list, items, openStore)
+  const { away, jump, interrupt, handlers } = useFollow(scroller, list, items, openStore, longPress.scrolled)
   const announcement = useReplyAnnouncement(receivedItems, native, announce)
 
   useEffect(() => {
@@ -108,6 +114,11 @@ export default function TranscriptDom({
         className={`xolo-transcript ${scheme === 'dark' ? 'dark' : ''}`}
         style={style}
         {...handlers}
+        {...longPress.handlers}
+        onTouchEnd={event => {
+          longPress.touchEnd(event)
+          handlers.onTouchEnd(event)
+        }}
       >
         <div className="xolo-transcript-column">
           <div className="relative" style={{ height: list.getTotalSize() }}>
@@ -123,7 +134,9 @@ export default function TranscriptDom({
                   style={{ transform: `translateY(${row.start}px)` }}
                 >
                   <ReplyContext value={reply}>
-                    <TranscriptRow item={item} />
+                    <MessageActionsContext value={actions}>
+                      <TranscriptRow item={item} />
+                    </MessageActionsContext>
                   </ReplyContext>
                 </div>
               )

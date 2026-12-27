@@ -30,6 +30,8 @@ export interface TurnItem {
   parts: TurnPart[]
   startedAt?: number
   endedAt?: number
+  /** When the host stored its last reply row, epoch ms: the time of a turn not seen running. */
+  at?: number
   /** The latest status.update while running (R34). */
   status?: { kind: string; text: string }
   /** Set when state is 'failed' (R35). */

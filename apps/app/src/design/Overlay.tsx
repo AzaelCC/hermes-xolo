@@ -30,6 +30,11 @@ interface OverlayProps {
   returnFocusTo?: RefObject<ViewRef | null>
   /** Pinned under what scrolls, so a dialog's actions stay in reach at the largest text size. */
   footer?: ReactNode
+  /**
+   * Shown on the scrim over the panel, above what dims the screen: what the panel is about. It takes
+   * the height the panel leaves, and scrolls in it.
+   */
+  above?: ReactNode
   children: ReactNode
 }
 
@@ -47,7 +52,7 @@ export function Overlay({ visible, returnFocusTo, onRequestClose, ...surface }: 
 }
 
 function Surface({
-  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, children
+  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, above, children
 }: Omit<OverlayProps, 'visible' | 'returnFocusTo'>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
@@ -97,6 +102,17 @@ function Surface({
       <Animated.View style={[styles.scrim, { opacity: reveal }]}>
         <Pressable accessible={false} tabIndex={-1} onPress={onRequestClose} style={StyleSheet.absoluteFill} />
       </Animated.View>
+      {!!above && (
+        // Box-none: a press beside it still reaches the scrim.
+        <Animated.View
+          pointerEvents="box-none"
+          style={[styles.above, sheet ? { marginTop: insets?.top ?? 0 } : styles.aboveDialog, { opacity: reveal }]}
+        >
+          <ScrollView bounces={false} style={styles.aboveScroll} contentContainerStyle={styles.aboveContent}>
+            {above}
+          </ScrollView>
+        </Animated.View>
+      )}
       {sheet ? (
         <Animated.View style={[styles.sheetDrag, { transform: [{ translateY: drag.offset }] }]}>{panel}</Animated.View>
       ) : panel}
@@ -139,6 +155,10 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   scroll: { margin: -t.space.xs, flexShrink: 1 },
   content: { padding: t.space.xs },
   sheetDrag: { width: '100%' },
+  above: { width: '100%', flexShrink: 1, minHeight: 0, justifyContent: 'flex-end' },
+  aboveDialog: { maxWidth: 440, marginBottom: t.space.md },
+  aboveScroll: { flexGrow: 0, flexShrink: 1 },
+  aboveContent: { padding: t.space.lg },
   // The grabber is a small mark; the strip around it is what a thumb can take hold of.
   handle: { alignItems: 'center', justifyContent: 'center', minHeight: t.space.xl + t.space.xs, marginTop: -t.space.sm, marginBottom: -t.space.xs },
   grabber: { width: 36, height: 5, borderRadius: t.radius.full, backgroundColor: t.colors.borderQuiet }
