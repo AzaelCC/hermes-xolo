@@ -211,6 +211,12 @@ that delegated shows one line per task under its row while it runs and when it i
 0005 §6.9](design/0005-transcript.md#69-delegated-work-r31)); a running task's time counts from when
 this device first saw it running, since the host's `subagent.*` events are read as they arrive.
 
+The transcript follows new output while the view is within 48 px of its end, by scrolling there as
+each size change renders; scrolled up, the virtual list keeps the reader's rows still and Jump to
+latest shows. A completed reply's plain text is announced once: through a hidden live region on desktop,
+and through `host.announce` on mobile ([design 0005 §6.13 and
+§10](design/0005-transcript.md#613-following-output-and-jump-to-latest-r36)).
+
 | Platform | How it runs |
 |---|---|
 | iPhone, iPad, Android | An Expo React Native app on the Hermes engine, as Expo dev builds (not Expo Go: sign-in needs a native module of our own) |
