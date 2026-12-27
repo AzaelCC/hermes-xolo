@@ -7,7 +7,6 @@ import {
   Button, Composer, ConnectionBar, EmptyState, Notice, Screen, Text, useStyles, type Theme
 } from '../design'
 import { connectionBarUsesClock } from '../state/connection-bar'
-import { createComposerDraft } from '../state/composer-draft'
 import { useStores } from '../state/provider'
 import { Transcript } from '../transcript/transcript'
 import { useSecondNow } from './use-second-now'
@@ -21,7 +20,7 @@ interface SessionScreenProps {
 }
 
 export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScreenProps) {
-  const { connections, drafts, foreground, session } = useStores()
+  const { composerDrafts, connections, foreground, session } = useStores()
   const current = useSyncExternalStore(session.subscribe, session.getState)
   const sameSession = current.hostId === host.id && current.sessionId === sessionId
   const status = sameSession ? current.status : 'loading'
@@ -38,7 +37,10 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
   )
   const bar = connections.bar(host.id, host.displayName, loaded, now)
   const reason = bar?.text
-  const draft = useMemo(() => createComposerDraft(drafts, host.id, sessionId), [drafts, host.id, sessionId])
+  const draft = useMemo(
+    () => composerDrafts.open(host.id, sessionId),
+    [composerDrafts, host.id, sessionId]
+  )
   const draftState = useSyncExternalStore(draft.subscribe, draft.getState)
   const text = draftState.text
   const flushDraft = useCallback(() => { draft.flush() }, [draft])

@@ -2,7 +2,9 @@ import { DataError, MAX_DRAFT_CHARS } from '@xolo/data'
 import { createTestAppApi } from '@xolo/data/testing'
 import type { HostId } from '@xolo/hermes-client/host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createComposerDraft, DRAFT_NOT_SAVED_MESSAGE, DRAFT_TOO_LARGE_MESSAGE } from './composer-draft'
+import {
+  createComposerDraft, createComposerDrafts, DRAFT_NOT_SAVED_MESSAGE, DRAFT_TOO_LARGE_MESSAGE
+} from './composer-draft'
 
 const HOST = 'host-1' as HostId
 const SESSION = 'session-1'
@@ -165,6 +167,7 @@ it('keeps the draft when the host refuses the sent message, even before a pause'
   expect(draft.beginSend()).toBe('Refused')
   draft.refused('Refused')
   await flush()
+  expect(draft.getState().text).toBe('Refused')
   expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Refused')
 
   draft.dispose()
@@ -184,7 +187,58 @@ it('keeps a draft that had already been saved when the host refuses the message'
   expect(draft.beginSend()).toBe('Saved then refused')
   draft.refused('Saved then refused')
   await flush()
+  expect(draft.getState().text).toBe('Saved then refused')
   expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Saved then refused')
+})
+
+it('does not bring a sent draft back when its session is reopened while the host decides', async () => {
+  const fake = fakeDrafts()
+  const drafts = createComposerDrafts(fake.drafts)
+  const first = drafts.open(HOST, SESSION)
+  first.start()
+  await flush()
+  first.change('Sent once')
+  await vi.advanceTimersByTimeAsync(400)
+  expect(first.beginSend()).toBe('Sent once')
+  first.dispose()
+
+  const second = drafts.open(HOST, SESSION)
+  second.start()
+  await flush()
+  expect(second.getState().text).toBe('')
+
+  first.accepted('Sent once')
+  await flush()
+  expect(second.getState().text).toBe('')
+  expect(fake.values.has(fake.key(HOST, SESSION))).toBe(false)
+  second.dispose()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(second.getState().text).toBe('')
+  expect(fake.values.has(fake.key(HOST, SESSION))).toBe(false)
+})
+
+it('puts a refused draft back in a session reopened while the host decides', async () => {
+  const fake = fakeDrafts()
+  const drafts = createComposerDrafts(fake.drafts)
+  const first = drafts.open(HOST, SESSION)
+  first.start()
+  await flush()
+  first.change('Refused once')
+  expect(first.beginSend()).toBe('Refused once')
+  first.dispose()
+
+  const second = drafts.open(HOST, SESSION)
+  second.start()
+  await flush()
+  expect(second.getState().text).toBe('')
+
+  first.refused('Refused once')
+  await flush()
+  expect(second.getState().text).toBe('Refused once')
+  expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Refused once')
+  second.dispose()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Refused once')
 })
 
 it('keeps newer text typed while a message is in flight', async () => {

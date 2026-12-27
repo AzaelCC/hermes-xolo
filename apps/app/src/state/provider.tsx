@@ -1,6 +1,7 @@
 import type { AppApi, HostSummary } from '@xolo/data'
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react'
 import { createAuthStore } from './auth'
+import { createComposerDrafts } from './composer-draft'
 import { createConnectionsStore } from './connections'
 import { createForegroundStore } from './foreground'
 import type { GatewayFactory } from './gateway'
@@ -34,8 +35,8 @@ function createStores(api: AppApi, platform: StoresPlatform) {
   }
   return {
     auth: createAuthStore(api),
+    composerDrafts: createComposerDrafts(api.drafts),
     connections,
-    drafts: api.drafts,
     foreground: createForegroundStore(),
     hosts: createHostsStore(api),
     liveStates: createLiveStates(connections),

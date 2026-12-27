@@ -2,6 +2,9 @@
 // once when the composer loses focus, the session changes or the app goes to the background. A
 // sent draft is deleted only once `prompt.submit` accepts it; a refused one stays. Failures keep
 // the text in memory and say why once.
+//
+// Sends in flight are shared per session across controllers, so reopening a session while the host
+// is deciding never loads the text that was just sent back into the composer.
 import { DataError, type AppApi } from '@xolo/data'
 import type { HostId } from '@xolo/hermes-client/host'
 import { createStore } from './store'
@@ -13,11 +16,25 @@ export type ComposerDraftNotice = typeof DRAFT_TOO_LARGE_MESSAGE | typeof DRAFT_
 
 export interface ComposerDraftState {
   text: string
-  /** One message at a time; it stays until a later write succeeds (design 0004 §10). */
+  /** Shown once per failure; a later successful write clears it, so a new failure says why again. */
   notice?: ComposerDraftNotice
 }
 
 type Drafts = Pick<AppApi['drafts'], 'get' | 'set' | 'delete'>
+
+type SendOutcome = 'accepted' | 'refused'
+
+interface SendEvent {
+  outcome: SendOutcome
+  sent: string
+  owner: object
+}
+
+/** One session's in-flight sends and the composers watching them. */
+interface KeyState {
+  pending: Map<symbol, { sent: string; owner: object }>
+  listeners: Set<(event: SendEvent) => void>
+}
 
 function noticeFor(error: unknown): ComposerDraftNotice {
   return error instanceof DataError && error.kind === 'tooLarge'
@@ -25,7 +42,39 @@ function noticeFor(error: unknown): ComposerDraftNotice {
     : DRAFT_NOT_SAVED_MESSAGE
 }
 
-export function createComposerDraft(drafts: Drafts, hostId: HostId, sessionId: string) {
+export interface ComposerDrafts {
+  /** A controller for one open composer; controllers of the same session share its sends. */
+  open(hostId: HostId, sessionId: string): ComposerDraft
+}
+
+export type ComposerDraft = ReturnType<typeof createController>
+
+export function createComposerDrafts(drafts: Drafts): ComposerDrafts {
+  const keys = new Map<string, KeyState>()
+
+  function stateFor(hostId: HostId, sessionId: string): KeyState {
+    const key = JSON.stringify([hostId, sessionId])
+    let state = keys.get(key)
+    if (!state) {
+      state = { pending: new Map(), listeners: new Set() }
+      keys.set(key, state)
+    }
+    return state
+  }
+
+  return {
+    open(hostId, sessionId) {
+      return createController(drafts, hostId, sessionId, stateFor(hostId, sessionId))
+    }
+  }
+}
+
+export function createComposerDraft(drafts: Drafts, hostId: HostId, sessionId: string): ComposerDraft {
+  return createComposerDrafts(drafts).open(hostId, sessionId)
+}
+
+function createController(drafts: Drafts, hostId: HostId, sessionId: string, shared: KeyState) {
+  const owner = {}
   const { getState, setState, subscribe } = createStore<ComposerDraftState>({ text: '' })
   let started = false
   let disposed = false
@@ -42,6 +91,11 @@ export function createComposerDraft(drafts: Drafts, hostId: HostId, sessionId: s
   /** The text being submitted while `prompt.submit` is unanswered. */
   let sending: string | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** Tokens of this controller's sends, by their text, oldest first. */
+  const ownSends = new Map<string, symbol[]>()
+  let unsubscribe: (() => void) | undefined
+  /** A send settled while this composer's load was still unanswered: leave the load alone. */
+  let skipLoad = false
 
   function update(patch: Partial<ComposerDraftState>): void {
     if (disposed) return
@@ -116,38 +170,45 @@ export function createComposerDraft(drafts: Drafts, hostId: HostId, sessionId: s
     }, DRAFT_SAVE_DELAY_MS)
   }
 
-  /** Clears the composer for `prompt.submit` and returns the text submitted. */
-  function beginSend(): string | undefined {
-    if (disposed) return undefined
-    const text = getState().text
-    if (text.trim() === '') return undefined
-    cancel()
-    sending = text
-    dirty = false
-    update({ text: '' })
-    return text
+  function finishSend(sent: string, outcome: SendOutcome): void {
+    const tokens = ownSends.get(sent)
+    const token = tokens?.[0]
+    if (tokens && tokens.length === 1) ownSends.delete(sent)
+    else if (tokens) ownSends.set(sent, tokens.slice(1))
+    if (token !== undefined) shared.pending.delete(token)
+    for (const listener of [...shared.listeners]) listener({ outcome, sent, owner })
   }
 
-  /** The host accepted the prompt: the draft it became is gone. */
-  function accepted(sent: string): void {
-    if (sending === sent) sending = undefined
-    // Text typed while the prompt was in flight is a newer draft and replaces the sent one.
-    if (getState().text !== '') {
-      flush()
+  /** A send from another composer of this session settled. */
+  function onOtherSend(event: SendEvent): void {
+    const text = getState().text
+    if (event.outcome === 'accepted') {
+      if (text === event.sent && savedText === event.sent) {
+        update({ text: '' })
+        savedText = ''
+        dirty = false
+      } else if (!touched) {
+        savedText = ''
+        dirty = false
+      }
+      skipLoad = true
       return
     }
-    cancel()
-    dirty = false
-    void erase()
+    if (text === '') {
+      update({ text: event.sent })
+      savedText = event.sent
+      dirty = false
+    }
+    skipLoad = true
   }
 
-  /** The host refused the prompt: the draft stays, even if it had not been saved yet. */
-  function refused(sent: string): void {
-    if (sending === sent) sending = undefined
-    if (getState().text !== '') return
-    dirty = false
-    if ((savedText === sent && requestedText === undefined) || requestedText === sent) return
-    void write(sent)
+  function listen(): void {
+    if (unsubscribe) return
+    const listener = (event: SendEvent) => {
+      if (event.owner !== owner) onOtherSend(event)
+    }
+    shared.listeners.add(listener)
+    unsubscribe = () => { shared.listeners.delete(listener) }
   }
 
   return {
@@ -156,12 +217,24 @@ export function createComposerDraft(drafts: Drafts, hostId: HostId, sessionId: s
 
     /** Loads the saved draft; fills the composer only if the user has not typed yet. */
     start(): void {
-      if (started || disposed) return
+      if (disposed) disposed = false
+      listen()
+      if (started) return
       started = true
       void drafts.get(hostId, sessionId).then(
         value => {
           if (disposed) return
           const disk = value ?? ''
+          if (skipLoad) {
+            if (!touched) dirty = false
+            return
+          }
+          // A reopened session does not fill from disk while a send of its session is in flight.
+          if (shared.pending.size > 0) {
+            if (lastSettledSeq === 0) savedText = disk
+            if (!touched) dirty = false
+            return
+          }
           if (lastSettledSeq === 0) savedText = disk
           if (!touched) {
             if (getState().text !== disk) update({ text: disk })
@@ -172,6 +245,7 @@ export function createComposerDraft(drafts: Drafts, hostId: HostId, sessionId: s
         },
         () => {
           if (disposed) return
+          if (skipLoad) return
           if (lastSettledSeq === 0) savedText = ''
           if (!touched) dirty = false
         }
@@ -187,12 +261,55 @@ export function createComposerDraft(drafts: Drafts, hostId: HostId, sessionId: s
       flush()
       cancel()
       disposed = true
+      unsubscribe?.()
+      unsubscribe = undefined
     },
 
-    beginSend,
-    accepted,
-    refused
+    /** Clears the composer for `prompt.submit` and returns the text submitted. */
+    beginSend(): string | undefined {
+      if (disposed) return undefined
+      const text = getState().text
+      if (text.trim() === '') return undefined
+      cancel()
+      sending = text
+      dirty = false
+      update({ text: '' })
+      const token = Symbol(text)
+      const tokens = ownSends.get(text) ?? []
+      ownSends.set(text, [...tokens, token])
+      shared.pending.set(token, { sent: text, owner })
+      return text
+    },
+
+    /** The host accepted the prompt: the draft it became is gone. */
+    accepted(sent: string): void {
+      if (sending === sent) sending = undefined
+      finishSend(sent, 'accepted')
+      // Text typed while the prompt was in flight is a newer draft and replaces the sent one.
+      if (getState().text !== '') {
+        flush()
+        return
+      }
+      cancel()
+      dirty = false
+      void erase()
+    },
+
+    /** The host refused the prompt: the draft stays, back in the composer when it is empty. */
+    refused(sent: string): void {
+      if (sending === sent) sending = undefined
+      finishSend(sent, 'refused')
+      if (getState().text !== '') return
+      if (disposed) {
+        dirty = false
+        if ((savedText === sent && requestedText === undefined) || requestedText === sent) return
+        void write(sent)
+        return
+      }
+      const saved = savedText === sent && requestedText === undefined
+      update({ text: sent })
+      dirty = !saved
+      if (!saved) flush()
+    }
   }
 }
-
-export type ComposerDraft = ReturnType<typeof createComposerDraft>

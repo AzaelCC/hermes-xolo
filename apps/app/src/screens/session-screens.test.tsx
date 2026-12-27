@@ -787,10 +787,63 @@ it('deletes a sent draft once the host accepts it, and keeps it when the host re
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(message().props.value).toBe('')
+    expect(message().props.value).toBe('Refused')
     expect(saved.get(key)).toBe('Refused')
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
     expect(saved.get(key)).toBe('Refused')
+    await view.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not restore a sent draft when the session is reopened before the host accepts', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    const fake = fakeAppApi()
+    const saved = storeDrafts(fake.api)
+    const platform = fakePlatform()
+    const page = (sessionId: string) => (
+      <SessionScreen host={testHost} sessionId={sessionId} onSignIn={vi.fn()} onBack={vi.fn()} />
+    )
+    const view = await renderPage(page('stored-1'), fake, platform)
+    answerSession(platform.latest())
+    await act(() => platform.latest().open())
+    await flushPromises()
+    const message = () => screen.getByLabelText('Message')
+    const key = `${testHost.id}/stored-1`
+
+    await fireEvent.changeText(message(), 'Sending')
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(saved.get(key)).toBe('Sending')
+    const admitted = Promise.withResolvers<unknown>()
+    platform.latest().answer('prompt.submit', () => admitted.promise)
+    await fireEvent.press(button('Send'))
+    expect(message().props.value).toBe('')
+
+    // Leave and come back before prompt.submit answers: the sent text must not load back in.
+    await act(() => view.rerender(page('stored-2')))
+    answerSession(platform.latest())
+    await act(() => platform.latest().open())
+    await flushPromises()
+    await act(() => view.rerender(page('stored-1')))
+    answerSession(platform.latest())
+    await act(() => platform.latest().open())
+    await flushPromises()
+    expect(message().props.value).toBe('')
+
+    await act(async () => {
+      admitted.resolve({ admission_id: 'a1' })
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await flushPromises()
+    expect(saved.has(key)).toBe(false)
+    expect(message().props.value).toBe('')
+    await fireEvent.changeText(message(), 'Fresh')
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(saved.get(key)).toBe('Fresh')
     await view.unmount()
   } finally {
     vi.useRealTimers()
