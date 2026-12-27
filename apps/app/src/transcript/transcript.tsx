@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard'
 import type { DOMProps } from 'expo/dom'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, StyleSheet } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
 import { useTheme } from '../design'
 import { cssVariables } from '../design/css-variables'
 import type { SessionState } from '../state/session'
@@ -13,6 +13,7 @@ import { isMessage, messageText, type Message } from './message-actions'
 import { MessageSheet } from './message-sheet'
 import type { ItemId } from './model'
 import { openLink } from './open-link'
+import { useMessageLift } from './use-message-lift'
 
 interface TranscriptProps {
   session: {
@@ -40,12 +41,14 @@ const hostActions = {
   retry: async () => ({ ok: false, message: 'Retry is unavailable.' }),
   edit: async () => ({ ok: false, message: 'Editing is unavailable.' }),
   announce
-} satisfies Omit<TranscriptHost, 'requestReset' | 'showMessageActions'>
+} satisfies Omit<TranscriptHost, 'requestReset' | 'showMessageActions' | 'messageLifted'>
+
+const styles = StyleSheet.create({ fill: { flex: 1, minHeight: 0 } })
 
 const dom: DOMProps = {
   // SDK 58's default DOM WebView does not expose a navigation decision callback.
   useExpoDOMWebView: false,
-  style: StyleSheet.create({ webview: { flex: 1, minHeight: 0 } }).webview
+  style: styles.fill
 }
 
 export const Transcript = memo(function SessionTranscript({ session, connected }: TranscriptProps) {
@@ -75,6 +78,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
     copy(messageText(messageOf(shown.id) ?? shown))
       .catch(() => setSheet({ message: shown, problem: 'Copy failed. Try again.' }))
   }, [messageOf])
+  const lifted = useMessageLift(sheet?.message)
 
   useEffect(() => {
     let frame: number | undefined
@@ -101,19 +105,26 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
   if (feed === undefined) return null
   return (
     <>
-      <TranscriptDom
-        feed={feed}
-        vars={vars}
-        scheme={theme.scheme}
-        native={native}
-        connected={connected}
-        requestReset={requestReset}
-        showMessageActions={showMessageActions}
-        {...hostActions}
-        dom={dom}
-      />
+      {/* Measured, to place the sheet's hole over the message the document draws. */}
+      <View ref={lifted.view} collapsable={false} onLayout={lifted.measure} style={styles.fill}>
+        <TranscriptDom
+          feed={feed}
+          vars={vars}
+          scheme={theme.scheme}
+          native={native}
+          connected={connected}
+          requestReset={requestReset}
+          showMessageActions={showMessageActions}
+          lift={lifted.lift}
+          messageLifted={lifted.messageLifted}
+          {...hostActions}
+          dom={dom}
+        />
+      </View>
       <MessageSheet
         message={sheet?.message}
+        spotlight={lifted.spotlight}
+        onPanelTop={lifted.setPanelTop}
         problem={sheet?.problem}
         onCopy={copyMessage}
         onClose={() => setSheet(undefined)}

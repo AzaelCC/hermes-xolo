@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native'
-import { AccessibilityInfo, Dimensions, Platform, Text, useColorScheme } from 'react-native'
+import { AccessibilityInfo, Dimensions, Platform, useColorScheme, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ActionSheet, type ActionItem } from './index'
 import {
   asPlatform, fakeTrigger, fingerDown, fingerUp, keyDown, modalOf, panelOf, scrimOf, styleOf, withRole
 } from './overlay-test-support'
+import type { ViewRef } from './focus'
 import { ThemeProvider } from './theme'
 import { colorRoles } from './tokens'
 
@@ -14,7 +15,7 @@ vi.mock('react-native-svg', async () => {
   return {
     default: (props: React.ComponentProps<typeof View>) => <View testID="glyph" {...props} />,
     Circle: () => null,
-    Path: () => null
+    Path: View
   }
 })
 
@@ -86,19 +87,33 @@ it.each([['ios', 44], ['android', 48]] as const)('opens a %s phone’s sheet wit
   expect(glyphs.every(glyph => glyph.props.height === 20)).toBe(true)
 })
 
-it.each([['a sheet', 390], ['a dialog', 800]])('lifts a preview above the scrim of %s, outside its panel', async (_, width) => {
+it.each([['a sheet', 390], ['a dialog', 800]])('leaves a hole in the scrim of %s where it is told to', async (_, width) => {
   asPlatform('ios')
   setWindow(width)
   const onClose = vi.fn()
-  await render(sheet({ preview: <Text>The message</Text>, onClose }))
-
-  const lifted = screen.getByText('The message')
+  const onPanelTop = vi.fn()
+  vi.spyOn(View.prototype as unknown as ViewRef, 'measureInWindow').mockImplementation(callback => {
+    callback(0, 20, width, 824)
+  })
+  const spotlight = { x: 16, y: 120, width: 200, height: 60, radius: 18 }
+  await render(sheet({ spotlight, onPanelTop, onClose }))
   const heading = screen.getByRole('header', { name: title })
-  // The same modal, so over the scrim; not inside the panel.
-  expect(modalOf(lifted)).toBe(modalOf(heading))
-  expect(within(panelOf(heading)).queryByText('The message')).toBeNull()
-  // Beside it is still the way out.
-  await userEvent.setup().press(screen.getByTestId('beside-above', { includeHiddenElements: true }))
+  const layout = (y: number) => ({ nativeEvent: { layout: { x: 0, y, width, height: 300 } }, persist() {} })
+
+  // The layer and its panel are measured as they are laid out.
+  const root = modalOf(heading)
+  for (const view of root.queryAll(node => typeof node.props.onLayout === 'function')) {
+    await fireEvent(view, 'layout', layout(500))
+  }
+
+  // In the window's coordinates, as the spotlight is.
+  expect(onPanelTop).toHaveBeenLastCalledWith(520)
+  expect(screen.getByTestId('spotlight', { includeHiddenElements: true })).toHaveStyle({
+    left: 16, top: 100, width: 200, height: 60, borderRadius: 18
+  })
+  expect(screen.getByTestId('scrim-hole', { includeHiddenElements: true })).toHaveProp('fillRule', 'evenodd')
+  // A press anywhere off the panel, the lit part with it, is still the way out.
+  await fireEvent.press(scrimOf(heading))
   expect(onClose).toHaveBeenCalledOnce()
 })
 

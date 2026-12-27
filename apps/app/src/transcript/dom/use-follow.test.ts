@@ -46,8 +46,9 @@ async function mount({ reduceMotion = false, onMoved }: { reduceMotion?: boolean
   list._willUpdate()
   list.getTotalSize()
   const ref = { current: view as unknown as HTMLDivElement }
+  let paused = false
   const hook = await renderHook(
-    ({ items: next }: { items: TranscriptItem[] }) => useFollow(ref, list, next, open, onMoved),
+    ({ items: next }: { items: TranscriptItem[] }) => useFollow(ref, list, next, open, onMoved, paused),
     { initialProps: { items } }
   )
   const scrolled = () => act(async () => {
@@ -66,6 +67,10 @@ async function mount({ reduceMotion = false, onMoved }: { reduceMotion?: boolean
     async resize(index: number, height: number) {
       await act(async () => { list.resizeItem(index, height) })
       await hook.rerender({ items: [...items] })
+    },
+    async pause(next: boolean) {
+      paused = next
+      await hook.rerender({ items })
     },
     async append(item: TranscriptItem) {
       items = [...items, item]
@@ -133,6 +138,16 @@ it('does not move under a finger, and catches up when it lifts', async () => {
   await test.resize(19, 300)
   expect(test.view.scrollTop).toBe(before)
   await act(async () => { test.hook.result.current.handlers.onTouchEnd({ touches: [] }) })
+  expect(test.view.scrollTop).toBe(test.bottom())
+})
+
+it('does not follow output while a sheet is open, and catches up when it closes', async () => {
+  const test = await mount()
+  const before = test.view.scrollTop
+  await test.pause(true)
+  await test.resize(19, 300)
+  expect(test.view.scrollTop).toBe(before)
+  await test.pause(false)
   expect(test.view.scrollTop).toBe(test.bottom())
 })
 

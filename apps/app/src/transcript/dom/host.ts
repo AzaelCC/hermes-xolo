@@ -1,5 +1,6 @@
 import type { ActionResult } from '../actions'
 import type { ItemId } from '../model'
+import type { LiftRect } from './lift'
 
 export type HostFileRef =
   | { kind: 'path'; path: string; purpose: 'image' | 'file' | 'preview' }
@@ -24,6 +25,8 @@ export interface TranscriptHost {
   handOffFile(ref: HostFileRef, mode: 'open' | 'save'): Promise<void>
   openViewer(view: ViewerContent): Promise<void>
   showMessageActions(itemId: ItemId): Promise<void>
+  /** Where the message being lifted shows now, from the transcript's top left; null if it does not. */
+  messageLifted(itemId: ItemId, rect: LiftRect | null): Promise<void>
   retry(turnId: ItemId): Promise<ActionResult>
   edit(userItemId: ItemId, text: string): Promise<ActionResult>
   announce(text: string): Promise<void>

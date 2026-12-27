@@ -1,8 +1,8 @@
-import { useId, type ReactNode, type RefObject } from 'react'
+import { useId, type RefObject } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { ActionRow, type ActionItem } from './ActionRow'
 import type { ViewRef } from './focus'
-import { Overlay, usePresentation } from './Overlay'
+import { Overlay, usePresentation, type Spotlight } from './Overlay'
 import { useStyles, useTheme, type Theme } from './theme'
 
 /** From this text scale up, the title may take three lines: cut to one it would hide which session this is. */
@@ -16,8 +16,10 @@ interface ActionSheetProps {
   /** Why some items are disabled: under the title, and read out as each disabled item's hint. */
   reason?: string
   items: readonly ActionItem[]
-  /** The thing itself, lifted above the scrim: design 0005 §7.1's message. */
-  preview?: ReactNode
+  /** The thing itself, left lit where it is: design 0005 §7.1's message. */
+  spotlight?: Spotlight
+  /** Where the sheet's top edge comes to rest, so the caller can keep that thing clear of it. */
+  onPanelTop?(y: number): void
   /** The title only says which thing this is, so it is small and quiet, with no line under it. */
   quietTitle?: boolean
   /** What had focus when the sheet opened, so a screen reader lands back on it. */
@@ -29,7 +31,7 @@ interface ActionSheetProps {
  * Design 0004 §12.2's action sheet: a row's actions on a phone, as a bottom sheet; a dialog on a
  * tablet and on desktop. Choosing an item closes the sheet and runs the item.
  */
-export function ActionSheet({ visible, title, caption, reason, items, preview, quietTitle, returnFocusTo, onClose }: ActionSheetProps) {
+export function ActionSheet({ visible, title, caption, reason, items, spotlight, onPanelTop, quietTitle, returnFocusTo, onClose }: ActionSheetProps) {
   const styles = useStyles(makeStyles)
   const { fontScale } = useTheme()
   const titleId = useId()
@@ -41,7 +43,8 @@ export function ActionSheet({ visible, title, caption, reason, items, preview, q
       labelledBy={titleId}
       returnFocusTo={returnFocusTo}
       onRequestClose={onClose}
-      above={preview}
+      spotlight={spotlight}
+      onPanelTop={onPanelTop}
     >
       <View style={[styles.header, quietTitle && styles.quietHeader]}>
         <Text nativeID={titleId} accessibilityRole="header" numberOfLines={fontScale > largeText ? 3 : 1} style={quietTitle ? styles.quietTitle : styles.title}>{title}</Text>

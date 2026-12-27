@@ -1,8 +1,10 @@
-import { useContext, useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
-  Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View
+  Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View,
+  type LayoutChangeEvent
 } from 'react-native'
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
+import Svg, { Path } from 'react-native-svg'
 import { useDragToDismiss } from './drag-to-dismiss'
 import { useReturnFocus, type ViewRef } from './focus'
 import { ModalLayer } from './ModalLayer'
@@ -15,6 +17,15 @@ export function usePresentation(): Presentation {
   const { desktop, layout } = useTheme()
   const { width } = useWindowDimensions()
   return desktop || width >= layout.wideBreakpoint ? 'dialog' : 'sheet'
+}
+
+/** A part of the screen the scrim leaves lit, in window coordinates. */
+export interface Spotlight {
+  x: number
+  y: number
+  width: number
+  height: number
+  radius: number
 }
 
 interface OverlayProps {
@@ -30,11 +41,10 @@ interface OverlayProps {
   returnFocusTo?: RefObject<ViewRef | null>
   /** Pinned under what scrolls, so a dialog's actions stay in reach at the largest text size. */
   footer?: ReactNode
-  /**
-   * Shown on the scrim over the panel, above what dims the screen: what the panel is about. It takes
-   * the height the panel leaves, and scrolls in it.
-   */
-  above?: ReactNode
+  /** What the panel is about, left where it is and lit: design 0005 §7.1's message. */
+  spotlight?: Spotlight
+  /** Where the panel's top edge comes to rest, in window coordinates. */
+  onPanelTop?(y: number): void
   children: ReactNode
 }
 
@@ -52,7 +62,7 @@ export function Overlay({ visible, returnFocusTo, onRequestClose, ...surface }: 
 }
 
 function Surface({
-  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, above, children
+  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, spotlight, onPanelTop, children
 }: Omit<OverlayProps, 'visible' | 'returnFocusTo'>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
@@ -62,15 +72,19 @@ function Surface({
   const sheet = presentation === 'sheet'
   const drag = useDragToDismiss(onRequestClose, theme.motion.fast)
   const maxHeight = height - (insets?.top ?? 0) - theme.space.xxl
+  const [panelY, setPanelY] = useState<number>()
 
   // The web's accessibility tree gets the dialog; a phone's screen reader reads the header instead.
   const semantics = theme.desktop ? {
     role, 'aria-modal': true, 'aria-labelledby': labelledBy, 'aria-describedby': describedBy
   } : { accessibilityRole: role === 'alertdialog' ? 'alert' as const : undefined }
 
+  const panelAt = (event: LayoutChangeEvent) => setPanelY(event.nativeEvent.layout.y)
   const panel = (
     <Animated.View
       {...semantics}
+      // A sheet's panel sits in the view a drag moves, which is what says where it is.
+      onLayout={sheet ? undefined : panelAt}
       onAccessibilityEscape={onRequestClose}
       onKeyDown={event => {
         // For a hardware keyboard on native. On the web the layer's capture-phase listener has closed
@@ -97,32 +111,61 @@ function Surface({
     </Animated.View>
   )
 
+  // Where this layer and its panel are. A spotlight is given, and the panel's top reported, in the
+  // window's coordinates, which the caller shares with what it measured outside the layer.
+  const layer = useRef<ViewRef>(null)
+  const [frame, setFrame] = useState<{ x: number; y: number; width: number; height: number }>()
+  const measure = () => layer.current?.measureInWindow((x, y, w, h) => setFrame({ x, y, width: w, height: h }))
+  const report = useRef(onPanelTop)
+  report.current = onPanelTop
+  const top = frame === undefined || panelY === undefined ? undefined : frame.y + panelY
+  useEffect(() => {
+    if (top !== undefined) report.current?.(top)
+  }, [top])
+
+  const hole = spotlight && frame && {
+    ...spotlight, x: spotlight.x - frame.x, y: spotlight.y - frame.y
+  }
+
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.root, sheet ? styles.sheetRoot : styles.dialogRoot]}>
-      <Animated.View style={[styles.scrim, { opacity: reveal }]}>
+      <View ref={layer} collapsable={false} onLayout={measure} pointerEvents="none" style={StyleSheet.absoluteFill} />
+      <Animated.View style={[styles.scrim, hole && styles.scrimAroundHole, { opacity: reveal }]}>
+        {hole && frame && (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Svg width={frame.width} height={frame.height}>
+              <Path testID="scrim-hole" d={around(frame.width, frame.height, hole)} fill={theme.colors.scrim} fillRule="evenodd" />
+            </Svg>
+            <View
+              testID="spotlight"
+              style={[styles.spotlight, {
+                left: hole.x, top: hole.y, width: hole.width, height: hole.height, borderRadius: hole.radius
+              }]}
+            />
+          </View>
+        )}
         <Pressable accessible={false} tabIndex={-1} onPress={onRequestClose} style={StyleSheet.absoluteFill} />
       </Animated.View>
-      {!!above && (
-        // Box-none: a press beside it still reaches the scrim.
-        <Animated.View
-          pointerEvents="box-none"
-          style={[styles.above, sheet ? { marginTop: insets?.top ?? 0 } : styles.aboveDialog, { opacity: reveal }]}
-        >
-          <ScrollView bounces={false} style={styles.aboveScroll} contentContainerStyle={styles.aboveContent}>
-            {/* The scroller covers the scrim here, so beside what it holds it dismisses as the scrim does. */}
-            <Pressable
-              testID="beside-above" accessible={false} tabIndex={-1} onPress={onRequestClose}
-              style={StyleSheet.absoluteFill}
-            />
-            {above}
-          </ScrollView>
-        </Animated.View>
-      )}
       {sheet ? (
-        <Animated.View style={[styles.sheetDrag, { transform: [{ translateY: drag.offset }] }]}>{panel}</Animated.View>
+        <Animated.View
+          onLayout={panelAt}
+          style={[styles.sheetDrag, { transform: [{ translateY: drag.offset }] }]}
+        >
+          {panel}
+        </Animated.View>
       ) : panel}
     </KeyboardAvoidingView>
   )
+}
+
+/** A path over the whole layer and round the hole; filled even-odd, it leaves the hole clear. */
+function around(width: number, height: number, hole: Spotlight): string {
+  const { x, y, width: w, height: h } = hole
+  const r = Math.min(hole.radius, w / 2, h / 2)
+  const arc = (toX: number, toY: number) => `A${r} ${r} 0 0 1 ${toX} ${toY}`
+  return `M0 0H${width}V${height}H0Z` +
+    `M${x + r} ${y}H${x + w - r}${arc(x + w, y + r)}V${y + h - r}${arc(x + w - r, y + h)}` +
+    `H${x + r}${arc(x, y + h - r)}V${y + r}${arc(x + r, y)}Z`
 }
 
 /** 0 to 1 over `duration`, once, as the layer opens. Zero under reduce motion. */
@@ -160,10 +203,9 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   scroll: { margin: -t.space.xs, flexShrink: 1 },
   content: { padding: t.space.xs },
   sheetDrag: { width: '100%' },
-  above: { width: '100%', flexShrink: 1, minHeight: 0, justifyContent: 'flex-end' },
-  aboveDialog: { maxWidth: 440, marginBottom: t.space.md },
-  aboveScroll: { flexGrow: 0, flexShrink: 1 },
-  aboveContent: { padding: t.space.lg },
+  // The scrim is then drawn round the hole.
+  scrimAroundHole: { backgroundColor: 'transparent' },
+  spotlight: { position: 'absolute', boxShadow: t.elevation.overlay },
   // The grabber is a small mark; the strip around it is what a thumb can take hold of.
   handle: { alignItems: 'center', justifyContent: 'center', minHeight: t.space.xl + t.space.xs, marginTop: -t.space.sm, marginBottom: -t.space.xs },
   grabber: { width: 36, height: 5, borderRadius: t.radius.full, backgroundColor: t.colors.borderQuiet }

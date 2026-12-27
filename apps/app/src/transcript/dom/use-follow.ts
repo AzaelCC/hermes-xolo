@@ -14,7 +14,9 @@ export function useFollow(
   items: readonly TranscriptItem[],
   open: OpenStore,
   /** The view moved other than by following new output. */
-  onMoved?: () => void
+  onMoved?: () => void,
+  /** A sheet is open about one of the messages, which must stay where it is. */
+  paused = false
 ) {
   const [follower] = useState(createFollower)
   const [away, setAway] = useState(false)
@@ -26,9 +28,12 @@ export function useFollow(
     change(view)
     // While following, the view is pinned to the end here, so the list must not correct it too.
     // Otherwise the list's own rule holds it still when rows above it re-measure.
-    list.shouldAdjustScrollPositionOnItemSizeChange = follower.following ? never : undefined
+    list.shouldAdjustScrollPositionOnItemSizeChange = follower.following && !follower.paused ? never : undefined
     setAway(follower.away(view))
   }, [follower, list, scroller])
+
+  // Before the effect below, which would otherwise pin the view as the sheet opens.
+  useLayoutEffect(() => apply(view => follower.pause(paused, view)), [apply, follower, paused])
 
   // Every change of the list's size renders this component, so this runs before it is painted.
   useLayoutEffect(() => {

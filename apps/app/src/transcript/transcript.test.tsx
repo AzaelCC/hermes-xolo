@@ -1,7 +1,8 @@
-import { act, render, screen, userEvent } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import { setStringAsync } from 'expo-clipboard'
-import { Platform } from 'react-native'
+import { Platform, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { ViewRef } from '../design/focus'
 import { ThemeProvider } from '../design/theme'
 import type { SessionState } from '../state/session'
 import type { TranscriptDomProps } from './dom/transcript-dom'
@@ -18,8 +19,8 @@ vi.mock('./dom/transcript-dom', () => ({
 }))
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn(async () => {}) }))
 vi.mock('react-native-svg', async () => {
-  const { View } = await import('react-native')
-  return { default: View, Circle: () => null, Path: () => null }
+  const svg = await import('react-native')
+  return { default: svg.View, Circle: () => null, Path: svg.View }
 })
 
 const originalPlatform = Platform.OS
@@ -49,7 +50,14 @@ async function mount() {
   await render(<ThemeProvider><Transcript session={session} connected /></ThemeProvider>)
   await act(async () => { await vi.advanceTimersByTimeAsync(100) })
   const show = (id: unknown) => act(async () => { await dom.props!.showMessageActions(id as string) })
-  return { show, user: userEvent.setup({ advanceTimers: async ms => { await vi.advanceTimersByTimeAsync(ms) } }) }
+  /** Lays out the document's view and the sheet's layer, with the sheet's top at `top`. */
+  const layOut = async (top: number) => {
+    const event = { nativeEvent: { layout: { x: 0, y: top, width: 390, height: 300 } }, persist() {} }
+    for (const view of screen.container.queryAll(node => typeof node.props.onLayout === 'function')) {
+      await fireEvent(view, 'layout', event)
+    }
+  }
+  return { show, layOut, user: userEvent.setup({ advanceTimers: async ms => { await vi.advanceTimersByTimeAsync(ms) } }) }
 }
 
 it.each([
@@ -64,11 +72,35 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull()
 })
 
-it('lifts the message over the sheet as words, selectable', async () => {
+it('tells the document how much room the sheet leaves, and lights the message where it says it is', async () => {
+  vi.spyOn(View.prototype as unknown as ViewRef, 'measureInWindow').mockImplementation(callback => {
+    // The layer of the sheet starts at the window's top; the transcript starts under the header.
+    callback(0, 0, 390, 844)
+  })
   const test = await mount()
+  expect(dom.props!.lift).toBeUndefined()
   await test.show('u:1/turn/0')
-  expect(screen.getByText('It passed.')).toHaveProp('selectable', true)
-  expect(screen.queryByText('Hmm.')).toBeNull()
+  // Nothing is drawn again: the sheet holds only its title and actions.
+  expect(screen.queryByText(/passed/)).toBeNull()
+
+  await test.layOut(500)
+  expect(dom.props!.lift).toEqual({ id: 'u:1/turn/0', bottom: 500 - 12 })
+  await act(async () => {
+    await dom.props!.messageLifted('u:1/turn/0', { x: 8, y: 40, width: 300, height: 90 })
+  })
+  expect(screen.getByTestId('spotlight', { includeHiddenElements: true })).toHaveStyle({
+    left: 8, top: 40, width: 300, height: 90
+  })
+
+  // What the WebView says is checked, and a report about another message is not this one's.
+  for (const [id, rect] of [['u:1', { x: 0, y: 0, width: 1, height: 1 }],
+    ['u:1/turn/0', { x: 'a', y: 0, width: 1, height: 1 }], ['u:1/turn/0', null]] as const) {
+    await act(async () => { await dom.props!.messageLifted(id, rect as never) })
+    expect(screen.queryByTestId('spotlight', { includeHiddenElements: true })).toBeNull()
+  }
+
+  await test.user.press(screen.getByRole('button', { name: 'Copy' }))
+  expect(dom.props!.lift).toBeUndefined()
 })
 
 it('brings the sheet back and says so when the copy fails', async () => {

@@ -22,6 +22,7 @@ export function createFollower() {
   let lastTop = 0
   let touching = false
   let jumping = false
+  let paused = false
   /** The content height when the user opened or closed a row, until that changes it. */
   let held: number | undefined
 
@@ -42,11 +43,18 @@ export function createFollower() {
       held = undefined
       following = atBottom(view)
     }
-    if (following && !touching && !jumping) pin(view)
+    if (following && !touching && !jumping && !paused) pin(view)
   }
 
   return {
     get following() { return following },
+    get paused() { return paused },
+    /** A sheet is open over the list: output is not followed until it closes. */
+    pause(on: boolean, view: ScrollView): void {
+      if (paused === on) return
+      paused = on
+      if (!on) update(view)
+    },
     /** Whether Jump to latest shows: the user is away from the bottom. */
     away: (view: ScrollView) => !following && !atBottom(view),
     update,
