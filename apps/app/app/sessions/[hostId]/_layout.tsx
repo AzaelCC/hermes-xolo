@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
+import { Stack, useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useEffect } from 'react'
 import { useWindowDimensions } from 'react-native'
 import { useTheme } from '../../../src/design'
@@ -12,6 +12,7 @@ export default function HostSessionsLayout() {
   const wide = width >= useTheme().layout.wideBreakpoint
   const router = useRouter()
   const navigation = useNavigation()
+  const focused = useIsFocused()
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
   const host = useHost(hostId)
   const savedHostId = host?.id
@@ -29,6 +30,7 @@ export default function HostSessionsLayout() {
         <SessionsSidebar
           key={host.id}
           host={host}
+          focused={focused}
           onOpen={sessionId => {
             // Creation can finish after the user switches sessions or leaves this host.
             if (!navigation.isFocused()) return

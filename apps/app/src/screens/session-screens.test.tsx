@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { DataError } from '@xolo/data'
+import { HermesError } from '@xolo/hermes-client/host'
 import { useEffect, type ReactElement } from 'react'
 import { Dimensions, Platform, Text, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -18,7 +19,9 @@ import { SessionsScreen, SessionsSidebar } from './sessions'
 
 const navigation = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn(), dismissTo: vi.fn() },
-  sessionId: undefined as string | undefined
+  sessionId: undefined as string | undefined,
+  /** Something is pushed over the sessions. */
+  covered: false
 }))
 
 const bridge = vi.hoisted(() => ({ deliver: vi.fn<(feed: TranscriptFeed) => void>() }))
@@ -52,6 +55,7 @@ vi.mock('expo-router', () => ({
     </>
   ),
   useRouter: () => navigation.router,
+  useIsFocused: () => !navigation.covered,
   useLocalSearchParams: () => ({ hostId: testHost.id, sessionId: navigation.sessionId }),
   useNavigation: () => ({
     isFocused: () => true,
@@ -71,6 +75,7 @@ afterEach(async () => {
   Object.assign(Platform, { OS: originalPlatform })
   await act(() => Dimensions.set(originalDimensions))
   navigation.sessionId = undefined
+  navigation.covered = false
   vi.clearAllMocks()
 })
 
@@ -97,7 +102,7 @@ it('lists the sessions, creates one and offers sign-in when the connection needs
   const onOpen = vi.fn()
   const onSignIn = vi.fn()
   const { platform } = await mount(
-    <SessionsScreen host={testHost} onOpen={onOpen} onSignIn={onSignIn} onEditHost={vi.fn()} onBack={vi.fn()} />
+    <SessionsScreen focused host={testHost} onOpen={onOpen} onSignIn={onSignIn} onEditHost={vi.fn()} onBack={vi.fn()} />
   )
   const fake = platform.latest()
   expect(screen.getByText('Connecting…')).toBeOnTheScreen()
@@ -143,7 +148,7 @@ it.each([
   ['the sidebar', SessionsSidebar]
 ])('pages %s as it scrolls, with Retry after a failed page', async (_name, List) => {
   const { platform } = await mount(
-    <List host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+    <List focused host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
   )
   const fake = platform.latest()
   expect(screen.getByLabelText('Loading sessions…')).toBeOnTheScreen()
@@ -172,7 +177,7 @@ it('says a header value is missing on the sessions screen and offers Edit host',
   const ui = (host: typeof testHost) => (
     <ThemeProvider>
       <StoresProvider api={fake.api} platform={platform.platform}>
-        <SessionsScreen host={host} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={onEditHost} onBack={vi.fn()} />
+        <SessionsScreen focused host={host} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={onEditHost} onBack={vi.fn()} />
       </StoresProvider>
     </ThemeProvider>
   )
@@ -448,7 +453,7 @@ it('keeps the gateway open through resizing the list with a session creation in 
 
 it('says when the list is loading, empty, stale or could not grow', async () => {
   const { platform } = await mount(
-    <SessionsScreen host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+    <SessionsScreen focused host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
   )
   const fake = platform.latest()
   expect(screen.getByLabelText('Loading sessions…')).toBeOnTheScreen()
@@ -496,6 +501,79 @@ it('groups the sidebar by day and keeps the connection and its actions there', a
   expect(navigation.router.push).toHaveBeenLastCalledWith({ pathname: '/sign-in/[hostId]', params: { hostId: testHost.id } })
 })
 
+/** The archived route's answer, or its refusal. */
+const archivedRows = [
+  { id: 'a1', title: 'Photo backup', preview: 'Every night', last_active: Date.now() / 1000, archived: true },
+  { id: 'a2', title: 'Old laptop', last_active: 1, archived: true }
+]
+
+it.each([
+  ['the phone list', SessionsScreen, 1],
+  ['the sidebar', SessionsSidebar, 1280]
+] as const)('switches %s between the sessions and the archived ones', async (_name, Sessions, width) => {
+  await act(() => setWidth(width))
+  const onOpen = vi.fn()
+  const { platform, host } = await mount(
+    <Sessions focused host={testHost} onOpen={onOpen} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+  )
+  host.request.mockResolvedValue({ sessions: archivedRows })
+  const fake = platform.latest()
+  fake.answer('session.list', () => ({ sessions: [{ id: 's1', title: 'Counting', last_active_at: 1 }] }))
+  await act(() => fake.open())
+  expect(await screen.findByText('Counting')).toBeOnTheScreen()
+  expect(screen.queryByText('Photo backup')).toBeNull()
+  expect(screen.getByRole('tab', { name: 'Sessions', selected: true })).toBeOnTheScreen()
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }))
+  expect(screen.getByRole('tab', { name: 'Archived', selected: true })).toBeOnTheScreen()
+  expect(screen.queryByText('Counting')).toBeNull()
+  // The archived list is not grouped by day.
+  expect(screen.queryByRole('header', { name: 'Today' })).toBeNull()
+  expect(screen.queryByRole('header', { name: 'Earlier' })).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: /^Old laptop/ }))
+  expect(onOpen).toHaveBeenLastCalledWith('a2')
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Sessions' }))
+  expect(screen.getByText('Counting')).toBeOnTheScreen()
+  expect(screen.queryByText('Old laptop')).toBeNull()
+})
+
+it.each([
+  ['an empty archive', () => Promise.resolve({ sessions: [] }), 'No archived sessions.'],
+  ['a host without the route', () => Promise.reject(new HermesError({ kind: 'unexpected', status: 404 })),
+    'Test host doesn’t list archived sessions.']
+] as const)('says so for %s, on the phone list and the sidebar', async (_name, answer, message) => {
+  for (const [Sessions, width] of [[SessionsScreen, 390], [SessionsSidebar, 1280]] as const) {
+    await act(() => setWidth(width))
+    const { platform, host, view } = await mount(
+      <Sessions focused host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+    )
+    host.request.mockImplementation(answer)
+    const fake = platform.latest()
+    fake.answer('session.list', () => ({ sessions: [{ id: 's1', title: 'Counting' }] }))
+    await act(() => fake.open())
+    await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }))
+    expect(await screen.findByText(message)).toBeOnTheScreen()
+    expect(screen.queryByLabelText('Loading sessions…')).toBeNull()
+    expect(screen.queryByText('Xolo could not refresh the sessions.')).toBeNull()
+    await view.unmount()
+  }
+})
+
+it('keeps a failed refresh of one list off the other', async () => {
+  const { platform, host } = await mount(
+    <SessionsScreen focused host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+  )
+  host.request.mockRejectedValue(new HermesError({ kind: 'server', status: 500 }))
+  const fake = platform.latest()
+  fake.answer('session.list', () => ({ sessions: [] }))
+  await act(() => fake.open())
+  expect(await screen.findByText('No sessions yet.')).toBeOnTheScreen()
+  expect(screen.queryByText('Xolo could not refresh the sessions.')).toBeNull()
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }))
+  expect(screen.getByText('Xolo could not refresh the sessions.')).toBeOnTheScreen()
+})
+
 it('keeps the composer shut until the session loads, and a draft through a lost connection', async () => {
   const onBack = vi.fn()
   const { platform } = await mount(
@@ -525,4 +603,34 @@ it('keeps the composer shut until the session loads, and a draft through a lost 
 
   await fireEvent.press(button('Back to sessions'))
   expect(onBack).toHaveBeenCalledOnce()
+})
+
+it.each([
+  ['the phone list', 767],
+  ['the sidebar', 1280]
+])('shows the host’s live states in %s, and asks only while it is on screen', async (_name, width) => {
+  await act(() => setWidth(width))
+  const { platform, view } = await mount(<HostSessionsLayout />)
+  const fake = platform.latest()
+  fake.answer('session.list', () => ({ sessions: [
+    { id: 'busy', title: 'Busy session' }, { id: 'asks', title: 'Asking session' }
+  ] }))
+  fake.answer('session.active_list', () => ({ sessions: [
+    { id: 'busy', session_key: 'busy', status: 'working' }, { id: 'asks', session_key: 'asks', status: 'waiting' }
+  ] }))
+  await act(() => fake.open())
+
+  expect(await screen.findByRole('button', { name: 'Busy session, running' })).toBeOnTheScreen()
+  expect(button('Asking session, needs your answer')).toBeOnTheScreen()
+
+  const polls = () => fake.request.mock.calls.filter(([method]) => method === 'session.active_list').length
+  const asked = polls()
+  navigation.covered = true
+  await view.rerender(<HostSessionsLayout />)
+  expect(screen.queryByText('Running')).toBeNull()
+  expect(polls()).toBe(asked)
+  navigation.covered = false
+  await view.rerender(<HostSessionsLayout />)
+  expect(await screen.findByText('Running')).toBeOnTheScreen()
+  expect(polls()).toBe(asked + 1)
 })

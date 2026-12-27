@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { watchDesktopLifecycle } from './lifecycle'
 
 const navigator = (onLine = true) => ({ navigator: { onLine } })
-const lifecycle = () => ({ wake: vi.fn(), network: vi.fn() })
+const lifecycle = () => ({ wake: vi.fn(), network: vi.fn(), shown: vi.fn() })
 
 it('wakes on resume from sleep, online and the window shown again, until stopped', () => {
   const events = lifecycle()
@@ -28,6 +28,8 @@ it('wakes on resume from sleep, online and the window shown again, until stopped
   window.dispatchEvent(new Event('offline'))
   expect(events.network).toHaveBeenLastCalledWith(false)
   expect(events.wake).toHaveBeenCalledTimes(3)
+
+  expect(events.shown.mock.calls).toEqual([[false], [false], [true]])
 
   stop()
   expect(offResume).toHaveBeenCalledOnce()

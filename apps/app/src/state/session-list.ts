@@ -1,48 +1,49 @@
-// Design 0002 §5.2 and design 0004 §4: a host's sessions, from the cache first, then from
-// `session.list` once the connection is open, a page at a time to the oldest one. The first rows
-// are cached for the next start.
-import type { AppApi, SessionListDocument, SessionRow } from '@xolo/data'
-import type { HostId } from '@xolo/hermes-client/host'
+// Design 0002 §5.2 and design 0004 §4: a host's sessions and its archived ones. Each list shows the
+// cache first, then the host's once the connection is open, a page at a time to the oldest one: the
+// main list from `session.list`, the archived one from the host's REST route (§4.5). Their first
+// rows are cached for the next start.
+import type { AppApi, CachedRow, SessionRow } from '@xolo/data'
+import { HermesError, type HostId } from '@xolo/hermes-client/host'
 import type { ConnectionsStore } from './connections'
 import { isNotConnected, type Gateway } from './gateway'
-import { compareRows, readSessionList } from './session-row'
+import {
+  createPagedRows, IDLE_ROWS, mergeRows, type PagedRows, type PagedRowsState, type PageSource
+} from './paged-rows'
+import { compareRows, readSessionList, sessionRowFrom } from './session-row'
 import { createStore } from './store'
 import { readSessionAnswer } from '../transcript/answer'
 import { isRecord } from '../transcript/guards'
 
-export interface SessionListState {
+export { LOAD_AHEAD_ROWS } from './paged-rows'
+
+/** The two sides of the *Sessions | Archived* switch. */
+export type SessionView = 'sessions' | 'archived'
+
+/** The main list's fields are at the top; the archived list has its own set. */
+export interface SessionListState extends PagedRowsState {
   hostId?: HostId
-  /** Undefined until the cache or the host answered. */
-  rows?: SessionRow[]
-  source?: 'cache' | 'host'
-  refreshing: boolean
-  /** The last refresh failed; the rows shown, if any, are older. */
-  failed: boolean
-  loadingMore: boolean
-  /** The next page failed; `retryMore` asks again. */
-  moreFailed: boolean
+  archived: PagedRowsState
 }
 
 export const SESSION_PAGE_SIZE = 50
 /** The host's largest page. The stored feed leaves out sessions open on the host; this has them. */
 export const SESSION_LIVE_LIMIT = 200
-/** The next page is asked for once a row this close to the end is on screen (design 0004 §4.3). */
-export const LOAD_AHEAD_ROWS = 10
 /** Design 0004 §4.7. */
 export const CACHED_ROWS = 100
 
-const IDLE = { refreshing: false, failed: false, loadingMore: false, moreFailed: false }
+const IDLE: SessionListState = { ...IDLE_ROWS, archived: IDLE_ROWS }
 
 const nextCursor = (answer: unknown): string | null =>
   isRecord(answer) && typeof answer.next_cursor === 'string' && answer.next_cursor ? answer.next_cursor : null
 
-/** One row per id, the earlier argument winning, in list order. */
-function merge(...lists: SessionRow[][]): SessionRow[] {
-  const byId = new Map<string, SessionRow>()
-  for (const list of lists) {
-    for (const row of list) if (!byId.has(row.sessionId)) byId.set(row.sessionId, row)
-  }
-  return [...byId.values()].sort(compareRows)
+const withTitleFlag = (row: CachedRow): SessionRow => ({ ...row, untitled: row.untitled ?? false })
+
+/** The host shown, and its two lists. A new one for every show(), so late answers find it gone. */
+interface Shown {
+  hostId: HostId
+  profile?: string
+  sessions: PagedRows
+  archived: PagedRows
 }
 
 export function createSessionListStore(
@@ -52,255 +53,207 @@ export function createSessionListStore(
 ) {
   const { getState, setState, subscribe } = createStore<SessionListState>(IDLE)
   const now = options.now ?? Date.now
-  /** Bumped by every show(): answers for an earlier one are dropped. */
-  let generation = 0
-  /** Bumped by every show() and reload: a page asked for before it would append stale rows. */
-  let pages = 0
-  /** A refresh was asked for while the connection was not open. */
-  let wanted = false
-  let inFlight: Promise<void> | undefined
-  let profile: string | undefined
-  /** Where the stored feed goes on; null at its end, and before the host first answered. */
-  let cursor: string | null = null
-  /**
-   * The oldest row the pages read since the last reload reach. Rows after it are from before that
-   * reload and stay until a page covers them again (design 0004 §4.4).
-   */
-  let covered: SessionRow | undefined
-  /** The open sessions of the last reload, which the stored feed may not list. */
-  let liveIds = new Set<string>()
-  /** The last row reported on screen. */
-  let reached: string | undefined
+  let shown: Shown | undefined
 
-  function patch(shown: number, next: Partial<SessionListState>): void {
-    if (shown === generation) setState({ ...getState(), ...next })
-  }
-
-  function openGateway(hostId: HostId): Gateway | undefined {
+  function openGateway(hostId: HostId): Gateway {
     const gateway = connections.current(hostId)
-    return gateway?.state.kind === 'open' ? gateway : undefined
+    if (gateway?.state.kind !== 'open') throw new HermesError({ kind: 'notConnected' })
+    return gateway
   }
 
-  const listParams = (limit: number) =>
+  const listParams = (limit: number, profile: string | undefined) =>
     ({ limit, picker: true, ...(profile === undefined ? {} : { profile }) })
 
-  function cache(hostId: HostId, rows: SessionRow[]): void {
-    const document: SessionListDocument = {
-      schema: 2, fetchedAt: now(), sessions: rows.slice(0, CACHED_ROWS), archived: []
-    }
-    // The cache is a convenience: a failed write only costs the next start its instant list.
-    void api.sessions.store(hostId, document).catch(() => {})
-  }
-
-  async function fetchList(hostId: HostId, shown: number): Promise<void> {
-    const gateway = openGateway(hostId)
-    if (!gateway) {
-      wanted = true
-      return
-    }
-    wanted = false
-    patch(shown, { refreshing: true })
-    try {
-      const answer = await gateway.request('session.list', listParams(SESSION_LIVE_LIMIT))
-      const listed = readSessionList(answer)
-      let stored: SessionRow[] = []
-      let next: string | null = null
-      // The canonical gateway's default list omits saved sessions with no live runtime, and its
-      // stored feed is the one that pages. The legacy gateway returns its full list without a scope.
-      const scoped = isRecord(answer) && answer.scope === 'live'
-      if (scoped) {
-        const page = await gateway.request('session.list', { ...listParams(SESSION_PAGE_SIZE), scope: 'stored' })
-        stored = readSessionList(page).sort(compareRows)
-        next = nextCursor(page)
-      }
-      if (shown !== generation) return
-      ++pages
-      const first = merge(listed, stored)
-      const boundary = stored.at(-1)
-      // Older rows already loaded stay, unless the host's answer is the whole list.
-      const older = next !== null && boundary
-        ? (getState().rows ?? []).filter(row => compareRows(row, boundary) > 0)
-        : []
-      const rows = merge(first, older)
-      cursor = next
-      covered = boundary
-      liveIds = new Set(scoped ? listed.map(row => row.sessionId) : [])
-      patch(shown, { rows, source: 'host', failed: false, loadingMore: false, moreFailed: false })
-      cache(hostId, rows)
-    } catch (error) {
-      if (isNotConnected(error)) wanted = true
-      patch(shown, { failed: true })
-    } finally {
-      patch(shown, { refreshing: false })
-    }
-  }
-
-  async function fetchPage(hostId: HostId, from: string): Promise<void> {
-    const gateway = openGateway(hostId)
-    if (!gateway) return
-    const shown = generation
-    const asked = pages
-    patch(shown, { loadingMore: true, moreFailed: false })
-    try {
-      const answer = await gateway.request('session.list', {
-        ...listParams(SESSION_PAGE_SIZE), scope: 'stored', cursor: from
-      })
-      if (asked !== pages) return
-      const page = readSessionList(answer).sort(compareRows)
-      const next = nextCursor(answer)
-      const before = covered
-      const boundary = page.at(-1) ?? before
-      const held = getState().rows ?? []
-      // A row this page reaches past and does not have was deleted or moved: it goes. At the end of
-      // the feed, so does every older row no page had.
-      const kept = held.filter(row => liveIds.has(row.sessionId) ||
-        (before !== undefined && compareRows(row, before) <= 0) ||
-        (next !== null && boundary !== undefined && compareRows(row, boundary) > 0))
-      const rows = merge(page, kept)
-      // A cursor that does not move would ask for the same page for ever.
-      cursor = next === from ? null : next
-      covered = boundary
-      patch(shown, { rows, loadingMore: false })
-      if (held.length < CACHED_ROWS) cache(hostId, rows)
-    } catch (error) {
-      if (asked !== pages) return
-      if (isNotConnected(error)) wanted = true
-      patch(shown, { loadingMore: false, moreFailed: true })
-      return
-    }
-    loadIfReached()
-  }
-
-  /** The next page, unless one is under way or the last one failed. */
-  function loadMore(): Promise<void> {
-    const { hostId, loadingMore, moreFailed } = getState()
-    if (hostId === undefined || cursor === null || loadingMore || moreFailed) return Promise.resolve()
-    return fetchPage(hostId, cursor)
-  }
-
-  function loadIfReached(): void {
-    const rows = getState().rows ?? []
-    const at = rows.findIndex(row => row.sessionId === reached)
-    if (at < 0) return
-    const boundary = covered
-    const end = boundary ? rows.filter(row => compareRows(row, boundary) <= 0).length - 1 : rows.length - 1
-    if (at >= end - LOAD_AHEAD_ROWS) void loadMore()
-  }
-
-  function refresh(): Promise<void> {
-    const { hostId } = getState()
-    if (hostId === undefined) return Promise.resolve()
-    if (inFlight) return inFlight
-    const running: Promise<void> = fetchList(hostId, generation).finally(() => {
-      if (inFlight !== running) return
-      inFlight = undefined
-      // The rows on screen may be older ones the reload did not cover.
-      loadIfReached()
+  function sessionsSource(hostId: HostId, profile: string | undefined): PageSource<string> {
+    const stored = (cursor?: string) => openGateway(hostId).request('session.list', {
+      ...listParams(SESSION_PAGE_SIZE, profile), scope: 'stored', ...(cursor === undefined ? {} : { cursor })
     })
-    inFlight = running
-    return running
+    return {
+      async first() {
+        const answer = await openGateway(hostId).request('session.list', listParams(SESSION_LIVE_LIMIT, profile))
+        const listed = readSessionList(answer)
+        // The canonical gateway's default list omits saved sessions with no live runtime, and its
+        // stored feed is the one that pages. The legacy gateway returns its full list without a scope.
+        if (!isRecord(answer) || answer.scope !== 'live') return { rows: mergeRows(listed), next: null }
+        const page = await stored()
+        const rows = readSessionList(page).sort(compareRows)
+        return {
+          rows: mergeRows(listed, rows),
+          next: nextCursor(page),
+          boundary: rows.at(-1),
+          pinned: listed.map(row => row.sessionId)
+        }
+      },
+      async after(cursor) {
+        const answer = await stored(cursor)
+        return { rows: readSessionList(answer), next: nextCursor(answer) }
+      },
+      offline: isNotConnected
+    }
   }
 
-  function reset(): void {
-    ++pages
-    wanted = false
-    cursor = null
-    covered = undefined
-    liveIds = new Set()
-    reached = undefined
+  function archivedSource(hostId: HostId, profile: string | undefined): PageSource<number> {
+    async function after(offset: number) {
+      const query = `archived=only&order=recent&limit=${SESSION_PAGE_SIZE}&offset=${offset}` +
+        (profile === undefined ? '' : `&profile=${encodeURIComponent(profile)}`)
+      const answer = await api.host(hostId).request('GET', `/api/sessions?${query}`)
+      if (!isRecord(answer) || !Array.isArray(answer.sessions)) {
+        throw new Error('The archived route answered without sessions.')
+      }
+      const rows = answer.sessions.flatMap(raw => {
+        const row = sessionRowFrom(raw)
+        return row ? [{ ...row, archived: true }] : []
+      })
+      // The offset counts what the host returned, rows Xolo could not read included.
+      const count = answer.sessions.length
+      return { rows, next: count < SESSION_PAGE_SIZE ? null : offset + count }
+    }
+    return {
+      async first() {
+        const page = await after(0)
+        return { ...page, boundary: [...page.rows].sort(compareRows).at(-1) }
+      },
+      after,
+      offline: error => error instanceof HermesError &&
+        (error.detail.kind === 'notConnected' || error.detail.kind === 'unreachable'),
+      missing: error => error instanceof HermesError &&
+        error.detail.kind === 'unexpected' && error.detail.status === 404,
+      back: offset => Math.max(0, offset - 1)
+    }
+  }
+
+  function open(hostId: HostId, profile: string | undefined, cached: Promise<Cached>): Shown {
+    /** What the host has answered since this show(), by list. */
+    const answered: Partial<Record<SessionView, SessionRow[]>> = {}
+
+    function save(view: SessionView, rows: SessionRow[]): void {
+      answered[view] = rows.slice(0, CACHED_ROWS)
+      // The document holds both lists: the one not answered yet keeps what was cached for it.
+      void cached.then(document => {
+        const sessions = answered.sessions ?? document?.sessions
+        // Without a main list, an empty one would be cached as the host's.
+        if (!sessions) return
+        return api.sessions.store(hostId, {
+          // The main list's age: the archived one answering alone does not make it newer.
+          schema: 2, fetchedAt: answered.sessions || !document ? now() : document.fetchedAt,
+          sessions, archived: answered.archived ?? document?.archived ?? []
+        })
+        // The cache is a convenience: a failed write only costs the next start its instant list.
+      }).catch(() => {})
+    }
+
+    const target = (view: SessionView) => ({
+      ready: () => connections.current(hostId)?.state.kind === 'open',
+      shown: () => shown === host,
+      read: (): PagedRowsState => view === 'sessions' ? getState() : getState().archived,
+      write(next: Partial<PagedRowsState>) {
+        if (shown !== host) return
+        const state = getState()
+        setState(view === 'sessions' ? { ...state, ...next } : { ...state, archived: { ...state.archived, ...next } })
+      },
+      save: (rows: SessionRow[]) => save(view, rows)
+    })
+
+    const host: Shown = {
+      hostId,
+      profile,
+      sessions: createPagedRows(sessionsSource(hostId, profile), target('sessions'), CACHED_ROWS),
+      archived: createPagedRows(archivedSource(hostId, profile), target('archived'), CACHED_ROWS)
+    }
+    return host
+  }
+
+  type Cached = Awaited<ReturnType<AppApi['sessions']['cached']>>
+
+  /** Reloads one list, or both. */
+  function refresh(view?: SessionView): Promise<void> {
+    if (!shown) return Promise.resolve()
+    if (view) return shown[view].refresh()
+    return Promise.all([shown.sessions.refresh(), shown.archived.refresh()]).then(() => {})
   }
 
   return {
     getState,
     subscribe,
 
-    /** Shows a host's sessions: the cached list at once, the host's once connected. */
-    show(hostId: HostId, hostProfile?: string): () => void {
-      const shown = ++generation
-      reset()
-      profile = hostProfile
-      inFlight = undefined
-      wanted = true
-      setState({ hostId, ...IDLE })
+    /** Shows a host's sessions: the cached lists at once, the host's once connected. */
+    show(hostId: HostId, profile?: string): () => void {
+      const cached = api.sessions.cached(hostId).catch((): Cached => undefined)
+      const host = open(hostId, profile, cached)
+      shown = host
+      setState({ ...IDLE, hostId })
       const { release } = connections.acquire(hostId)
-      void api.sessions.cached(hostId).then(
-        cached => {
-          // The host's answer, if it came first, is newer.
-          if (!cached || getState().source === 'host') return
-          const rows = cached.sessions.map(row => ({ ...row, untitled: row.untitled ?? false }))
-          patch(shown, { rows, source: 'cache' })
-        },
-        () => {}
-      )
-      // Refresh once the connection is open: now, or when it opens. A refresh that failed offline is
-      // tried again on the next open; otherwise the list refreshes only on show and on pull.
+      void cached.then(document => {
+        if (!document || shown !== host) return
+        const state = getState()
+        // The host's answer, if it came first, is newer.
+        setState({
+          ...state,
+          ...(state.source === 'host' ? {} : { rows: document.sessions.map(withTitleFlag), source: 'cache' }),
+          archived: state.archived.source === 'host'
+            ? state.archived
+            : { ...state.archived, rows: document.archived.map(withTitleFlag), source: 'cache' }
+        })
+      })
+      // Read once the connection is open: now, or when it opens. A read that failed offline is
+      // tried again on the next open; otherwise a list reloads only on show and on pull.
       const check = () => {
-        if (wanted && connections.getState().byHost.get(hostId)?.kind === 'open') void refresh()
+        if (shown !== host) return
+        host.sessions.resume()
+        host.archived.resume()
       }
       const unsubscribe = connections.subscribe(check)
       check()
       return () => {
         unsubscribe()
         release()
-        if (shown === generation) {
-          ++generation
-          reset()
-          setState({ ...IDLE })
+        if (shown === host) {
+          shown = undefined
+          setState(IDLE)
         }
       }
     },
 
     refresh,
 
-    /** A row is on screen: near the end, the next page loads. */
-    reach(sessionId: string): void {
-      reached = sessionId
-      loadIfReached()
+    /** A row is on screen: near the end, the next page of its list loads. */
+    reach(sessionId: string, view: SessionView = 'sessions'): void {
+      shown?.[view].reach(sessionId)
     },
 
-    retryMore(): Promise<void> {
-      patch(generation, { moreFailed: false })
-      return loadMore()
+    retryMore(view: SessionView = 'sessions'): Promise<void> {
+      return shown?.[view].retryMore() ?? Promise.resolve()
     },
 
     /**
      * Design 0004 §7: a successful rename or archive answer. The row is replaced with the host's
-     * row; an archived row leaves the main list for the Archived one. A list showing another host
+     * row, in the list its `archived` flag names, and leaves the other. A list showing another host
      * is left alone.
      */
     applyRow(hostId: HostId, row: SessionRow): void {
-      if (getState().hostId !== hostId) return
-      const { rows } = getState()
-      if (row.archived) {
-        liveIds.delete(row.sessionId)
-        if (rows) setState({ ...getState(), rows: rows.filter(entry => entry.sessionId !== row.sessionId) })
-        return
-      }
-      const next = [...(rows ?? []).filter(entry => entry.sessionId !== row.sessionId), row]
-      next.sort(compareRows)
-      setState({ ...getState(), rows: next })
+      if (shown?.hostId !== hostId) return
+      shown[row.archived ? 'sessions' : 'archived'].drop(row.sessionId)
+      shown[row.archived ? 'archived' : 'sessions'].put(row)
     },
 
     /** Design 0004 §7: a deleted row, or one the host reported gone. Another host's list is left alone. */
     removeRow(hostId: HostId, sessionId: string): void {
-      if (getState().hostId !== hostId) return
-      liveIds.delete(sessionId)
-      const { rows } = getState()
-      if (!rows) return
-      const next = rows.filter(row => row.sessionId !== sessionId)
-      if (next.length !== rows.length) setState({ ...getState(), rows: next })
+      if (shown?.hostId !== hostId) return
+      shown.sessions.drop(sessionId)
+      shown.archived.drop(sessionId)
     },
 
     /** Creates a session on the host and returns its stored id. Without close_on_disconnect. */
     async create(): Promise<string> {
-      const { hostId } = getState()
-      const gateway = hostId === undefined ? undefined : connections.current(hostId)
-      if (!gateway) throw new Error('No host is shown.')
+      const host = shown
+      const gateway = host && connections.current(host.hostId)
+      if (!host || !gateway) throw new Error('No host is shown.')
       const session = readSessionAnswer(await gateway.request('session.create', {
-        source: 'gui', request_id: options.randomId(), ...(profile === undefined ? {} : { profile })
+        source: 'gui', request_id: options.randomId(),
+        ...(host.profile === undefined ? {} : { profile: host.profile })
       }))
       if (!session) throw new Error('session.create answered without session ids')
-      void refresh()
+      void refresh('sessions')
       return session.storedId
     }
   }

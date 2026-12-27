@@ -1,10 +1,11 @@
-import { useContext, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { IconPathName } from '../../design/icon-paths'
 import type { ToolKind, ToolPart as Part } from '../model'
 import { ACTION } from './action-style'
+import { CopyButton } from './copy-button'
 import { Glyph, Spinner } from './glyph'
 import { DelegatedTasks } from './delegated-tasks'
-import { RowContext, useOpen } from './row-state'
+import { useOpen } from './row-state'
 import { argumentsText, diffLines, formatDuration, isFromHistory, outputView, rowText, type DiffLine } from './tool-view'
 import { useElapsed } from './use-elapsed'
 
@@ -53,9 +54,7 @@ function Diff({ diff }: { diff: string }) {
 }
 
 function Output({ part, output }: { part: Part; output: string }) {
-  const { copy } = useContext(RowContext)
   const [showAll, toggleShowAll] = useOpen(`all:${part.id}`)
-  const [copyFailed, setCopyFailed] = useState(false)
   const view = outputView(output, showAll)
   return (
     <>
@@ -73,17 +72,7 @@ function Output({ part, output }: { part: Part; output: string }) {
             Show all {view.total.toLocaleString('en-US')} lines
           </button>
         )}
-        <button
-          type="button"
-          className={ACTION}
-          onClick={() => {
-            setCopyFailed(false)
-            copy(output).catch(() => setCopyFailed(true))
-          }}
-        >
-          <Glyph name="copy" size={14} />
-          {copyFailed ? 'Copy failed. Try again' : 'Copy'}
-        </button>
+        <CopyButton text={output} />
       </div>
     </>
   )
