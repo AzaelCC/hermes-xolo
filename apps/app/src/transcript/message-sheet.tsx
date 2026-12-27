@@ -1,6 +1,7 @@
 // The touch and screen-reader way to a message's actions (design 0005 §7.1): design 0003 §6.8's
 // sheet, with the message itself left lit where the transcript draws it.
 import { useState } from 'react'
+import type { Animated } from 'react-native'
 import { ActionSheet, type Spotlight } from '../design'
 import { messageTitle, type Message } from './message-actions'
 
@@ -9,14 +10,18 @@ interface MessageSheetProps {
   message: Message | undefined
   /** Why the sheet is back: a Copy that did not happen. */
   problem?: string
-  /** Where the message shows, once the document has said. */
-  spotlight?: Spotlight
+  /** Where the message will show; null while that is being worked out. */
+  spotlight?: Spotlight | null
+  /** The sheet's way in and out, which raises the transcript with it. */
+  progress: Animated.Value
   onPanelPlaced(top: number, bottom: number): void
+  /** The sheet has left the screen. */
+  onClosed(): void
   onCopy(message: Message): void
   onClose(): void
 }
 
-export function MessageSheet({ message, problem, spotlight, onPanelPlaced, onCopy, onClose }: MessageSheetProps) {
+export function MessageSheet({ message, problem, spotlight, progress, onPanelPlaced, onClosed, onCopy, onClose }: MessageSheetProps) {
   // The sheet keeps its last message while it closes.
   const [last, setLast] = useState(message)
   if (message !== undefined && message !== last) setLast(message)
@@ -28,7 +33,9 @@ export function MessageSheet({ message, problem, spotlight, onPanelPlaced, onCop
       quietTitle
       reason={problem}
       spotlight={spotlight}
+      progress={progress}
       onPanelPlaced={onPanelPlaced}
+      onClosed={onClosed}
       items={[{ key: 'copy', label: 'Copy', icon: 'copy', onSelect: () => onCopy(last) }]}
       onClose={onClose}
     />

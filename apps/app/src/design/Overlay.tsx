@@ -26,6 +26,8 @@ export interface Spotlight {
   width: number
   height: number
   radius: number
+  /** How far below this it starts, to arrive as the layer does: its owner moves it by `progress`. */
+  travel?: number
 }
 
 interface OverlayProps {
@@ -41,8 +43,18 @@ interface OverlayProps {
   returnFocusTo?: RefObject<ViewRef | null>
   /** Pinned under what scrolls, so a dialog's actions stay in reach at the largest text size. */
   footer?: ReactNode
-  /** What the panel is about, left where it is and lit: design 0005 §7.1's message. */
-  spotlight?: Spotlight
+  /**
+   * What the panel is about, left lit: design 0005 §7.1's message. Null while its place is still
+   * being worked out, which holds the layer back so that nothing is dimmed and then lit.
+   */
+  spotlight?: Spotlight | null
+  /**
+   * The layer's way in, 0 to 1, owned by the caller so that it can move with the layer. The layer
+   * then also leaves the way it came, rather than at once.
+   */
+  progress?: Animated.Value
+  /** A layer with `progress` has left the screen. */
+  onClosed?(): void
   /** Where the panel's top and bottom edges come to rest, in window coordinates. */
   onPanelPlaced?(top: number, bottom: number): void
   children: ReactNode
@@ -52,27 +64,54 @@ interface OverlayProps {
  * The surface an action sheet and a dialog stand on: a scrim, and a bottom sheet or a centred card
  * over it. What goes inside is the caller's.
  */
-export function Overlay({ visible, returnFocusTo, onRequestClose, ...surface }: OverlayProps) {
-  useReturnFocus(visible, returnFocusTo)
+export function Overlay({ visible, returnFocusTo, onRequestClose, onClosed, ...surface }: OverlayProps) {
+  // Whether the layer is still on screen: one with a way out stays until it has taken it.
+  const [shown, setShown] = useState(visible)
+  if (visible && !shown) setShown(true)
+  if (!visible && shown && surface.progress === undefined) setShown(false)
+  useReturnFocus(shown, returnFocusTo)
   return (
-    <ModalLayer visible={visible} onRequestClose={onRequestClose}>
-      <Surface onRequestClose={onRequestClose} {...surface} />
+    <ModalLayer visible={shown} onRequestClose={onRequestClose}>
+      <Surface
+        onRequestClose={onRequestClose}
+        closing={!visible}
+        onClosed={() => {
+          setShown(false)
+          onClosed?.()
+        }}
+        {...surface}
+      />
     </ModalLayer>
   )
 }
 
 function Surface({
-  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, spotlight, onPanelPlaced, children
-}: Omit<OverlayProps, 'visible' | 'returnFocusTo'>) {
+  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, spotlight, progress,
+  onPanelPlaced, closing, onClosed, children
+}: Omit<OverlayProps, 'visible' | 'returnFocusTo'> & { closing: boolean }) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const insets = useContext(SafeAreaInsetsContext)
   const { height } = useWindowDimensions()
-  const reveal = useReveal(presentation === 'sheet' ? theme.motion.slow : theme.motion.base, theme.motion.easing)
+  const reveal = useReveal({
+    value: progress,
+    duration: presentation === 'sheet' ? theme.motion.slow : theme.motion.base,
+    easing: theme.motion.easing,
+    ready: spotlight !== null,
+    closing,
+    onClosed
+  })
   const sheet = presentation === 'sheet'
   const drag = useDragToDismiss(onRequestClose, theme.motion.fast)
   const maxHeight = height - (insets?.top ?? 0) - theme.space.xxl
   const [placed, setPlaced] = useState<{ y: number; height: number }>()
+  // A sheet that something moves with comes from just under the screen, so both set off together;
+  // any other from the window's height under its place.
+  const from = progress !== undefined && placed !== undefined ? placed.height : height
+  // A drag's spring back would carry a sheet that is leaving up again.
+  useEffect(() => {
+    if (closing) drag.offset.stopAnimation()
+  }, [closing, drag.offset])
 
   // The web's accessibility tree gets the dialog; a phone's screen reader reads the header instead.
   const semantics = theme.desktop ? {
@@ -94,7 +133,7 @@ function Surface({
       style={[
         styles.panel, sheet ? styles.sheet : styles.dialog, { maxHeight },
         sheet
-          ? { paddingBottom: Math.max(insets?.bottom ?? 0, theme.space.lg), transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] }
+          ? { paddingBottom: Math.max(insets?.bottom ?? 0, theme.space.lg), transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }
           : { opacity: reveal }
       ]}
     >
@@ -120,30 +159,61 @@ function Surface({
   report.current = onPanelPlaced
   const top = frame === undefined || placed === undefined ? undefined : frame.y + placed.y
   const bottom = top === undefined || placed === undefined ? undefined : top + placed.height
+  // Android lays a new modal out without the navigation bar's room first, then over the whole
+  // window: a sheet is where it will be once it stands on the window's bottom edge. A panel placed in
+  // that first layout would move what is under it twice.
+  const reach = sheet ? bottom : frame && frame.y + frame.height
+  const whole = reach !== undefined && reach >= height - 1
   useEffect(() => {
-    if (top !== undefined && bottom !== undefined) report.current?.(top, bottom)
-  }, [top, bottom])
+    if (top === undefined || bottom === undefined) return
+    if (whole) {
+      report.current?.(top, bottom)
+      return
+    }
+    const timer = setTimeout(() => report.current?.(top, bottom), PART_LAYOUT_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [top, bottom, whole])
 
+  const travel = spotlight?.travel ?? 0
   const hole = spotlight && frame && {
     ...spotlight, x: spotlight.x - frame.x, y: spotlight.y - frame.y
   }
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={[styles.root, sheet ? styles.sheetRoot : styles.dialogRoot]}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      // Leaving, it takes no more presses: an item would run twice.
+      pointerEvents={closing ? 'none' : 'auto'}
+      style={[styles.root, sheet ? styles.sheetRoot : styles.dialogRoot]}
+    >
       <View ref={layer} collapsable={false} onLayout={measure} pointerEvents="none" style={StyleSheet.absoluteFill} />
       <Animated.View style={[styles.scrim, hole && styles.scrimAroundHole, { opacity: reveal }]}>
         {hole && frame && (
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <Svg width={frame.width} height={frame.height}>
-              <Path testID="scrim-hole" d={around(frame.width, frame.height, hole)} fill={theme.colors.scrim} fillRule="evenodd" />
+          // Drawn where the hole ends up, and taller by the way it has to go, so that the scrim still
+          // covers the top of the screen while it is on its way.
+          <Animated.View
+            testID="spotlight-travel"
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, {
+              top: -travel,
+              transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] }) }]
+            }]}
+          >
+            <Svg width={frame.width} height={frame.height + travel}>
+              <Path
+                testID="scrim-hole"
+                d={around(frame.width, frame.height + travel, { ...hole, y: hole.y + travel })}
+                fill={theme.colors.scrim}
+                fillRule="evenodd"
+              />
             </Svg>
             <View
               testID="spotlight"
               style={[styles.spotlight, {
-                left: hole.x, top: hole.y, width: hole.width, height: hole.height, borderRadius: hole.radius
+                left: hole.x, top: hole.y + travel, width: hole.width, height: hole.height, borderRadius: hole.radius
               }]}
             />
-          </View>
+          </Animated.View>
         )}
         <Pressable accessible={false} tabIndex={-1} onPress={onRequestClose} style={StyleSheet.absoluteFill} />
       </Animated.View>
@@ -169,16 +239,52 @@ function around(width: number, height: number, hole: Spotlight): string {
     `H${x + r}${arc(x, y + h - r)}V${y + r}${arc(x + r, y)}Z`
 }
 
-/** 0 to 1 over `duration`, once, as the layer opens. Zero under reduce motion. */
-function useReveal(duration: number, easing: string): Animated.Value {
-  const [progress] = useState(() => new Animated.Value(0))
+/** How long a layer that stops short of the window is given to grow before its panel is taken as placed. */
+const PART_LAYOUT_WAIT_MS = 300
+
+/** How long a layer waits to be told where its spotlight is before it opens without one. */
+const SPOTLIGHT_WAIT_MS = 500
+
+/**
+ * What moves with the layer is in the window under it, which lags while the layer's own window is
+ * still coming up. A short wait lets both draw their first frame of the way together.
+ */
+const COUPLED_DELAY_MS = 64
+
+/**
+ * 0 to 1 over `duration` as the layer opens, once it is ready, and back as it closes. Under reduce
+ * motion the duration is zero: one change.
+ */
+function useReveal({ value, duration, easing, ready, closing, onClosed }: {
+  value: Animated.Value | undefined
+  duration: number
+  easing: string
+  ready: boolean
+  closing: boolean
+  onClosed?: (() => void) | undefined
+}): Animated.Value {
+  const [own] = useState(() => new Animated.Value(0))
+  const progress = value ?? own
+  const [waited, setWaited] = useState(false)
   useEffect(() => {
+    if (ready) return
+    const timer = setTimeout(() => setWaited(true), SPOTLIGHT_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [ready])
+  const done = useRef(onClosed)
+  done.current = onClosed
+  const open = ready || waited
+  useEffect(() => {
+    if (!open && !closing) return
     const animation = Animated.timing(progress, {
-      toValue: 1, duration, easing: bezier(easing), useNativeDriver: Platform.OS !== 'web'
+      toValue: closing ? 0 : 1, duration, easing: bezier(easing), useNativeDriver: Platform.OS !== 'web',
+      delay: !closing && value !== undefined ? COUPLED_DELAY_MS : 0
     })
-    animation.start()
+    animation.start(({ finished }) => {
+      if (finished && closing) done.current?.()
+    })
     return () => animation.stop()
-  }, [progress, duration, easing])
+  }, [progress, value, duration, easing, open, closing])
   return progress
 }
 
