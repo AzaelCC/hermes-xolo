@@ -1,7 +1,7 @@
 // Design 0002 §7.6 (Session): the transcript with the reply streaming in, a composer
 // that calls `prompt.submit`, and design 0005 §9's connection bar under the top bar.
 import type { HostSummary } from '@xolo/data'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
   Button, Composer, ConnectionBar, EmptyState, Notice, Screen, Text, useStyles, type Theme
@@ -20,7 +20,7 @@ interface SessionScreenProps {
 }
 
 export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScreenProps) {
-  const { connections, session } = useStores()
+  const { composerDrafts, connections, foreground, session } = useStores()
   const current = useSyncExternalStore(session.subscribe, session.getState)
   const sameSession = current.hostId === host.id && current.sessionId === sessionId
   const status = sameSession ? current.status : 'loading'
@@ -37,17 +37,35 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
   )
   const bar = connections.bar(host.id, host.displayName, loaded, now)
   const reason = bar?.text
-  const [text, setText] = useState('')
+  const draft = useMemo(
+    () => composerDrafts.open(host.id, sessionId),
+    [composerDrafts, host.id, sessionId]
+  )
+  const draftState = useSyncExternalStore(draft.subscribe, draft.getState)
+  const text = draftState.text
+  const flushDraft = useCallback(() => { draft.flush() }, [draft])
+  const changeDraft = useCallback((next: string) => { draft.change(next) }, [draft])
   const styles = useStyles(makeStyles)
 
   useEffect(() => session.open(host.id, sessionId), [session, host.id, sessionId])
+  useEffect(() => {
+    draft.start()
+    return () => { draft.dispose() }
+  }, [draft])
+  // The app leaving the foreground saves at once, before timers stop on a phone.
+  useEffect(() => foreground.subscribe(() => {
+    if (!foreground.getState()) draft.flush()
+  }), [foreground, draft])
 
   const canSend = open && status === 'ready' && text.trim() !== ''
 
-  function send(): void {
+  async function send(): Promise<void> {
     if (!canSend) return
-    void session.send(text)
-    setText('')
+    const sent = draft.beginSend()
+    if (sent === undefined) return
+    const accepted = await session.send(sent)
+    if (accepted) draft.accepted(sent)
+    else draft.refused(sent)
   }
 
   return (
@@ -60,8 +78,10 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
       footer={(
         <Composer
           value={text}
-          onChangeText={setText}
-          onSend={send}
+          onChangeText={changeDraft}
+          onSend={() => { void send() }}
+          onBlur={flushDraft}
+          notice={draftState.notice}
           canSend={canSend}
           editable={status === 'ready'}
           hostName={host.displayName}

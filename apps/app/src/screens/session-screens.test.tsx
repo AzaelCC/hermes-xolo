@@ -83,20 +83,54 @@ function setWidth(width: number) {
   Dimensions.set({ ...originalDimensions, window: { ...originalDimensions.window, width } })
 }
 
-async function mount(ui: ReactElement) {
-  const fake = fakeAppApi()
-  const platform = fakePlatform()
-  const view = await render(ui, {
+async function renderPage(
+  ui: ReactElement,
+  fake: ReturnType<typeof fakeAppApi>,
+  platform: ReturnType<typeof fakePlatform>
+) {
+  return render(ui, {
     wrapper: ({ children }) => (
       <ThemeProvider>
         <StoresProvider api={fake.api} platform={platform.platform}>{children}</StoresProvider>
       </ThemeProvider>
     )
   })
+}
+
+async function mount(ui: ReactElement) {
+  const fake = fakeAppApi()
+  const platform = fakePlatform()
+  const view = await renderPage(ui, fake, platform)
   return { ...fake, platform, view }
 }
 
+/** Drafts kept per host and session, so a test can watch what the composer stores. */
+function storeDrafts(api: ReturnType<typeof fakeAppApi>['api']) {
+  const saved = new Map<string, string>()
+  const key = (hostId: string, sessionId: string) => `${hostId}/${sessionId}`
+  api.drafts.get.mockImplementation(async (hostId, sessionId) => saved.get(key(hostId, sessionId)))
+  api.drafts.set.mockImplementation(async (hostId, sessionId, text) => {
+    if (text === '') saved.delete(key(hostId, sessionId))
+    else saved.set(key(hostId, sessionId), text)
+  })
+  api.drafts.delete.mockImplementation(async (hostId, sessionId) => { saved.delete(key(hostId, sessionId)) })
+  return saved
+}
+
+const answerSession = (gateway: ReturnType<ReturnType<typeof fakePlatform>['latest']>) => {
+  gateway.answer('session.resume', ({ session_id }) => ({
+    session_id: `run-${String(session_id)}`, stored_session_id: session_id, running: false, messages: []
+  }))
+}
+
 const button = (name: string) => screen.getByRole('button', { name })
+
+/** Lets the promise chains of a fake request settle under fake timers. */
+async function flushPromises(): Promise<void> {
+  await act(async () => {
+    for (let turn = 0; turn < 10; turn += 1) await Promise.resolve()
+  })
+}
 
 it('lists the sessions, creates one and offers sign-in when the connection needs it', async () => {
   const onOpen = vi.fn()
@@ -603,6 +637,262 @@ it('keeps the composer shut until the session loads, and a draft through a lost 
 
   await fireEvent.press(button('Back to sessions'))
   expect(onBack).toHaveBeenCalledOnce()
+})
+
+it('keeps the composer draft across switching sessions and a restart', async () => {
+  const fake = fakeAppApi()
+  const saved = storeDrafts(fake.api)
+  const platform = fakePlatform()
+  const page = (sessionId: string) => (
+    <SessionScreen host={testHost} sessionId={sessionId} onSignIn={vi.fn()} onBack={vi.fn()} />
+  )
+  const view = await renderPage(page('stored-1'), fake, platform)
+  const answer = (gateway: ReturnType<typeof platform.latest>) => {
+    answerSession(gateway)
+    return act(() => gateway.open())
+  }
+  await answer(platform.latest())
+  expect(await screen.findByText('No messages yet.')).toBeOnTheScreen()
+  const message = () => screen.getByLabelText('Message')
+
+  await fireEvent.changeText(message(), 'Half a thought.')
+  expect(saved.size).toBe(0)
+  await act(() => view.rerender(page('stored-2')))
+  expect(saved.get(`${testHost.id}/stored-1`)).toBe('Half a thought.')
+  answerSession(platform.latest())
+  await act(() => platform.latest().open())
+  await vi.waitFor(() => expect(message().props.editable).toBe(true))
+  await vi.waitFor(() => expect(message().props.value).toBe(''))
+  await fireEvent.changeText(message(), 'Other session')
+  await act(() => view.rerender(page('stored-1')))
+  expect(saved.get(`${testHost.id}/stored-2`)).toBe('Other session')
+
+  await vi.waitFor(() => expect(message().props.value).toBe('Half a thought.'))
+  await view.unmount()
+
+  const restarted = fakePlatform()
+  const restartedView = await renderPage(page('stored-1'), fake, restarted)
+  await answer(restarted.latest())
+  expect(await screen.findByText('No messages yet.')).toBeOnTheScreen()
+  await vi.waitFor(() => expect(screen.getByLabelText('Message').props.value).toBe('Half a thought.'))
+  await restartedView.unmount()
+})
+
+it('saves the draft once per pause, and at once on blur, background and switching', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    const fake = fakeAppApi()
+    const saved = storeDrafts(fake.api)
+    const platform = fakePlatform()
+    const view = await renderPage(
+      <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={vi.fn()} />, fake, platform
+    )
+    answerSession(platform.latest())
+    await act(() => platform.latest().open())
+    expect(await screen.findByText('No messages yet.')).toBeOnTheScreen()
+    await act(async () => { await Promise.resolve() })
+    const message = () => screen.getByLabelText('Message')
+
+    await fireEvent.changeText(message(), 'H')
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    await fireEvent.changeText(message(), 'Hi')
+    await act(async () => { await vi.advanceTimersByTimeAsync(399) })
+    expect(fake.api.drafts.set).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(fake.api.drafts.set).toHaveBeenCalledExactlyOnceWith(testHost.id, 'stored-1', 'Hi')
+    expect(saved.get(`${testHost.id}/stored-1`)).toBe('Hi')
+
+    // Losing focus saves at once and cancels the pause.
+    await fireEvent.changeText(message(), 'Blurred')
+    await fireEvent(message(), 'blur')
+    expect(fake.api.drafts.set).toHaveBeenLastCalledWith(testHost.id, 'stored-1', 'Blurred')
+    const afterBlur = fake.api.drafts.set.mock.calls.length
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    expect(fake.api.drafts.set).toHaveBeenCalledTimes(afterBlur)
+
+    // Going to the background saves at once, before a phone stops its timers.
+    await fireEvent.changeText(message(), 'Away')
+    await act(() => platform.lifecycle().activity('background'))
+    expect(fake.api.drafts.set).toHaveBeenLastCalledWith(testHost.id, 'stored-1', 'Away')
+    const afterBackground = fake.api.drafts.set.mock.calls.length
+    await act(() => platform.lifecycle().activity('active'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    expect(fake.api.drafts.set).toHaveBeenCalledTimes(afterBackground)
+
+    // Switching session writes the old one’s draft at once.
+    await fireEvent.changeText(message(), 'Switched')
+    await act(() => view.rerender(
+      <SessionScreen host={testHost} sessionId="stored-2" onSignIn={vi.fn()} onBack={vi.fn()} />
+    ))
+    expect(fake.api.drafts.set).toHaveBeenLastCalledWith(testHost.id, 'stored-1', 'Switched')
+    answerSession(platform.latest())
+    await act(() => platform.latest().open())
+    await flushPromises()
+    await fireEvent.changeText(screen.getByLabelText('Message'), 'Second session')
+    const beforeSecondPause = fake.api.drafts.set.mock.calls.length
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(fake.api.drafts.set).toHaveBeenLastCalledWith(testHost.id, 'stored-2', 'Second session')
+    expect(fake.api.drafts.set).toHaveBeenCalledTimes(beforeSecondPause + 1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('deletes a sent draft once the host accepts it, and keeps it when the host refuses', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    const fake = fakeAppApi()
+    const saved = storeDrafts(fake.api)
+    const platform = fakePlatform()
+    const view = await renderPage(
+      <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={vi.fn()} />, fake, platform
+    )
+    const gateway = platform.latest()
+    answerSession(gateway)
+    await act(() => gateway.open())
+    expect(await screen.findByText('No messages yet.')).toBeOnTheScreen()
+    await act(async () => { await Promise.resolve() })
+    const message = () => screen.getByLabelText('Message')
+    const key = `${testHost.id}/stored-1`
+
+    await fireEvent.changeText(message(), 'Saved')
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(saved.get(key)).toBe('Saved')
+
+    // A pause is pending when Send is pressed: the acceptance must win over any late write.
+    await fireEvent.changeText(message(), 'Sent')
+    const admitted = Promise.withResolvers<unknown>()
+    gateway.answer('prompt.submit', () => admitted.promise)
+    await fireEvent.press(button('Send'))
+    expect(message().props.value).toBe('')
+    const writesBeforeAnswer = fake.api.drafts.set.mock.calls.length
+    await act(async () => {
+      admitted.resolve({ admission_id: 'a1' })
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(saved.has(key)).toBe(false)
+    expect(fake.api.drafts.delete).toHaveBeenCalledWith(testHost.id, 'stored-1')
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(saved.has(key)).toBe(false)
+    expect(fake.api.drafts.set).toHaveBeenCalledTimes(writesBeforeAnswer)
+
+    // A refusal keeps the text, even when no pause had saved it yet.
+    gateway.answer('prompt.submit', () => { throw new Error('refused') })
+    await fireEvent.changeText(message(), 'Refused')
+    await fireEvent.press(button('Send'))
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(message().props.value).toBe('Refused')
+    expect(saved.get(key)).toBe('Refused')
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(saved.get(key)).toBe('Refused')
+    await view.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not restore a sent draft when the session is reopened before the host accepts', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    const fake = fakeAppApi()
+    const saved = storeDrafts(fake.api)
+    const platform = fakePlatform()
+    const page = (sessionId: string) => (
+      <SessionScreen host={testHost} sessionId={sessionId} onSignIn={vi.fn()} onBack={vi.fn()} />
+    )
+    const view = await renderPage(page('stored-1'), fake, platform)
+    answerSession(platform.latest())
+    await act(() => platform.latest().open())
+    await flushPromises()
+    const message = () => screen.getByLabelText('Message')
+    const key = `${testHost.id}/stored-1`
+
+    await fireEvent.changeText(message(), 'Sending')
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(saved.get(key)).toBe('Sending')
+    const admitted = Promise.withResolvers<unknown>()
+    platform.latest().answer('prompt.submit', () => admitted.promise)
+    await fireEvent.press(button('Send'))
+    expect(message().props.value).toBe('')
+
+    // Leave and come back before prompt.submit answers: the sent text must not load back in.
+    await act(() => view.rerender(page('stored-2')))
+    answerSession(platform.latest())
+    await act(() => platform.latest().open())
+    await flushPromises()
+    await act(() => view.rerender(page('stored-1')))
+    answerSession(platform.latest())
+    await act(() => platform.latest().open())
+    await flushPromises()
+    expect(message().props.value).toBe('')
+
+    await act(async () => {
+      admitted.resolve({ admission_id: 'a1' })
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await flushPromises()
+    expect(saved.has(key)).toBe(false)
+    expect(message().props.value).toBe('')
+    await fireEvent.changeText(message(), 'Fresh')
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(saved.get(key)).toBe('Fresh')
+    await view.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([
+  ['too large', new DataError('tooLarge'), 'This draft is too long to keep on the device.'],
+  ['unreadable', new DataError('unreadable'), "This draft isn't saved on the device."]
+] as const)('shows the %s draft message once and still sends', async (_name, error, text) => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    const fake = fakeAppApi()
+    storeDrafts(fake.api)
+    const platform = fakePlatform()
+    await renderPage(
+      <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={vi.fn()} />, fake, platform
+    )
+    const gateway = platform.latest()
+    answerSession(gateway)
+    await act(() => gateway.open())
+    expect(await screen.findByText('No messages yet.')).toBeOnTheScreen()
+    await act(async () => { await Promise.resolve() })
+    const message = () => screen.getByLabelText('Message')
+
+    fake.api.drafts.set.mockRejectedValue(error)
+    fake.api.drafts.delete.mockRejectedValue(error)
+    await fireEvent.changeText(message(), 'Long')
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(screen.getAllByText(text)).toHaveLength(1)
+    expect(message().props.value).toBe('Long')
+
+    await fireEvent.changeText(message(), 'Longer')
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(screen.getAllByText(text)).toHaveLength(1)
+    expect(fake.api.drafts.set.mock.calls.length).toBeGreaterThanOrEqual(2)
+
+    gateway.answer('prompt.submit', () => ({ admission_id: 'a1' }))
+    await fireEvent.press(button('Send'))
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(gateway.request).toHaveBeenCalledWith('prompt.submit', expect.objectContaining({ text: 'Longer' }))
+    expect(message().props.value).toBe('')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it.each([
