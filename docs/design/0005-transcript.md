@@ -452,8 +452,8 @@ export interface TranscriptHost {
   loadHostFile(ref: HostFileRef): Promise<HostFileResult>          // §8
   handOffFile(ref: HostFileRef, mode: 'open' | 'save'): Promise<void>
   openViewer(view: ViewerContent): Promise<void>                   // §6.5, §6.4
-  showMessageActions(itemId: ItemId): Promise<void>                // touch: the native sheet (§7.1)
-  messageLifted(itemId: ItemId, rect: LiftRect | null): Promise<void> // where to leave it lit (§7.1)
+  showMessageActions(itemId: ItemId, box: MessageBox | null): Promise<void> // touch: the sheet (§7.1)
+  messageLifted(itemId: ItemId, box: MessageBox | null): Promise<void> // where it is now (§7.1)
   retry(turnId: ItemId): Promise<ActionResult>                     // §7.2
   edit(userItemId: ItemId, text: string): Promise<ActionResult>
   announce(text: string): Promise<void>                            // R5 on mobile (§10)
@@ -715,8 +715,12 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
   message · 12:43" or "Reply · 12:45 · 19 s": Copy and Edit, or Copy and Retry. The message is
   lifted above the scrim while the sheet is open: it is the one the transcript draws, seen through a
   hole in the native scrim, with a reply's text lifted and its tool rows dimmed unless they sit
-  between the text. The document moves its content, without scrolling, only as far as clears the
-  sheet; a taller message fills the room there is. A long press on selected text keeps the
+  between the text. A message the sheet would cover rises only as far as clears it, and a taller
+  one until its top reaches the transcript's; none moves down. The native side owns that movement:
+  one animated value, the sheet's, raises the transcript's view and the hole together, both ways, so
+  neither lags the other and the document is never scrolled or transformed. The sheet therefore
+  waits until the document has said where the message is and the sheet's final place is known, and
+  puts the keyboard away first. A long press on selected text keeps the
   platform's selection menu. Where nothing hovers, the hold that would start a selection is the
   sheet's, so bubble and reply text cannot be selected in place (decided on #104); code and tool
   output can, and a "Select text" item for the sheet follows in #194.
