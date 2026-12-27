@@ -273,6 +273,8 @@ export function itemsFromHistory(
         if (reasoning === undefined && !hasText) continue
 
         const turn = turnFor(row)
+        const at = atOf(row)
+        if (at !== undefined) turn.at = at
         if (reasoning !== undefined) {
           const part: ReasoningPart = {
             kind: 'reasoning',

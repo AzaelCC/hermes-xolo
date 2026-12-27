@@ -1,6 +1,6 @@
 import { fretBase, fretSteps } from '../../design/fret-path'
 import type { TurnItem } from '../model'
-import { formatDuration } from './tool-view'
+import { formatDuration } from '../duration'
 import { useElapsed } from './use-elapsed'
 
 function Fret() {

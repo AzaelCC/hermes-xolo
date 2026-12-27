@@ -288,3 +288,81 @@
   line-height: var(--xolo-leading-small);
   color: var(--xolo-color-text-secondary);
 }
+
+/* A message and its actions (design 0005 §7.1). */
+.xolo-message {
+  position: relative;
+}
+/* Kept in the layout while hidden, so showing it moves nothing. */
+.xolo-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 28px;
+  margin-top: 4px;
+  font-size: var(--xolo-text-caption);
+  line-height: var(--xolo-leading-caption);
+  color: var(--xolo-color-text-tertiary);
+  opacity: 0;
+}
+.xolo-message:hover > .xolo-action-row,
+.xolo-message:focus-within > .xolo-action-row {
+  opacity: 1;
+}
+.xolo-action-row time {
+  margin-inline-end: 4px;
+}
+.xolo-transcript .xolo-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--xolo-radius-sm);
+  background: transparent;
+  color: var(--xolo-color-text-tertiary);
+  cursor: pointer;
+}
+.xolo-transcript .xolo-icon-action:hover {
+  background: var(--xolo-color-surface-pressed);
+}
+/* For screen readers; a keyboard with no action row brings it into view over the message's end. */
+.xolo-message-actions {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.xolo-message-actions:focus-visible {
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding-inline: 12px;
+  clip-path: none;
+  border-radius: var(--xolo-radius-chip);
+  background: var(--xolo-color-surface-raised);
+  font-size: var(--xolo-text-small);
+}
+/* Where nothing hovers, holding a message opens its sheet, so the hold must not also select. Code
+   stays selectable, and takes no long press. */
+@media (hover: none) {
+  .xolo-transcript [data-press] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .xolo-transcript [data-press] pre {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}

@@ -125,6 +125,7 @@ export interface TurnItem {
   parts: TurnPart[]         // in the order the host sent them (R33)
   startedAt?: number
   endedAt?: number
+  at?: number               // a stored turn's time: its last reply row's timestamp (§4.1)
   status?: { kind: string; text: string }   // the latest status.update while running (R34)
   error?: TurnError         // state 'failed' (R35)
   rowIds: number[]          // the host rows this turn was read from
@@ -273,7 +274,7 @@ export function itemsFromHistory(rows: readonly TranscriptMessage[], start: Hist
 | Row | Becomes |
 |---|---|
 | `role: 'user'` | A `UserItem`, with `row_id` and `timestamp` |
-| `role: 'assistant'` | Parts of the current turn, starting one if the previous item is not a turn: a `ReasoningPart` from its `reasoning`, `reasoning_content` or `reasoning_details` sidecar (the first that yields text; the last is parsed as Hermes Desktop's `reasoningTextFromDetails` does), then a `TextPart` from its `text` |
+| `role: 'assistant'` | Parts of the current turn, starting one if the previous item is not a turn: a `ReasoningPart` from its `reasoning`, `reasoning_content` or `reasoning_details` sidecar (the first that yields text; the last is parsed as Hermes Desktop's `reasoningTextFromDetails` does), then a `TextPart` from its `text`; its `timestamp` is the turn's `at`, the time §7.1 shows where the turn was not seen running |
 | `role: 'assistant'`, `display_kind: 'failed_turn'` | The current turn's `state: 'failed'` and `error.message` (`agent/turn_failure_copy.py`) |
 | `role: 'tool'` | A `ToolPart` in the current turn: `tool_call_id`, `name`, `context`, `args`, `labels`. Done, since it is stored |
 | A row whose `display_metadata.plugin_card` is an object | A `PluginCardItem` |
@@ -451,7 +452,8 @@ export interface TranscriptHost {
   loadHostFile(ref: HostFileRef): Promise<HostFileResult>          // §8
   handOffFile(ref: HostFileRef, mode: 'open' | 'save'): Promise<void>
   openViewer(view: ViewerContent): Promise<void>                   // §6.5, §6.4
-  showMessageActions(itemId: ItemId): Promise<void>                // touch: the native sheet (§7.1)
+  showMessageActions(itemId: ItemId, box: MessageBox | null): Promise<void> // touch: the sheet (§7.1)
+  messageLifted(itemId: ItemId, box: MessageBox | null): Promise<void> // where it is now (§7.1)
   retry(turnId: ItemId): Promise<ActionResult>                     // §7.2
   edit(userItemId: ItemId, text: string): Promise<ActionResult>
   announce(text: string): Promise<void>                            // R5 on mobile (§10)
@@ -711,8 +713,17 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
 - **Touch (phones and tablets):** no buttons on the messages. A long press (500 ms) on a message
   calls `host.showMessageActions(itemId)`, which opens design 0003 §6.8's sheet, titled "Your
   message · 12:43" or "Reply · 12:45 · 19 s": Copy and Edit, or Copy and Retry. The message is
-  lifted above the scrim while the sheet is open. A long press on selected text keeps the platform's
-  selection menu.
+  lifted above the scrim while the sheet is open: it is the one the transcript draws, seen through a
+  hole in the native scrim, with a reply's text lifted and its tool rows dimmed unless they sit
+  between the text. A message the sheet would cover rises only as far as clears it, and a taller
+  one until its top reaches the transcript's; none moves down. The native side owns that movement:
+  one animated value, the sheet's, raises the transcript's view and the hole together, both ways, so
+  neither lags the other and the document is never scrolled or transformed. The sheet therefore
+  waits until the document has said where the message is and the sheet's final place is known, and
+  puts the keyboard away first. A long press on selected text keeps the
+  platform's selection menu. Where nothing hovers, the hold that would start a selection is the
+  sheet's, so bubble and reply text cannot be selected in place (decided on #104); code and tool
+  output can, and a "Select text" item for the sheet follows in #194.
 - **Which applies** is read inside the DOM component from the `(hover: hover)` media query, kept
   live with its change listener, never from the user agent (AGENTS.md): an iPad with a trackpad
   shows the hover row, a desktop with a touch screen still shows it, and a long press opens the

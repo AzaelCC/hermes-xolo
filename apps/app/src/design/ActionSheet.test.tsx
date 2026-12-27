@@ -1,20 +1,21 @@
 import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native'
-import { AccessibilityInfo, Dimensions, Platform, useColorScheme } from 'react-native'
+import { AccessibilityInfo, Animated, Dimensions, Platform, useColorScheme, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ActionSheet, type ActionItem } from './index'
 import {
   asPlatform, fakeTrigger, fingerDown, fingerUp, keyDown, modalOf, panelOf, scrimOf, styleOf, withRole
 } from './overlay-test-support'
+import type { ViewRef } from './focus'
 import { ThemeProvider } from './theme'
 import { colorRoles } from './tokens'
 
 // The glyphs' size is on the drawing, so keep the native SVG host out and read its props.
 vi.mock('react-native-svg', async () => {
-  const { View } = await import('react-native')
+  const svg = await import('react-native')
   return {
-    default: (props: React.ComponentProps<typeof View>) => <View testID="glyph" {...props} />,
+    default: (props: React.ComponentProps<typeof svg.View>) => <svg.View testID="glyph" {...props} />,
     Circle: () => null,
-    Path: () => null
+    Path: svg.View
   }
 })
 
@@ -84,6 +85,183 @@ it.each([['ios', 44], ['android', 48]] as const)('opens a %s phone’s sheet wit
   const glyphs = screen.getAllByTestId('glyph', { includeHiddenElements: true })
   expect(glyphs.map(glyph => glyph.props.width)).toEqual([20, 20, 20])
   expect(glyphs.every(glyph => glyph.props.height === 20)).toBe(true)
+})
+
+it.each([['a sheet', 390], ['a dialog', 800]])('leaves a hole in the scrim of %s where it is told to', async (_, width) => {
+  asPlatform('ios')
+  setWindow(width)
+  const onClose = vi.fn()
+  const onPanelPlaced = vi.fn()
+  vi.spyOn(View.prototype as unknown as ViewRef, 'measureInWindow').mockImplementation(callback => {
+    callback(0, 20, width, 824)
+  })
+  const spotlight = { x: 16, y: 120, width: 200, height: 60, radius: 18 }
+  await render(sheet({ spotlight, onPanelPlaced, onClose }))
+  const heading = screen.getByRole('header', { name: title })
+  const layout = (y: number) => ({ nativeEvent: { layout: { x: 0, y, width, height: 300 } }, persist() {} })
+
+  // The layer and its panel are measured as they are laid out.
+  const root = modalOf(heading)
+  for (const view of root.queryAll(node => typeof node.props.onLayout === 'function')) {
+    await fireEvent(view, 'layout', layout(524))
+  }
+
+  // In the window's coordinates, as the spotlight is.
+  expect(onPanelPlaced).toHaveBeenLastCalledWith(544, 844)
+  expect(screen.getByTestId('spotlight', { includeHiddenElements: true })).toHaveStyle({
+    left: 16, top: 100, width: 200, height: 60, borderRadius: 18
+  })
+  expect(screen.getByTestId('scrim-hole', { includeHiddenElements: true })).toHaveProp('fillRule', 'evenodd')
+  // A press anywhere off the panel, the lit part with it, is still the way out.
+  await fireEvent.press(scrimOf(heading))
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+it('takes a panel as placed once its layer covers the window, or has had time to', async () => {
+  asPlatform('android')
+  setWindow(390)
+  vi.useFakeTimers()
+  let layerHeight = 796
+  vi.spyOn(View.prototype as unknown as ViewRef, 'measureInWindow').mockImplementation(callback => {
+    callback(0, 0, 390, layerHeight)
+  })
+  const onPanelPlaced = vi.fn()
+  await render(sheet({ onPanelPlaced }))
+  const root = modalOf(screen.getByRole('header', { name: title }))
+  const layOut = async (y: number) => {
+    const event = { nativeEvent: { layout: { x: 0, y, width: 390, height: 120 } }, persist() {} }
+    for (const view of root.queryAll(node => typeof node.props.onLayout === 'function')) {
+      await fireEvent(view, 'layout', event)
+    }
+  }
+
+  // A layout short of the window by the navigation bar, as Android's first one is.
+  await layOut(676)
+  expect(onPanelPlaced).not.toHaveBeenCalled()
+  layerHeight = 844
+  await layOut(724)
+  expect(onPanelPlaced).toHaveBeenCalledExactlyOnceWith(724, 844)
+
+  layerHeight = 700
+  await layOut(580)
+  await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+  expect(onPanelPlaced).toHaveBeenLastCalledWith(580, 700)
+})
+
+it('keeps a sheet with something moving with it off the screen until it sets off', async () => {
+  asPlatform('android')
+  setWindow(390)
+  vi.useFakeTimers()
+  const runs = recordTiming()
+  let layerHeight = 796
+  vi.spyOn(View.prototype as unknown as ViewRef, 'measureInWindow').mockImplementation(callback => {
+    callback(0, 0, 390, layerHeight)
+  })
+  const progress = new Animated.Value(0)
+  const spotlight = { x: 0, y: 0, width: 10, height: 10, radius: 4 }
+  await render(sheet({ progress, spotlight }))
+  const heading = () => screen.getByRole('header', { name: title })
+  /** How far below the layer's top the panel's top is drawn, with the panel laid out at `y`. */
+  const layOut = async (y: number) => {
+    const event = { nativeEvent: { layout: { x: 0, y, width: 390, height: 120 } }, persist() {} }
+    for (const view of modalOf(heading()).queryAll(node => typeof node.props.onLayout === 'function')) {
+      await fireEvent(view, 'layout', event)
+    }
+    const transform = styleOf(panelOf(heading())).transform as { translateY: number }[]
+    return y + transform[0]!.translateY
+  }
+
+  // Android's first layout stops short of the window: nothing may show there.
+  expect(await layOut(676)).toBeGreaterThanOrEqual(844)
+  expect(runs).toEqual([])
+  // Then the whole window: it slides by its own height, from just under it.
+  layerHeight = 844
+  expect(await layOut(724)).toBe(844)
+  expect(runs.map(run => run.to)).toEqual([1])
+})
+
+/** The sheet's way, recorded and finished by the test. */
+function recordTiming() {
+  const runs: { to: unknown; duration: unknown; finish(): void }[] = []
+  vi.spyOn(Animated, 'timing').mockImplementation((_value, config) => ({
+    start: (done?: (result: { finished: boolean }) => void) => {
+      runs.push({ to: config.toValue, duration: config.duration, finish: () => done?.({ finished: true }) })
+    },
+    stop: () => {},
+    reset: () => {}
+  }) as Animated.CompositeAnimation)
+  return runs
+}
+
+/** A layer over the whole window, measured, and its panel laid out on the window's bottom edge. */
+function coverWindow() {
+  vi.spyOn(View.prototype as unknown as ViewRef, 'measureInWindow').mockImplementation(callback => {
+    callback(0, 0, 390, 844)
+  })
+  return async () => {
+    const event = { nativeEvent: { layout: { x: 0, y: 724, width: 390, height: 120 } }, persist() {} }
+    const root = modalOf(screen.getByRole('header', { name: title }))
+    for (const view of root.queryAll(node => typeof node.props.onLayout === 'function')) {
+      await fireEvent(view, 'layout', event)
+    }
+  }
+}
+
+it('waits for the spotlight, so that nothing is dimmed before it is lit', async () => {
+  asPlatform('ios')
+  setWindow(390)
+  vi.useFakeTimers()
+  const runs = recordTiming()
+  const progress = new Animated.Value(0)
+  const layOut = coverWindow()
+  const view = await render(sheet({ spotlight: null, progress }))
+  await layOut()
+  expect(runs).toEqual([])
+  await view.rerender(sheet({ spotlight: { x: 0, y: 0, width: 10, height: 10, radius: 4 }, progress }))
+  expect(runs.map(run => run.to)).toEqual([1])
+})
+
+it('opens without a spotlight that never comes', async () => {
+  asPlatform('ios')
+  setWindow(390)
+  vi.useFakeTimers()
+  const runs = recordTiming()
+  await render(sheet({ spotlight: null }))
+  await act(async () => { await vi.advanceTimersByTimeAsync(499) })
+  expect(runs).toEqual([])
+  await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+  expect(runs.map(run => run.to)).toEqual([1])
+})
+
+it('leaves the way it came when its owner moves with it, taking no more presses', async () => {
+  asPlatform('ios')
+  setWindow(390)
+  const runs = recordTiming()
+  const progress = new Animated.Value(0)
+  const onClosed = vi.fn()
+  const layOut = coverWindow()
+  const view = await render(sheet({ progress, onClosed }))
+  await layOut()
+  await view.rerender(sheet({ progress, onClosed, visible: false }))
+
+  expect(runs.map(run => run.to)).toEqual([1, 0])
+  const row = screen.getByRole('button', { name: 'Rename' })
+  expect(modalOf(row).queryAll(node => node.props.pointerEvents === 'none')).not.toHaveLength(0)
+  expect(onClosed).not.toHaveBeenCalled()
+
+  await act(async () => { runs[1]!.finish() })
+  expect(onClosed).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
+})
+
+it('draws a quiet title small, with no line under its header', async () => {
+  asPlatform('ios')
+  setWindow(390)
+  await render(sheet({ quietTitle: true }))
+
+  const heading = screen.getByRole('header', { name: title })
+  expect(heading).toHaveStyle({ color: colorRoles.light.textTertiary, fontSize: 12 })
+  expect(heading.parent).toHaveStyle({ borderBottomWidth: 0 })
 })
 
 it('keeps the whole title for a screen reader when it is cut to one line', async () => {

@@ -225,6 +225,18 @@ latest shows. A completed reply's plain text is announced once: through a hidden
 and through `host.announce` on mobile ([design 0005 §6.13 and
 §10](design/0005-transcript.md#613-following-output-and-jump-to-latest-r36)).
 
+Messages carry their actions, Copy for now. Where `(hover: hover)` matches, read live inside the DOM
+component, a row under the message shows on hover or focus and keeps its place while hidden. A
+500 ms touch hold on a bubble or reply text, or the hidden Message actions button, calls
+`host.showMessageActions`; the native side looks the id up in the session and opens the design
+module's action sheet. The message stays the one the WebView draws. The document only reports where
+it is, with the call and then through `host.messageLifted`, and the sheet's scrim leaves a hole
+there. Where the sheet would cover it, the native side raises the transcript's view and the hole by
+the same animated value as the sheet's own slide, out and back. The document is never scrolled, and
+output is not followed while the sheet is open. Where nothing hovers, bubble and
+reply text is not selectable, so the hold cannot also select it; code and tool output stay selectable
+([design 0005 §7.1](design/0005-transcript.md#71-where-they-are)).
+
 | Platform | How it runs |
 |---|---|
 | iPhone, iPad, Android | An Expo React Native app on the Hermes engine, as Expo dev builds (not Expo Go: sign-in needs a native module of our own) |

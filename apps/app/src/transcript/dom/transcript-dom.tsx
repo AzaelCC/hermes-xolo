@@ -10,6 +10,8 @@ import { space } from '../../design/tokens'
 import type { TranscriptFeed } from '../feed'
 import type { TranscriptHost } from './host'
 import { JumpToLatest } from './jump-to-latest'
+import { messageBox } from './message-box'
+import { MessageActionsContext } from './message'
 import { pageScroll, scrollsVertically } from './page-keys'
 import { createReplyCache } from './reply-cache'
 import { ReplyContext } from './reply-markdown'
@@ -18,6 +20,9 @@ import { TranscriptRow } from './transcript-row'
 import { hasTurnContent } from './turn-item'
 import { useFeed } from './use-feed'
 import { useFollow } from './use-follow'
+import { useHover } from './use-hover'
+import { useMessageBox } from './use-message-box'
+import { useLongPress } from './use-long-press'
 import { useReplyAnnouncement } from './use-reply-announcement'
 
 // Expo marshals only top-level callbacks. The host methods themselves are the action props.
@@ -27,16 +32,27 @@ export interface TranscriptDomProps extends TranscriptHost {
   scheme: 'light' | 'dark'
   native: boolean
   connected: boolean
+  /** The message an open sheet is about (§7.1). */
+  lifted?: string
   dom?: DOMProps
 }
 
 const estimateRow = () => 64
 
 export default function TranscriptDom({
-  feed, vars = {}, scheme, native, requestReset, copy, openLink, announce
+  feed, vars = {}, scheme, native, requestReset, copy, openLink, announce, showMessageActions,
+  lifted, messageLifted
 }: TranscriptDomProps) {
   const [openStore] = useState(createOpenStore)
   const rows = useMemo(() => ({ open: openStore, copy }), [openStore, copy])
+  const hover = useHover()
+  const scroller = useRef<HTMLDivElement>(null)
+  const show = useCallback(
+    (itemId: string) => showMessageActions(itemId, messageBox(scroller.current, itemId)),
+    [showMessageActions]
+  )
+  const actions = useMemo(() => ({ hover, showMessageActions: show }), [hover, show])
+  const longPress = useLongPress(show)
   const [cache] = useState(createReplyCache)
   const reply = useMemo(() => ({ cache, openLink }), [cache, openLink])
   const { items: receivedItems } = useFeed(feed, requestReset)
@@ -44,7 +60,6 @@ export default function TranscriptDom({
     () => receivedItems.filter(item => item.kind !== 'turn' || hasTurnContent(item)),
     [receivedItems]
   )
-  const scroller = useRef<HTMLDivElement>(null)
   const getScrollElement = useCallback(() => scroller.current, [])
   const getItemKey = useCallback((index: number) => items[index]!.id, [items])
   const gap = native ? space.transcriptBlockGap : space.desktopTranscriptBlockGap
@@ -78,7 +93,9 @@ export default function TranscriptDom({
   }, [native, rootSize])
 
   // Also opens the session at the bottom.
-  const { away, jump, interrupt, handlers } = useFollow(scroller, list, items, openStore)
+  const { away, jump, interrupt, handlers } = useFollow(
+    scroller, list, items, openStore, longPress.scrolled, lifted !== undefined)
+  useMessageBox(scroller, lifted, messageLifted)
   const announcement = useReplyAnnouncement(receivedItems, native, announce)
 
   useEffect(() => {
@@ -108,6 +125,11 @@ export default function TranscriptDom({
         className={`xolo-transcript ${scheme === 'dark' ? 'dark' : ''}`}
         style={style}
         {...handlers}
+        {...longPress.handlers}
+        onTouchEnd={event => {
+          longPress.touchEnd(event)
+          handlers.onTouchEnd(event)
+        }}
       >
         <div className="xolo-transcript-column">
           <div className="relative" style={{ height: list.getTotalSize() }}>
@@ -123,14 +145,16 @@ export default function TranscriptDom({
                   style={{ transform: `translateY(${row.start}px)` }}
                 >
                   <ReplyContext value={reply}>
-                    <TranscriptRow item={item} />
+                    <MessageActionsContext value={actions}>
+                      <TranscriptRow item={item} />
+                    </MessageActionsContext>
                   </ReplyContext>
                 </div>
               )
             })}
           </div>
         </div>
-        {away && <JumpToLatest onPress={jump} />}
+        {away && lifted === undefined && <JumpToLatest onPress={jump} />}
       </div>
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement && <p key={announcement.seq}>{announcement.text}</p>}
