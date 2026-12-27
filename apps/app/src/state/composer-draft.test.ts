@@ -3,11 +3,17 @@ import { createTestAppApi } from '@xolo/data/testing'
 import type { HostId } from '@xolo/hermes-client/host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
-  createComposerDraft, createComposerDrafts, DRAFT_NOT_SAVED_MESSAGE, DRAFT_TOO_LARGE_MESSAGE
+  createComposerDrafts, DRAFT_NOT_SAVED_MESSAGE, DRAFT_TOO_LARGE_MESSAGE
 } from './composer-draft'
 
 const HOST = 'host-1' as HostId
 const SESSION = 'session-1'
+
+const openDraft = (
+  drafts: Parameters<typeof createComposerDrafts>[0],
+  hostId: HostId,
+  sessionId: string
+) => createComposerDrafts(drafts).open(hostId, sessionId)
 
 function fakeDrafts() {
   const values = new Map<string, string>()
@@ -33,7 +39,7 @@ afterEach(() => { vi.useRealTimers() })
 it('fills the composer with the saved draft when the session opens', async () => {
   const fake = fakeDrafts()
   fake.values.set(fake.key(HOST, SESSION), 'Saved words')
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   expect(draft.getState().text).toBe('')
   await flush()
@@ -45,7 +51,7 @@ it('keeps text typed before the saved draft answers', async () => {
   const fake = fakeDrafts()
   const loaded = Promise.withResolvers<string | undefined>()
   fake.drafts.get.mockReturnValueOnce(loaded.promise)
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   draft.change('Typed first')
   loaded.resolve('Older words')
@@ -57,7 +63,7 @@ it('keeps text typed before the saved draft answers', async () => {
 
 it('writes once, 400 ms after the last key', async () => {
   const fake = fakeDrafts()
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   await flush()
 
@@ -77,7 +83,7 @@ it('writes once, 400 ms after the last key', async () => {
 
 it('writes at once on focus loss, background or switching session, cancelling the pause', async () => {
   const fake = fakeDrafts()
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   await flush()
 
@@ -103,8 +109,8 @@ it('writes at once on focus loss, background or switching session, cancelling th
 it('never writes one session’s or host’s draft into another', async () => {
   const fake = fakeDrafts()
   const otherHost = 'host-2' as HostId
-  const first = createComposerDraft(fake.drafts, HOST, 'session-1')
-  const second = createComposerDraft(fake.drafts, otherHost, 'session-2')
+  const first = openDraft(fake.drafts, HOST, 'session-1')
+  const second = openDraft(fake.drafts, otherHost, 'session-2')
   first.start()
   second.start()
   await flush()
@@ -123,7 +129,7 @@ it('never writes one session’s or host’s draft into another', async () => {
 
 it('deletes the draft when the host accepts the sent message, and no late pause restores it', async () => {
   const fake = fakeDrafts()
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   await flush()
 
@@ -144,7 +150,7 @@ it('deletes the draft when the host accepts the sent message, and no late pause 
 
 it('deletes a draft sent before its pause ever fired', async () => {
   const fake = fakeDrafts()
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   await flush()
 
@@ -159,7 +165,7 @@ it('deletes a draft sent before its pause ever fired', async () => {
 
 it('keeps the draft when the host refuses the sent message, even before a pause', async () => {
   const fake = fakeDrafts()
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   await flush()
 
@@ -177,7 +183,7 @@ it('keeps the draft when the host refuses the sent message, even before a pause'
 
 it('keeps a draft that had already been saved when the host refuses the message', async () => {
   const fake = fakeDrafts()
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   await flush()
 
@@ -241,9 +247,86 @@ it('puts a refused draft back in a session reopened while the host decides', asy
   expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Refused once')
 })
 
+it('lets the reopened composer keep its newer draft when the host accepts the earlier send', async () => {
+  const fake = fakeDrafts()
+  const drafts = createComposerDrafts(fake.drafts)
+  const first = drafts.open(HOST, SESSION)
+  first.start()
+  await flush()
+  first.change('Sent once')
+  await vi.advanceTimersByTimeAsync(400)
+  expect(first.beginSend()).toBe('Sent once')
+  first.dispose()
+
+  const second = drafts.open(HOST, SESSION)
+  second.start()
+  await flush()
+  second.change('Newer draft')
+  await vi.advanceTimersByTimeAsync(400)
+  expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Newer draft')
+
+  first.accepted('Sent once')
+  await flush()
+  expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Newer draft')
+  expect(second.getState().text).toBe('Newer draft')
+  second.dispose()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Newer draft')
+})
+
+it('lets the reopened composer keep its newer draft when the host refuses the earlier send', async () => {
+  const fake = fakeDrafts()
+  const drafts = createComposerDrafts(fake.drafts)
+  const first = drafts.open(HOST, SESSION)
+  first.start()
+  await flush()
+  first.change('Never saved')
+  expect(first.beginSend()).toBe('Never saved')
+  first.dispose()
+
+  const second = drafts.open(HOST, SESSION)
+  second.start()
+  await flush()
+  second.change('Newer draft')
+  await vi.advanceTimersByTimeAsync(400)
+  expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Newer draft')
+
+  first.refused('Never saved')
+  await flush()
+  expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Newer draft')
+  expect(second.getState().text).toBe('Newer draft')
+})
+
+it('does not let a closed sender overwrite a newer draft saved after it left', async () => {
+  for (const outcome of ['accepted', 'refused'] as const) {
+    const fake = fakeDrafts()
+    const drafts = createComposerDrafts(fake.drafts)
+    const first = drafts.open(HOST, SESSION)
+    first.start()
+    await flush()
+    first.change('Sent before leaving')
+    if (outcome === 'accepted') await vi.advanceTimersByTimeAsync(400)
+    expect(first.beginSend()).toBe('Sent before leaving')
+    first.dispose()
+
+    const second = drafts.open(HOST, SESSION)
+    second.start()
+    await flush()
+    second.change('Newer then left')
+    await vi.advanceTimersByTimeAsync(400)
+    second.dispose()
+    expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Newer then left')
+
+    if (outcome === 'accepted') first.accepted('Sent before leaving')
+    else first.refused('Sent before leaving')
+    await flush()
+    expect(fake.values.get(fake.key(HOST, SESSION))).toBe('Newer then left')
+  }
+})
+
 it('keeps newer text typed while a message is in flight', async () => {
   const fake = fakeDrafts()
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   await flush()
 
@@ -259,7 +342,7 @@ it('keeps newer text typed while a message is in flight', async () => {
 
 it('keeps the draft through switching while the host decides, deleting only when it accepts', async () => {
   const fake = fakeDrafts()
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   await flush()
 
@@ -282,7 +365,7 @@ it('keeps the draft through switching while the host decides, deleting only when
 it('keeps the text in memory and says once when the store refuses it', async () => {
   const fake = fakeDrafts()
   fake.drafts.set.mockRejectedValue(new DataError('tooLarge'))
-  const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+  const draft = openDraft(fake.drafts, HOST, SESSION)
   draft.start()
   await flush()
 
@@ -308,7 +391,7 @@ it('says the draft is not saved for an unreadable or newer store', async () => {
   for (const kind of ['unreadable', 'newer'] as const) {
     const fake = fakeDrafts()
     fake.drafts.set.mockRejectedValue(new DataError(kind))
-    const draft = createComposerDraft(fake.drafts, HOST, SESSION)
+    const draft = openDraft(fake.drafts, HOST, SESSION)
     draft.start()
     await flush()
     draft.change('Kept in memory')
@@ -324,7 +407,7 @@ it('shows a real DraftStore refusal once and still sends', async () => {
   const hostId = await fixture.api.hosts.add({
     baseUrl: 'https://hermes.example.test', allowCleartext: false, headers: []
   })
-  const tooLarge = createComposerDraft(fixture.api.drafts, hostId, SESSION)
+  const tooLarge = openDraft(fixture.api.drafts, hostId, SESSION)
   tooLarge.start()
   await flush()
   tooLarge.change('x'.repeat(MAX_DRAFT_CHARS + 1))
@@ -333,7 +416,7 @@ it('shows a real DraftStore refusal once and still sends', async () => {
   expect(tooLarge.getState().notice).toBe(DRAFT_TOO_LARGE_MESSAGE)
 
   fixture.documents.values.set(`drafts.${hostId}`, '{')
-  const unreadable = createComposerDraft(fixture.api.drafts, hostId, 'session-2')
+  const unreadable = openDraft(fixture.api.drafts, hostId, 'session-2')
   unreadable.start()
   await flush()
   unreadable.change('Still mine')
