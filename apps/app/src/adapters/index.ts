@@ -14,19 +14,13 @@ export { mobileBrowserLauncher } from './browser-launcher'
 export { createDocumentStorage, type KeyValueStorage } from './document-storage'
 export { createHttpTransport, type FetchLike, type FetchResponseLike, type HttpFetchInit } from './http-transport'
 export { mobileFetch } from './mobile-fetch'
-export {
-  createMobileOfflineTranscriptBackend,
-  OFFLINE_TRANSCRIPTS_DATABASE,
-  type OfflineDatabase,
-  type OfflineDatabaseValue,
-  type OpenOfflineDatabase
-} from './offline-store'
 export { mobileRandom } from './random'
 export { mobileSecretStore } from './secret-store'
 export { openSocket } from './socket-opener'
 
 export const mobileHttpTransport = createHttpTransport(mobileFetch)
 export const mobileDocumentStorage = createDocumentStorage(Storage)
+// Design 0004 §9.6: cache directory, not the documents directory.
 export const mobileOfflineTranscriptBackend = createMobileOfflineTranscriptBackend(
   (name, directory) => openDatabaseAsync(name, undefined, directory),
   Paths.cache.uri

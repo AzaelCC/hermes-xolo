@@ -47,7 +47,7 @@ interface CopySummaryRow {
  * OfflineTranscriptBackend over the mobile cache database. `write` stages the body in memory;
  * `commit` replaces the row with one upsert statement, so a failed write leaves the previous copy.
  */
-export class MobileOfflineTranscriptBackend implements OfflineTranscriptBackend {
+class MobileOfflineTranscriptBackend implements OfflineTranscriptBackend {
   readonly #openDatabase: OpenOfflineDatabase
   readonly #directory: string
   readonly #staged = new Map<string, OfflineTranscriptWrite>()
