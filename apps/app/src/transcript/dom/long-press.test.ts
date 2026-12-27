@@ -17,7 +17,7 @@ function target({ message = 'u:1', text = true, within = [] as string[] } = {}):
 }
 
 const press = (over: Partial<Press> = {}): Press =>
-  ({ pointerType: 'touch', isPrimary: true, clientX: 50, clientY: 50, target: target(), ...over })
+  ({ pointerType: 'touch', isPrimary: true, clientX: 50, clientY: 50, timeStamp: 1000, target: target(), ...over })
 
 function selected(rect?: { left: number; right: number; top: number; bottom: number }) {
   const removeAllRanges = vi.fn()
@@ -51,6 +51,33 @@ it('is a tap, not a long press, when the finger lifts or the browser takes the g
   long.down(press())
   vi.advanceTimersByTime(200)
   long.release()
+  vi.advanceTimersByTime(1000)
+  expect(open).not.toHaveBeenCalled()
+})
+
+it('counts the hold from the finger’s own times, when a busy page heard of it late', () => {
+  const { long, open } = setup()
+  // The page took 700 ms to get to the finger landing, so the lift is already queued behind it: the
+  // timer has only just started when it arrives.
+  long.down(press({ timeStamp: 1000 }))
+  vi.advanceTimersByTime(200)
+  long.up(press({ timeStamp: 1900 }))
+  expect(open).toHaveBeenCalledExactlyOnceWith('u:1')
+  // The release is not also a tap, and the timer does not open the sheet again.
+  const preventDefault = vi.fn()
+  long.touchEnd({ preventDefault })
+  expect(preventDefault).toHaveBeenCalledOnce()
+  vi.advanceTimersByTime(1000)
+  expect(open).toHaveBeenCalledOnce()
+})
+
+it('opens nothing on a lift after a shorter hold, or after the content moved under it', () => {
+  const { long, open } = setup()
+  long.down(press({ timeStamp: 1000 }))
+  long.up(press({ timeStamp: 1499 }))
+  long.down(press({ timeStamp: 3000 }))
+  long.scrolled()
+  long.up(press({ timeStamp: 3900 }))
   vi.advanceTimersByTime(1000)
   expect(open).not.toHaveBeenCalled()
 })

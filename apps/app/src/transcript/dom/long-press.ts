@@ -15,6 +15,8 @@ export interface Press {
   isPrimary: boolean
   clientX: number
   clientY: number
+  /** When the event happened, in ms: not when the page got round to it. */
+  timeStamp: number
   target: EventTarget | null
 }
 
@@ -31,12 +33,14 @@ function isOnSelection(selection: Selection | null, x: number, y: number): boole
 
 export function createLongPress({ open, selection }: LongPressOptions) {
   let timer: ReturnType<typeof setTimeout> | undefined
-  let start = { x: 0, y: 0 }
+  let start = { x: 0, y: 0, at: 0 }
   let movedAt = -Infinity
   /** The finger is holding a message: the platform's own long-press menu would double the sheet. */
   let holding = false
   /** This touch opened the sheet, so it is not also a tap. */
   let opened = false
+  /** The message the finger is on, while the hold is still running. */
+  let pending: string | undefined
 
   function disarm(): void {
     if (timer !== undefined) clearTimeout(timer)
@@ -46,6 +50,18 @@ export function createLongPress({ open, selection }: LongPressOptions) {
   function release(): void {
     disarm()
     holding = false
+    pending = undefined
+  }
+
+  function fire(): void {
+    const id = pending
+    disarm()
+    pending = undefined
+    if (id === undefined) return
+    opened = true
+    // Where the platform selected a word under the same finger, the sheet takes over.
+    selection()?.removeAllRanges()
+    open(id)
   }
 
   return {
@@ -60,15 +76,18 @@ export function createLongPress({ open, selection }: LongPressOptions) {
       const id = text?.closest('[data-message-id]')?.getAttribute('data-message-id')
       if (target === null || id == null || target.closest(OWN_GESTURE) !== null) return
       if (isOnSelection(selection(), press.clientX, press.clientY)) return
-      start = { x: press.clientX, y: press.clientY }
+      start = { x: press.clientX, y: press.clientY, at: press.timeStamp }
       holding = true
-      timer = setTimeout(() => {
-        timer = undefined
-        opened = true
-        // Where the platform selected a word under the same finger, the sheet takes over.
-        selection()?.removeAllRanges()
-        open(id)
-      }, LONG_PRESS_MS)
+      pending = id
+      timer = setTimeout(fire, LONG_PRESS_MS)
+    },
+    /**
+     * The finger lifts. A page busy when it landed starts the timer late and can find the lift
+     * queued ahead of it, so a hold that lasted long enough opens here.
+     */
+    up(press: Press): void {
+      if (press.timeStamp - start.at >= LONG_PRESS_MS) fire()
+      release()
     },
     move(press: Press): void {
       if (Math.hypot(press.clientX - start.x, press.clientY - start.y) > SLOP) release()

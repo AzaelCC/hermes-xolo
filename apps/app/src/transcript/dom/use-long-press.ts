@@ -17,7 +17,7 @@ export function useLongPress(open: (itemId: string) => Promise<void>) {
     handlers: {
       onPointerDown: (event: PointerEvent) => press.down(event),
       onPointerMove: (event: PointerEvent) => press.move(event),
-      onPointerUp: press.release,
+      onPointerUp: (event: PointerEvent) => press.up(event),
       onPointerCancel: press.release,
       onContextMenu: press.contextMenu
     }
