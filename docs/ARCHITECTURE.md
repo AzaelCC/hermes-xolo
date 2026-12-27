@@ -229,9 +229,12 @@ Messages carry their actions, Copy for now. Where `(hover: hover)` matches, read
 component, a row under the message shows on hover or focus and keeps its place while hidden. A
 500 ms touch hold on a bubble or reply text, or the hidden Message actions button, calls
 `host.showMessageActions`; the native side looks the id up in the session and opens the design
-module's action sheet with the message drawn again above its scrim. Where nothing hovers, that text
-is not selectable in place, so the hold cannot also select it; code and tool output stay selectable,
-and so does the lifted copy ([design 0005 §7.1](design/0005-transcript.md#71-where-they-are)).
+module's action sheet. The message stays where the WebView draws it: the native side tells the
+document how much room the sheet leaves, the document moves its content with a transform as far as
+that needs and reports the message's rectangle through `host.messageLifted`, and the sheet's scrim
+leaves a hole there. Output is not followed while the sheet is open. Where nothing hovers, bubble and
+reply text is not selectable, so the hold cannot also select it; code and tool output stay selectable
+([design 0005 §7.1](design/0005-transcript.md#71-where-they-are)).
 
 | Platform | How it runs |
 |---|---|

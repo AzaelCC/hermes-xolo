@@ -453,6 +453,7 @@ export interface TranscriptHost {
   handOffFile(ref: HostFileRef, mode: 'open' | 'save'): Promise<void>
   openViewer(view: ViewerContent): Promise<void>                   // §6.5, §6.4
   showMessageActions(itemId: ItemId): Promise<void>                // touch: the native sheet (§7.1)
+  messageLifted(itemId: ItemId, rect: LiftRect | null): Promise<void> // where to leave it lit (§7.1)
   retry(turnId: ItemId): Promise<ActionResult>                     // §7.2
   edit(userItemId: ItemId, text: string): Promise<ActionResult>
   announce(text: string): Promise<void>                            // R5 on mobile (§10)
@@ -712,8 +713,13 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
 - **Touch (phones and tablets):** no buttons on the messages. A long press (500 ms) on a message
   calls `host.showMessageActions(itemId)`, which opens design 0003 §6.8's sheet, titled "Your
   message · 12:43" or "Reply · 12:45 · 19 s": Copy and Edit, or Copy and Retry. The message is
-  lifted above the scrim while the sheet is open. A long press on selected text keeps the platform's
-  selection menu.
+  lifted above the scrim while the sheet is open: it is the one the transcript draws, seen through a
+  hole in the native scrim, with a reply's text lifted and its tool rows dimmed unless they sit
+  between the text. The document moves its content, without scrolling, only as far as clears the
+  sheet; a taller message fills the room there is. A long press on selected text keeps the
+  platform's selection menu. Where nothing hovers, the hold that would start a selection is the
+  sheet's, so bubble and reply text cannot be selected in place (decided on #104); code and tool
+  output can, and a "Select text" item for the sheet follows in #194.
 - **Which applies** is read inside the DOM component from the `(hover: hover)` media query, kept
   live with its change listener, never from the user agent (AGENTS.md): an iPad with a trackpad
   shows the hover row, a desktop with a touch screen still shows it, and a long press opens the
