@@ -2,6 +2,7 @@ import type { AppApi, HostSummary } from '@xolo/data'
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react'
 import { createAuthStore } from './auth'
 import { createConnectionsStore } from './connections'
+import { createForegroundStore } from './foreground'
 import type { GatewayFactory } from './gateway'
 import { createHostsStore } from './hosts'
 import { createLifecycle, type Lifecycle } from './lifecycle'
@@ -34,6 +35,8 @@ function createStores(api: AppApi, platform: StoresPlatform) {
   return {
     auth: createAuthStore(api),
     connections,
+    drafts: api.drafts,
+    foreground: createForegroundStore(),
     hosts: createHostsStore(api),
     liveStates: createLiveStates(connections),
     session: createSessionStore(connections, { randomId: platform.randomId }),
@@ -54,7 +57,12 @@ export function StoresProvider({ api, platform, children }: PropsWithChildren<{ 
     const stopConnections = stores.connections.start()
     const stopSession = stores.session.start()
     const stopLiveStates = stores.liveStates.start()
-    const lifecycle = createLifecycle(stores.connections, stores.liveStates)
+    const lifecycle = createLifecycle(stores.connections, {
+      foreground(shown) {
+        stores.liveStates.foreground(shown)
+        stores.foreground.shown(shown)
+      }
+    })
     const stopWatching = platform.watchLifecycle(lifecycle)
     return () => {
       stopWatching()

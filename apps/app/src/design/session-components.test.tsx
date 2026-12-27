@@ -197,6 +197,31 @@ it.each([['ios', 44], ['android', 48]] as const)('pulls to refresh the %s tablet
   expect(onRefresh).toHaveBeenCalledOnce()
 })
 
+it('shows a draft notice and reports blur, including the desktop window losing focus', async () => {
+  Object.assign(Platform, { OS: 'web' })
+  const hostWindow = new EventTarget()
+  vi.stubGlobal('window', hostWindow)
+  const onBlur = vi.fn()
+  await render(
+    <ThemeProvider>
+      <Composer
+        hostName="Studio Mac"
+        value=""
+        canSend={false}
+        notice="This draft isn't saved on the device."
+        onBlur={onBlur}
+        onSend={vi.fn()}
+        onChangeText={vi.fn()}
+      />
+    </ThemeProvider>
+  )
+  expect(screen.getByText("This draft isn't saved on the device.")).toBeOnTheScreen()
+  await fireEvent(screen.getByLabelText('Message'), 'blur')
+  expect(onBlur).toHaveBeenCalledOnce()
+  hostWindow.dispatchEvent(new Event('blur'))
+  expect(onBlur).toHaveBeenCalledTimes(2)
+})
+
 it('takes no text while there is no session to write to', async () => {
   await render(
     <ThemeProvider>
