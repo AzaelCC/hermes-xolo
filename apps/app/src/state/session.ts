@@ -371,12 +371,13 @@ export function createSessionStore(
     /**
      * Sends a prompt; it shows as sending until the host admits it, and as failed if the host
      * refuses it (§3.3, §4.4 rule 4). Its ordinal is its place among the session's user messages: a
-     * refused prompt was never one, so it does not take a place.
+     * refused prompt was never one, so it does not take a place. Resolves whether the host accepted
+     * it, so the composer knows whether the draft it became is gone (design 0004 §10).
      */
-    async send(text: string): Promise<void> {
+    async send(text: string): Promise<boolean> {
       const open = current
       const runtimeId = open?.runtimeId
-      if (!open || runtimeId === undefined || !text.trim()) return
+      if (!open || runtimeId === undefined || !text.trim()) return false
       const transcript = getState().transcript
       const ordinal = transcript.items.filter(
         (item): item is UserItem => item.kind === 'user' && item.status !== 'failed'
@@ -408,8 +409,10 @@ export function createSessionStore(
           session_id: runtimeId, text, submission_id: options.randomId()
         })
         settle(undefined)
+        return true
       } catch {
         settle('failed')
+        return false
       }
     }
   }

@@ -283,11 +283,11 @@ it('submits a prompt to the runtime session and marks it until the host admits i
   expect(fake.request).toHaveBeenLastCalledWith('prompt.submit',
     { session_id: 'run-1', text: 'Count to three.', submission_id: 'id-1' })
   admitted.resolve({ admission_id: 'a1' })
-  await sent
+  expect(await sent).toBe(true)
   expect(lines(session.getState())).toEqual(['user: Count to three.'])
 
   fake.drop()
-  await session.send('Lost.')
+  expect(await session.send('Lost.')).toBe(false)
   expect(lines(session.getState()).at(-1)).toBe('user: Lost. [failed]')
 })
 

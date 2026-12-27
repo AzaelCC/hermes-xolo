@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { getScaledLineHeight } from './font-scale'
 import { Icon } from './icons'
+import { Notice } from './Notice'
 import { useStyles, useTheme, type Theme } from './theme'
 import { typeScale } from './tokens'
 
@@ -9,26 +10,41 @@ interface ComposerProps {
   value: string
   onChangeText(text: string): void
   onSend(): void
+  /** When the text input loses focus, or on desktop when the window does. */
+  onBlur?(): void
   canSend: boolean
   hostName: string
   /** False while there is no session to write to. */
   editable?: boolean
   /** Why sending is disabled, when the connection bar gives one (R19). */
   reason?: string
+  /** A draft that could not be kept on the device (design 0004 §10). */
+  notice?: string
 }
 
 const MAX_LINES = 8
 const SEND_SIZE = 36
 
-export function Composer({ value, onChangeText, onSend, canSend, hostName, editable = true, reason }: ComposerProps) {
+export function Composer({
+  value, onChangeText, onSend, onBlur, canSend, hostName, editable = true, reason, notice
+}: ComposerProps) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const [focused, setFocused] = useState(false)
   const desktopInput = theme.desktop ? { rows: 1, dataSet: { xoloComposer: 'input' } } : {}
   const desktopEdge = theme.desktop ? { dataSet: { xoloFocusEdge: true } } : {}
 
+  // Switching to another app leaves the input focused in Electron's renderer: flush on window blur.
+  useEffect(() => {
+    if (!theme.desktop || !onBlur || typeof window === 'undefined') return
+    const hostWindow = window
+    hostWindow.addEventListener('blur', onBlur)
+    return () => hostWindow.removeEventListener('blur', onBlur)
+  }, [theme.desktop, onBlur])
+
   return (
     <View style={styles.dock}>
+      {notice !== undefined && <Notice>{notice}</Notice>}
       <View {...desktopEdge} style={[styles.card, focused && styles.focused]}>
         <TextInput
           {...desktopInput}
@@ -43,7 +59,10 @@ export function Composer({ value, onChangeText, onSend, canSend, hostName, edita
           value={value}
           onChangeText={onChangeText}
           onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onBlur={() => {
+            setFocused(false)
+            onBlur?.()
+          }}
           style={styles.input}
         />
         <Pressable

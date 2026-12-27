@@ -129,6 +129,14 @@ Opening a row resumes its transcript. A new session starts with `session.create`
 sends `prompt.submit`, and the transcript shows the reply as it streams.
 Approval and clarification prompts are declined with a notice in the open conversation.
 
+The open session's composer keeps its draft in `DraftStore` through
+`apps/app/src/state/composer-draft.ts`. It loads the draft when the session opens, writes it
+400 ms after the last key and at once when the composer loses focus, the desktop window loses
+focus or the app leaves the foreground, and deletes it only when `prompt.submit` accepts the
+message. A draft the device refuses stays in memory, and the composer says once why. The
+lifecycle's foreground is shared with `LiveStates` through `ForegroundStore`. [Design
+0004 §10](design/0004-sessions-and-history.md#10-drafts-r20)
+
 The open session's store holds a `TranscriptState`, built only by the pure functions in
 `apps/app/src/transcript/`: `itemsFromHistory` from the host's stored rows, `applyEvent` from the
 live events of the shown session, `repaint` from the snapshot after a reconnect, and `replayAfter`
@@ -299,7 +307,9 @@ design 0004 §9.2's row and size limits, evicts by `openedAt`, drops copies that
 come from a newer schema, and checks the host under the repository queue around an off-queue
 write. On desktop, main stores each copy as `userData/offline/<hostId>/<sha256(sessionId)>.json`,
 written atomically beside a small per-host index that is rebuilt from the copies when damaged.
-The app, tests and the demo still use the in-memory backend on mobile until its backend lands.
+On mobile, the app keeps copies in `offline-transcripts.db`, a SQLite database of its own in the
+platform's cache directory (iOS `Library/Caches`, Android `cacheDir`) with the `copies` table;
+tests and the demo still use the in-memory backend.
 `HostRepository.remove` deletes the host's secrets, session cache, drafts and offline copies before
 its entry; sign-out and a changed URL delete its drafts and offline copies after the sign-in is
 gone, an expired sign-in deletes nothing, and Reset Xolo clears the offline store as well. Writes
@@ -437,7 +447,9 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
 
 - Versioned JSON documents hold the install marker, host settings and each host's latest session
   list. Mobile uses `expo-sqlite/kv-store`. Electron main serialises writes and atomically
-  replaces `userData/data.json`. Transcripts are loaded from the host.
+  replaces `userData/data.json`. Transcripts are loaded from the host; offline copies live on
+  mobile in a separate SQLite database, `offline-transcripts.db`, in the platform cache directory,
+  and on desktop under `userData/offline/` (design 0004 §9.6, [ADR 0013](adr/0013-keep-offline-transcripts-in-a-cache-store-of-their-own.md)).
 - `DraftStore` keeps one draft per session in the `drafts.<hostId>` document, sharing the hosts
   document's queue. A draft holds at most 50,000 characters; past 512 KiB for a host or 2 MiB in
   all, the oldest `updatedAt` drafts are evicted first, never the one being written. An unreadable

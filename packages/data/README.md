@@ -11,8 +11,9 @@ On desktop these objects run only in Electron main.
   (design 0004 §9, ADR 0013). It applies the 400-row and 4 MiB copy limits, evicts by `openedAt`
   past 20 per host and 256 MiB in all, drops copies that do not parse or are newer, and checks
   the host under the repository queue around an off-queue write. Desktop main passes its file
-  backend; the mobile app until its backend lands, tests and the demo pass
-  `MemoryOfflineTranscriptBackend`.
+  backend and the mobile app passes its SQLite cache backend; tests and the demo pass
+  `MemoryOfflineTranscriptBackend`. `@xolo/data/testing` exports
+  `describeOfflineTranscriptBackendContract`, the shared suite both backend implementations run.
 - `@xolo/data/testing` exports `MemoryDocumentStore`. Its `values` map contains raw JSON so tests
   can seed unreadable or future documents. It uses the same decoding and write policy as adapters.
   `createTestAppApi` builds an `AppApi` over in-memory stores and a `FakeTransport`.
