@@ -49,7 +49,7 @@ it('never shows raw syntax while a reply streams, wherever it is cut', () => {
 })
 
 it.each([
-  ['an unfinished code fence', 'Run:\n\n```sh\npnpm te', /<pre><code class="language-sh">pnpm te/],
+  ['an unfinished code fence', 'Run:\n\n```sh\npnpm te', />sh<\/span>.*<pre [^>]*><code>pnpm te<\/code>/],
   ['half a table', '| File | Lines |\n|---|---|\n| `a.ts', /<table>.*<code>a\.ts<\/code>/],
   ['an unclosed emphasis', 'This is **very imp', /<strong>very imp<\/strong>|data-streamdown="strong"/]
 ])('draws %s as what it will be', (_name, text, expected) => {

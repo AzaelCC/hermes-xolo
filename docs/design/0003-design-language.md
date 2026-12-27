@@ -204,7 +204,7 @@ A unit test (§10.1) computes every pair below with WCAG 2.2's formula, in both 
 | `diffAddedText`, `diffRemovedText` | their own surface, `surfaceCode` | 4.5 |
 | `textSecondary` | `surfaceTool`, `surfaceCode` | 4.5 |
 | `textTertiary` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceBubble`, `surfaceCode`, `surfaceTool` | 4.5 |
-| `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `dangerSurface`, `warningSurface` | 4.5 |
+| `textAccent` | `canvas`, `surfaceSubtle`, `surfaceRaised`, `surfacePressed`, `surfaceSelected`, `surfaceCode`, `dangerSurface`, `warningSurface` | 4.5 |
 | `textAccent` (chip glyphs) | `surfaceTool` | 3 |
 | `textOnAccent` | `accentFill`, `accentFillPressed` | 4.5 |
 | `dangerText`, `warningText` | `canvas`, their own surface, `surfaceRaised` | 4.5 |

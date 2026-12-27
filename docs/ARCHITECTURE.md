@@ -149,6 +149,13 @@ again. Only `http:`, `https:` and `mailto:` URLs are links (`@xolo/data/links`):
 `TranscriptHost.openLink` and, on desktop, Electron's main each check the scheme ([design
 0005 §6.2, §6.6](design/0005-transcript.md#62-reply-text-r22-r24)).
 
+A reply's code block names its language, has a Copy button that goes through `TranscriptHost.copy`,
+and is highlighted by `@streamdown/code` (Shiki). The package asks for every grammar Shiki has, so
+Metro and Vitest give it `transcript/dom/shiki-languages.ts` in place of `shiki`: the languages of
+design 0005 §6.3 and no others, and the Metro build fails if the full set gets back in. The
+highlighter is one chunk, loaded after a code block has painted; until then, and for another
+language, the code is plain ([design 0005 §6.3](design/0005-transcript.md#63-code-r23)).
+
 At 768 dp and wider, the host’s sessions list stays beside the open transcript. The sessions
 layout holds the connection while resizing across the breakpoint. Narrower windows stack the
 list and transcript. Hosts has its own route at every width. The wide list is the design module's
@@ -164,6 +171,19 @@ reload is dropped. `sessionRowFrom` builds one row from either shape the host re
 `SessionListDocument` (schema 2) caches the first 100 rows; a schema-1 list migrates to an empty
 one, which `cached()` treats as absent. [Design
 0004 §4](design/0004-sessions-and-history.md#4-the-session-list-r8r10-r14-r16)
+
+The store holds a second list, the archived sessions, behind the *Sessions | Archived* switch. It
+is read from `GET /api/sessions?archived=only&order=recent`, 50 rows at an offset, until a page is
+short; a 404 marks it as a list the host does not have. Both lists are read when a host is shown,
+and each has its own pages, failures and reload (`paged-rows.ts`), so paging or reloading one
+leaves the other alone. The document keeps the first 100 rows of each. [Design
+0004 §4.5](design/0004-sessions-and-history.md#45-the-archived-view-r14)
+
+`LiveStates` asks `session.active_list` every 3 s while a session list is on screen (a route under
+another is not), its connection is open and the app is in the foreground (on desktop, the window can
+be seen). A row shows "Running" or "Needs you" where its age was, and nothing for any other state.
+One failed poll keeps the last answer and a second clears it; stopping clears it at once. [Design
+0004 §5](design/0004-sessions-and-history.md#5-live-state-r11)
 
 `SessionActions` renames, archives and deletes sessions through the host's REST routes. Each action
 reads `GET /api/sessions/{id}/mutation-snapshot`, sends `PATCH` or `DELETE` with a fresh
@@ -387,7 +407,8 @@ gets reloaded after a disconnect. [Client design](design/0001-hermes-client.md) 
 - **Platform lifecycle.** Mobile wakes on foreground or network return. After 30 s in the
   background it stops the connection. If JS timers were suspended, it checks elapsed time on
   return, rebuilds the connection and reloads the open session. Desktop wakes on system resume,
-  network return or the window becoming visible.
+  network return or the window becoming visible. Live states stop as soon as the app
+  leaves the foreground, without waiting the 30 s.
 - **The connection bar.** The session screen draws design 0005 §9's bar from one selector in the
   connections store: connecting after a second before the first load, reconnecting with its live
   countdown, offline, and sign-in needed. Offline comes from `expo-network` on mobile and

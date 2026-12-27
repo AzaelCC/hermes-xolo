@@ -1,3 +1,4 @@
+import { HermesError } from '@xolo/hermes-client/host'
 import { afterEach, expect, it, vi } from 'vitest'
 import { fakeAppApi, testHost } from '../testing/fake-app-api'
 import { fakePlatform } from '../testing/fake-gateway'
@@ -178,7 +179,8 @@ it('drops answers for a host no longer shown', async () => {
   hide()
   answer.resolve({ sessions: [{ id: 'late' }] })
   await new Promise(resolve => setTimeout(resolve, 0))
-  expect(list.getState()).toEqual({ refreshing: false, failed: false, loadingMore: false, moreFailed: false })
+  const idle = { refreshing: false, failed: false, loadingMore: false, moreFailed: false, unsupported: false }
+  expect(list.getState()).toEqual({ ...idle, archived: idle })
 })
 
 it('passes the host’s profile on every call', async () => {
@@ -332,4 +334,290 @@ it('ignores row updates meant for another host’s list', async () => {
   expect(list.getState().rows).toEqual(before)
   list.removeRow(testHost.id, 'other-row')
   expect(list.getState().rows).toEqual(before)
+})
+
+/** The archived route over `count` rows, newest first, `a0` the newest, paged by offset. */
+function archive(host: ReturnType<typeof setup>['host'], count: number, gone: ReadonlySet<string> = new Set()) {
+  host.request.mockImplementation(async (_method, path) => {
+    const query = new URLSearchParams(path.slice(path.indexOf('?')))
+    const all = Array.from({ length: count }, (_, index) => ({ id: `a${index}`, last_active: 10_000 - index, archived: true }))
+      .filter(entry => !gone.has(entry.id))
+    const from = Number(query.get('offset'))
+    return { sessions: all.slice(from, from + Number(query.get('limit'))) }
+  })
+}
+
+const archivedIds = (list: ReturnType<typeof setup>['list']) =>
+  list.getState().archived.rows?.map(entry => entry.sessionId) ?? []
+const archivedRange = (end: number) => Array.from({ length: end }, (_, index) => `a${index}`)
+const route = (offset: number) => `/api/sessions?archived=only&order=recent&limit=50&offset=${offset}`
+const offsets = (host: ReturnType<typeof setup>['host']) =>
+  host.request.mock.calls.map(([, path]) => Number(new URLSearchParams(path.slice(path.indexOf('?'))).get('offset')))
+/** Runs every pending microtask, so the store has handled an answer just given. */
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
+/** Both lists read from the host: `sessions` stored rows and `archived` archived ones. */
+async function shownBoth(sessions: number, archived: number) {
+  const fixture = setup()
+  archive(fixture.host, archived)
+  fixture.list.show(testHost.id)
+  const fake = fixture.platform.latest()
+  fake.answer('session.list', feed(sessions))
+  fake.open()
+  await vi.waitFor(() => expect(fixture.list.getState()).toMatchObject({
+    source: 'host', refreshing: false, archived: { source: 'host', refreshing: false }
+  }))
+  fake.request.mockClear()
+  fixture.host.request.mockClear()
+  return { ...fixture, fake }
+}
+
+it.each([
+  { count: 120, pages: [50, 100] },
+  { count: 100, pages: [50, 100] },
+  { count: 49, pages: [] }
+])('pages $count archived rows by offset until a page is short of 50', async ({ count, pages }) => {
+  const fixture = setup()
+  archive(fixture.host, count)
+  fixture.list.show(testHost.id)
+  fixture.platform.latest().answer('session.list', feed(0))
+  fixture.platform.latest().open()
+  await vi.waitFor(() => expect(archivedIds(fixture.list)).toHaveLength(Math.min(count, 50)))
+  expect(fixture.host.request).toHaveBeenCalledExactlyOnceWith('GET', route(0))
+
+  for (let loaded = 50; loaded <= count + 50; loaded += 50) {
+    fixture.list.reach(`a${Math.min(loaded, count) - 1}`, 'archived')
+    await vi.waitFor(() => expect(fixture.list.getState().archived.loadingMore).toBe(false))
+  }
+  expect(offsets(fixture.host)).toEqual([0, ...pages])
+  expect(archivedIds(fixture.list)).toEqual(archivedRange(count))
+})
+
+it('passes the host’s profile to the archived route', async () => {
+  const fixture = setup()
+  archive(fixture.host, 1)
+  fixture.list.show(testHost.id, 'my work')
+  fixture.platform.latest().open()
+  await vi.waitFor(() => expect(fixture.host.request).toHaveBeenCalledWith('GET', `${route(0)}&profile=my%20work`))
+})
+
+it('says a host without the archived route does not list them, until the route answers', async () => {
+  const { api, host, list, platform } = setup()
+  host.request.mockRejectedValue(new HermesError({ kind: 'unexpected', status: 404 }))
+  api.sessions.cached.mockResolvedValue({ ...cached, archived: [row('old-archived', 1)] })
+  list.show(testHost.id)
+  const fake = platform.latest()
+  fake.answer('session.list', feed(3))
+  fake.open()
+  await vi.waitFor(() => expect(list.getState().archived).toMatchObject({ unsupported: true, rows: [], failed: false }))
+  await vi.waitFor(() => expect(list.getState().source).toBe('host'))
+  expect(list.getState()).toMatchObject({ unsupported: false, failed: false })
+  await vi.waitFor(() => expect(api.sessions.store.mock.lastCall?.[1].archived).toEqual([]))
+
+  archive(host, 1)
+  await list.refresh('archived')
+  expect(list.getState().archived).toMatchObject({ unsupported: false })
+  expect(archivedIds(list)).toEqual(['a0'])
+})
+
+it.each([
+  new HermesError({ kind: 'server', status: 500 }),
+  new HermesError({ kind: 'unauthorized' })
+])('keeps the archived rows when the route fails with $detail.kind', async error => {
+  const { host, list } = await shownBoth(3, 3)
+  host.request.mockRejectedValue(error)
+  await list.refresh('archived')
+  expect(list.getState().archived).toMatchObject({ failed: true, unsupported: false })
+  expect(archivedIds(list)).toEqual(archivedRange(3))
+  expect(list.getState().failed).toBe(false)
+})
+
+it('shows both cached lists at start and caches the first 100 rows of each', async () => {
+  const { api, host, list, platform } = setup()
+  api.sessions.cached.mockResolvedValue({ ...cached, archived: [row('old-archived', 1, 'Put away')] })
+  list.show(testHost.id)
+  await vi.waitFor(() => expect(archivedIds(list)).toEqual(['old-archived']))
+  expect(ids(list)).toEqual(['old'])
+  expect(list.getState()).toMatchObject({ source: 'cache', archived: { source: 'cache' } })
+
+  archive(host, 120)
+  const fake = platform.latest()
+  fake.answer('session.list', feed(120))
+  fake.open()
+  // The cached row is older than the first page, so it stays until the pages reach past it (§4.4).
+  await vi.waitFor(() => expect(archivedIds(list)).toEqual([...archivedRange(50), 'old-archived']))
+  for (const last of [49, 99]) {
+    list.reach(`s${last}`)
+    list.reach(`a${last}`, 'archived')
+    await vi.waitFor(() => expect(list.getState().loadingMore || list.getState().archived.loadingMore).toBe(false))
+  }
+  await vi.waitFor(() => expect(archivedIds(list)).toHaveLength(120))
+  await settle()
+  const stored = api.sessions.store.mock.lastCall?.[1]
+  expect(stored?.sessions.map(entry => entry.sessionId)).toEqual(range(100))
+  expect(stored?.archived.map(entry => entry.sessionId)).toEqual(archivedRange(100))
+})
+
+it('keeps what was cached for the list the host has not answered for', async () => {
+  const { api, host, list, platform } = setup()
+  api.sessions.cached.mockResolvedValue({ ...cached, archived: [row('old-archived', 1)] })
+  host.request.mockReturnValue(new Promise(() => {}))
+  list.show(testHost.id)
+  platform.latest().answer('session.list', () => ({ sessions: [] }))
+  platform.latest().open()
+  await vi.waitFor(() => expect(api.sessions.store).toHaveBeenCalledOnce())
+  expect(api.sessions.store.mock.lastCall?.[1]).toMatchObject({ sessions: [], archived: [row('old-archived', 1)] })
+})
+
+it('keeps the cached list’s age when only the archived one answers', async () => {
+  const { api, host, list, platform } = setup()
+  api.sessions.cached.mockResolvedValue(cached)
+  archive(host, 1)
+  list.show(testHost.id)
+  platform.latest().answer('session.list', () => { throw new Error('refused') })
+  platform.latest().open()
+  await vi.waitFor(() => expect(api.sessions.store).toHaveBeenCalledOnce())
+  expect(api.sessions.store.mock.lastCall?.[1]).toMatchObject({ fetchedAt: cached.fetchedAt, archived: [{ sessionId: 'a0' }] })
+})
+
+it('does not cache an archived list on its own as a host with no sessions', async () => {
+  const { api, host, list, platform } = setup()
+  archive(host, 3)
+  list.show(testHost.id)
+  platform.latest().answer('session.list', () => { throw new Error('refused') })
+  platform.latest().open()
+  await vi.waitFor(() => expect(list.getState()).toMatchObject({ failed: true, archived: { source: 'host' } }))
+  await settle()
+  expect(api.sessions.store).not.toHaveBeenCalled()
+})
+
+it('pages and reloads one list without touching the other', async () => {
+  const { host, list, fake } = await shownBoth(120, 120)
+  list.reach('a49', 'archived')
+  await vi.waitFor(() => expect(archivedIds(list)).toHaveLength(100))
+  expect(fake.request).not.toHaveBeenCalled()
+  expect(ids(list)).toEqual(range(50))
+
+  list.reach('s49')
+  await vi.waitFor(() => expect(ids(list)).toHaveLength(100))
+  expect(offsets(host)).toEqual([50])
+
+  host.request.mockClear()
+  fake.request.mockClear()
+  await list.refresh('sessions')
+  expect(host.request).not.toHaveBeenCalled()
+  expect(archivedIds(list)).toHaveLength(100)
+
+  fake.request.mockClear()
+  await list.refresh('archived')
+  expect(fake.request).not.toHaveBeenCalled()
+  expect(ids(list).length).toBeGreaterThanOrEqual(100)
+})
+
+it.each(['sessions', 'archived'] as const)('keeps a page under way while the other list reloads (%s)', async view => {
+  const { host, list, fake } = await shownBoth(120, 120)
+  const late = Promise.withResolvers<unknown>()
+  if (view === 'sessions') fake.answer('session.list', () => late.promise)
+  else host.request.mockImplementationOnce(() => late.promise)
+  list.reach(view === 'sessions' ? 's49' : 'a49', view)
+  await list.refresh(view === 'sessions' ? 'archived' : 'sessions')
+  late.resolve(view === 'sessions'
+    ? { scope: 'stored', sessions: [{ id: 'paged', last_active_at: 1 }], next_cursor: null }
+    : { sessions: [{ id: 'paged', last_active: 1 }] })
+  await vi.waitFor(() => expect(view === 'sessions' ? ids(list) : archivedIds(list)).toContain('paged'))
+})
+
+it('drops an archived page asked for before a newer reload', async () => {
+  const { host, list } = await shownBoth(3, 120)
+  const late = Promise.withResolvers<unknown>()
+  host.request.mockImplementationOnce(() => late.promise)
+  list.reach('a49', 'archived')
+  await list.refresh('archived')
+  late.resolve({ sessions: [{ id: 'stale', last_active: 1 }] })
+  await settle()
+  expect(archivedIds(list)).not.toContain('stale')
+  expect(ids(list)).toEqual(range(3))
+})
+
+it.each(['first read', 'page'] as const)('drops a late archived %s for a host no longer shown', async kind => {
+  const { api, host, list, platform } = setup()
+  const late = Promise.withResolvers<unknown>()
+  archive(host, 120)
+  if (kind === 'first read') host.request.mockImplementationOnce(() => late.promise)
+  const hide = list.show(testHost.id)
+  platform.latest().answer('session.list', feed(3))
+  platform.latest().open()
+  await vi.waitFor(() => expect(list.getState().source).toBe('host'))
+  if (kind === 'page') {
+    await vi.waitFor(() => expect(archivedIds(list)).toHaveLength(50))
+    host.request.mockImplementationOnce(() => late.promise)
+    list.reach('a49', 'archived')
+  }
+  hide()
+  list.show('another-host')
+  await settle()
+  api.sessions.store.mockClear()
+  late.resolve({ sessions: [{ id: 'stale', last_active: 1 }] })
+  await settle()
+  expect(list.getState()).toMatchObject({ hostId: 'another-host', archived: { loadingMore: false, refreshing: false } })
+  expect(list.getState().archived.rows).toBeUndefined()
+  expect(api.sessions.store).not.toHaveBeenCalled()
+})
+
+it('reads the archived list again on the next open after losing the host', async () => {
+  const fixture = setup()
+  fixture.host.request.mockRejectedValue(new HermesError({ kind: 'unreachable', cause: 'test' }))
+  fixture.list.show(testHost.id)
+  const fake = fixture.platform.latest()
+  fake.answer('session.list', feed(3))
+  fake.open()
+  await vi.waitFor(() => expect(fixture.list.getState().archived.failed).toBe(true))
+  archive(fixture.host, 2)
+  fake.drop()
+  fake.open()
+  await vi.waitFor(() => expect(archivedIds(fixture.list)).toEqual(archivedRange(2)))
+})
+
+it('moves a row between the lists as the host answers, and removes it from either', async () => {
+  const { list } = await shownBoth(3, 3)
+  list.applyRow(testHost.id, { ...row('s1', 9_999_000, 'Away'), archived: true })
+  expect(ids(list)).toEqual(['s0', 's2'])
+  expect(archivedIds(list)).toContain('s1')
+
+  list.applyRow(testHost.id, row('a1', 9_999_000, 'Back'))
+  expect(archivedIds(list)).not.toContain('a1')
+  expect(ids(list)).toContain('a1')
+
+  list.removeRow(testHost.id, 'a0')
+  list.removeRow(testHost.id, 's0')
+  expect(archivedIds(list)).not.toContain('a0')
+  expect(ids(list)).not.toContain('s0')
+
+  list.applyRow('another-host', { ...row('s2', 1), archived: true })
+  list.removeRow('another-host', 'a2')
+  expect(ids(list)).toContain('s2')
+  expect(archivedIds(list)).toContain('a2')
+})
+
+it('asks for the next archived page one earlier after a read row left', async () => {
+  const { host, list } = await shownBoth(3, 120)
+  archive(host, 120, new Set(['a10']))
+  list.removeRow(testHost.id, 'a10')
+  list.reach('a49', 'archived')
+  await vi.waitFor(() => expect(list.getState().archived.loadingMore).toBe(false))
+  expect(offsets(host)).toEqual([49])
+  // Nothing was skipped: a50 moved up to the 50th place and is still read.
+  expect(archivedIds(list)).toContain('a50')
+})
+
+it('keeps a late page out of an archived list the host no longer has', async () => {
+  const { host, list } = await shownBoth(3, 120)
+  const late = Promise.withResolvers<unknown>()
+  host.request.mockImplementationOnce(() => late.promise)
+  list.reach('a49', 'archived')
+  host.request.mockRejectedValue(new HermesError({ kind: 'unexpected', status: 404 }))
+  await list.refresh('archived')
+  late.resolve({ sessions: [{ id: 'stale', last_active: 1 }] })
+  await settle()
+  expect(list.getState().archived).toMatchObject({ unsupported: true, rows: [], loadingMore: false })
 })

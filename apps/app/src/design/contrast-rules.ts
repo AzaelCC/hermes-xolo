@@ -22,7 +22,7 @@ export const contrastRules: readonly ContrastRule[] = [
   { foreground: 'textPrimary', backgrounds: [...chrome, ...content, ...banners, ...diffs], minimum: 4.5 },
   { foreground: 'textSecondary', backgrounds: [...chrome, 'surfaceTool', 'surfaceCode'], minimum: 4.5 },
   { foreground: 'textTertiary', backgrounds: [...chrome, ...content], minimum: 4.5 },
-  { foreground: 'textAccent', backgrounds: [...chrome, ...banners], minimum: 4.5 },
+  { foreground: 'textAccent', backgrounds: [...chrome, 'surfaceCode', ...banners], minimum: 4.5 },
   { foreground: 'textAccent', backgrounds: ['surfaceTool'], minimum: 3 },
   { foreground: 'textOnAccent', backgrounds: ['accentFill', 'accentFillPressed'], minimum: 4.5 },
   { foreground: 'dangerText', backgrounds: ['canvas', 'dangerSurface', 'surfaceRaised'], minimum: 4.5 },

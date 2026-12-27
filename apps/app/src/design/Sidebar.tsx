@@ -5,6 +5,8 @@ import { Icon } from './icons'
 import { ListEnd, type MoreRows } from './ListEnd'
 import { Mark } from './Mark'
 import { SectionTitle } from './SectionTitle'
+import { SegmentedControl } from './SegmentedControl'
+import { STACKED_META_AT, StatePill, type RowState } from './StatePill'
 import { useStyles, useTheme, type Theme } from './theme'
 import { useLastVisible } from './use-last-visible'
 import { useRefreshShortcut, type Refresh } from './useRefreshShortcut'
@@ -14,13 +16,23 @@ export interface SidebarSession {
   title: string
   /** Empty when the host gave no time. */
   age: string
+  /** The host's live state, which takes the age's place. */
+  state?: RowState
 }
 
-interface SidebarProps {
+interface SidebarProps<Side extends string> {
   hostName: string
   connected: boolean
   today: readonly SidebarSession[]
   earlier: readonly SidebarSession[]
+  /** The archived list, which is not grouped by day. */
+  archived?: readonly SidebarSession[]
+  /** The switch under the search field, and which side of it is shown (design 0004 §12.3). */
+  views?: {
+    value: Side
+    options: readonly { value: Side; label: string }[]
+    onChange(value: Side): void
+  }
   selectedId?: string
   onSwitchHost(): void
   onNewSession(): void
@@ -49,10 +61,10 @@ const section = (heading: string, sessions: readonly SidebarSession[]): SidebarI
   ]
 
 /** Its children sit above the sessions: the connection's banner and whatever failed. */
-export function Sidebar({
-  hostName, connected, today, earlier, selectedId, onSwitchHost, onNewSession, newSessionDisabled,
+export function Sidebar<Side extends string>({
+  hostName, connected, today, earlier, archived, views, selectedId, onSwitchHost, onNewSession, newSessionDisabled,
   onSelectSession, onSettings, refresh, message, placeholder, more, onLastVisible, children
-}: PropsWithChildren<SidebarProps>) {
+}: PropsWithChildren<SidebarProps<Side>>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const [searchFocused, setSearchFocused] = useState(false)
@@ -61,7 +73,9 @@ export function Sidebar({
   const desktopRefresh = theme.desktop ? refresh : undefined
   useRefreshShortcut(desktopRefresh)
   const visible = useLastVisible<SidebarItem>(item => 'session' in item ? item.id : undefined, onLastVisible)
-  const items = [...section('Today', today), ...section('Earlier', earlier)]
+  const items: SidebarItem[] = archived
+    ? archived.map(session => ({ id: session.id, session }))
+    : [...section('Today', today), ...section('Earlier', earlier)]
 
   return (
     <View style={styles.sidebar}>
@@ -96,8 +110,11 @@ export function Sidebar({
             style={styles.searchInput}
           />
         </View>
+        {views && <SegmentedControl label="Session lists" {...views} />}
       </View>
       <FlatList
+        // Each list starts at its top, not where the other was scrolled to.
+        key={views?.value}
         {...visible}
         style={styles.list}
         contentContainerStyle={styles.sections}
@@ -152,8 +169,9 @@ function SessionRow({ session, selected, onSelect, styles }: {
   styles: ReturnType<typeof makeStyles>
 }) {
   const [hovered, setHovered] = useState(false)
-  const { desktop } = useTheme()
-  const { id, title, age } = session
+  const { desktop, fontScale } = useTheme()
+  const { id, title, age, state } = session
+  const stacked = fontScale >= STACKED_META_AT
   // react-native-web drops `accessibilityState.selected`; the open session is the current page.
   const current = desktop && selected ? { 'aria-current': 'page' as const } : {}
 
@@ -161,17 +179,27 @@ function SessionRow({ session, selected, onSelect, styles }: {
     <Pressable
       {...current}
       accessibilityRole="button"
-      accessibilityLabel={[title, age].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, state ? state.name : age].filter(Boolean).join(', ')}
       accessibilityState={{ selected }}
       onPress={() => onSelect(id)}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
-        styles.row, selected && styles.selected, !selected && (pressed || hovered) && styles.pressed
+        styles.row, stacked && styles.stacked,
+        selected && styles.selected, !selected && (pressed || hovered) && styles.pressed
       ]}
     >
-      <Text numberOfLines={1} style={[styles.rowTitle, selected && styles.rowTitleSelected]}>{title}</Text>
-      {!!age && <Text style={styles.secondaryText}>{age}</Text>}
+      {({ pressed }) => (
+        <>
+          <Text numberOfLines={1}
+            style={[styles.rowTitle, !stacked && styles.inlineTitle, selected && styles.rowTitleSelected]}>
+            {title}
+          </Text>
+          {state
+            ? <StatePill state={state} stacked={stacked} raised={selected || pressed || hovered} />
+            : !!age && <Text style={styles.secondaryText}>{age}</Text>}
+        </>
+      )}
     </Pressable>
   )
 }
@@ -216,7 +244,9 @@ const makeStyles = (t: Theme) => {
       flexDirection: 'row', alignItems: 'center', gap: t.space.sm,
       padding: t.space.sm, borderRadius: t.radius.md, minHeight: Math.max(36, t.hitTarget)
     },
-    rowTitle: { ...t.type.small, color: t.colors.textPrimary, flex: 1 },
+    stacked: { flexDirection: 'column', alignItems: 'stretch', gap: t.space.xxs },
+    rowTitle: { ...t.type.small, color: t.colors.textPrimary },
+    inlineTitle: { flex: 1 },
     rowTitleSelected: { fontWeight: '600' },
     selected: { backgroundColor: t.colors.surfaceSelected },
     pressed: { backgroundColor: t.colors.surfacePressed },
