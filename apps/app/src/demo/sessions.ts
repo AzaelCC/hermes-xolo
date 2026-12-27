@@ -51,6 +51,7 @@ const UPLOAD_REPLY = [
   '```typescript',
   'const receipt = await uploadFile(path)',
   'await receipt.committed',
+  '// Longer than the column, so the block scrolls sideways: const attempts = await soak(uploadFile, { runs: 50, timeoutMs: 5_000 })',
   '```',
   '',
   'The CI step that repeats it, in a language the highlighter does not list:',

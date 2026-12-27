@@ -201,8 +201,36 @@
 }
 .xolo-reply pre code {
   padding: 0;
+  background: none;
   font-size: var(--xolo-text-code);
   line-height: var(--xolo-leading-code);
+}
+/* One surface (design 0003 §6.9): the header and the code share it. */
+.xolo-code {
+  border-radius: var(--xolo-radius-chip);
+  background: var(--xolo-color-surface-code);
+}
+.xolo-code-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+  padding: 2px 4px 0 14px;
+}
+.xolo-code-header button {
+  margin-inline-start: auto;
+}
+.xolo-reply .xolo-code pre {
+  padding-block-start: 2px;
+  background: none;
+}
+/* Shiki's default light and dark themes. */
+.xolo-token {
+  color: var(--xolo-code-light);
+}
+.dark .xolo-token {
+  color: var(--xolo-code-dark);
 }
 .xolo-table {
   overflow-x: auto;
