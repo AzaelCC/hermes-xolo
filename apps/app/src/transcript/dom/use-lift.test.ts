@@ -11,7 +11,7 @@ it('moves the content to clear the sheet, without scrolling, and reports where t
   const content = { style: { transform: '' } }
   // As a browser would: the transform moves what is measured.
   const moved = () => Number(/translateY\((-?\d+)px\)/.exec(content.style.transform)?.[1] ?? 0)
-  const bubble = { tagName: 'P', getBoundingClientRect: () => rect(200, 550 + moved(), 150, 50) }
+  const bubble = { getBoundingClientRect: () => rect(200, 550 + moved(), 150, 50) }
   const message = {
     getAttribute: () => 'u:1',
     querySelector: () => bubble,

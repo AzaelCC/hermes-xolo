@@ -1,7 +1,7 @@
 // Lifting the message a sheet is about (design 0005 §7.1). The message stays the one the WebView
 // draws: the native scrim leaves a hole over it. This works out where the sheet leaves room, tells
 // the document, and places the hole where the document says the message is.
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTheme, type Spotlight } from '../design'
 import type { ViewRef } from '../design/focus'
 import type { LiftRect, LiftRequest } from './dom/lift'
@@ -22,6 +22,11 @@ export function useMessageLift(message: Message | undefined) {
     view.current?.measureInWindow((x, y, _width, height) => setFrame(current =>
       current?.x === x && current.y === y && current.height === height ? current : { x, y, height }))
   }, [])
+  // And as a sheet opens: something above may have moved that view without resizing it.
+  const open = message?.id
+  useEffect(() => {
+    if (open !== undefined) measure()
+  }, [open, measure])
   const placePanel = useCallback((top: number, bottom: number) => setPanel({ top, bottom }), [])
   // The sheet's height is not known until it is drawn, and differs from one opening to the next.
   if (message === undefined && (panel !== undefined || shown !== undefined)) {

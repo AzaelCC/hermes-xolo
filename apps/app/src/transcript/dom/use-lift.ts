@@ -47,7 +47,7 @@ export function useLift(
     if (message && text) {
       const origin = view.getBoundingClientRect()
       // A user's message is its bubble, which has its own room.
-      const pad = message.querySelector('[data-press]')?.tagName === 'P' ? 0 : LIFT_PADDING
+      const pad = message.querySelector('[data-press="bubble"]') ? 0 : LIFT_PADDING
       const box = {
         left: text.left - origin.left - pad, right: text.right - origin.left + pad,
         top: text.top - origin.top - pad, bottom: text.bottom - origin.top + pad
