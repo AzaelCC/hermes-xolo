@@ -91,12 +91,12 @@ it.each([['a sheet', 390], ['a dialog', 800]])('leaves a hole in the scrim of %s
   asPlatform('ios')
   setWindow(width)
   const onClose = vi.fn()
-  const onPanelTop = vi.fn()
+  const onPanelPlaced = vi.fn()
   vi.spyOn(View.prototype as unknown as ViewRef, 'measureInWindow').mockImplementation(callback => {
     callback(0, 20, width, 824)
   })
   const spotlight = { x: 16, y: 120, width: 200, height: 60, radius: 18 }
-  await render(sheet({ spotlight, onPanelTop, onClose }))
+  await render(sheet({ spotlight, onPanelPlaced, onClose }))
   const heading = screen.getByRole('header', { name: title })
   const layout = (y: number) => ({ nativeEvent: { layout: { x: 0, y, width, height: 300 } }, persist() {} })
 
@@ -107,7 +107,7 @@ it.each([['a sheet', 390], ['a dialog', 800]])('leaves a hole in the scrim of %s
   }
 
   // In the window's coordinates, as the spotlight is.
-  expect(onPanelTop).toHaveBeenLastCalledWith(520)
+  expect(onPanelPlaced).toHaveBeenLastCalledWith(520, 820)
   expect(screen.getByTestId('spotlight', { includeHiddenElements: true })).toHaveStyle({
     left: 16, top: 100, width: 200, height: 60, borderRadius: 18
   })

@@ -14,7 +14,7 @@ export function useMessageLift(message: Message | undefined) {
   const theme = useTheme()
   const view = useRef<ViewRef>(null)
   const [frame, setFrame] = useState<Frame>()
-  const [panelTop, setPanelTop] = useState<number>()
+  const [panel, setPanel] = useState<{ top: number; bottom: number }>()
   const [shown, setShown] = useState<{ id: ItemId; rect: LiftRect }>()
 
   /** For the view around the document, on each of its layouts: the keyboard leaving resizes it. */
@@ -22,9 +22,10 @@ export function useMessageLift(message: Message | undefined) {
     view.current?.measureInWindow((x, y, _width, height) => setFrame(current =>
       current?.x === x && current.y === y && current.height === height ? current : { x, y, height }))
   }, [])
+  const placePanel = useCallback((top: number, bottom: number) => setPanel({ top, bottom }), [])
   // The sheet's height is not known until it is drawn, and differs from one opening to the next.
-  if (message === undefined && (panelTop !== undefined || shown !== undefined)) {
-    setPanelTop(undefined)
+  if (message === undefined && (panel !== undefined || shown !== undefined)) {
+    setPanel(undefined)
     setShown(undefined)
   }
 
@@ -35,8 +36,13 @@ export function useMessageLift(message: Message | undefined) {
   }, [])
 
   const id = message?.id
-  const lift: LiftRequest | undefined = id !== undefined && frame !== undefined && panelTop !== undefined
-    ? { id, bottom: Math.min(frame.height, panelTop - theme.space.md - frame.y) }
+  const lift: LiftRequest | undefined = id !== undefined && frame !== undefined && panel !== undefined
+    ? {
+        id,
+        above: Math.min(frame.height, panel.top - theme.space.md - frame.y),
+        // Under a sheet there is nothing; under a dialog the transcript shows again.
+        below: panel.bottom + theme.space.md - frame.y
+      }
     : undefined
   const spotlight: Spotlight | undefined = frame !== undefined && shown !== undefined && shown.id === id
     ? {
@@ -45,5 +51,5 @@ export function useMessageLift(message: Message | undefined) {
       }
     : undefined
 
-  return { view, measure, lift, spotlight, setPanelTop, messageLifted }
+  return { view, measure, lift, spotlight, placePanel, messageLifted }
 }

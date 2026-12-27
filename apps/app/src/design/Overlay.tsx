@@ -43,8 +43,8 @@ interface OverlayProps {
   footer?: ReactNode
   /** What the panel is about, left where it is and lit: design 0005 §7.1's message. */
   spotlight?: Spotlight
-  /** Where the panel's top edge comes to rest, in window coordinates. */
-  onPanelTop?(y: number): void
+  /** Where the panel's top and bottom edges come to rest, in window coordinates. */
+  onPanelPlaced?(top: number, bottom: number): void
   children: ReactNode
 }
 
@@ -62,7 +62,7 @@ export function Overlay({ visible, returnFocusTo, onRequestClose, ...surface }: 
 }
 
 function Surface({
-  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, spotlight, onPanelTop, children
+  presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, spotlight, onPanelPlaced, children
 }: Omit<OverlayProps, 'visible' | 'returnFocusTo'>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
@@ -72,14 +72,14 @@ function Surface({
   const sheet = presentation === 'sheet'
   const drag = useDragToDismiss(onRequestClose, theme.motion.fast)
   const maxHeight = height - (insets?.top ?? 0) - theme.space.xxl
-  const [panelY, setPanelY] = useState<number>()
+  const [placed, setPlaced] = useState<{ y: number; height: number }>()
 
   // The web's accessibility tree gets the dialog; a phone's screen reader reads the header instead.
   const semantics = theme.desktop ? {
     role, 'aria-modal': true, 'aria-labelledby': labelledBy, 'aria-describedby': describedBy
   } : { accessibilityRole: role === 'alertdialog' ? 'alert' as const : undefined }
 
-  const panelAt = (event: LayoutChangeEvent) => setPanelY(event.nativeEvent.layout.y)
+  const panelAt = ({ nativeEvent: { layout: { y, height: h } } }: LayoutChangeEvent) => setPlaced({ y, height: h })
   const panel = (
     <Animated.View
       {...semantics}
@@ -116,12 +116,13 @@ function Surface({
   const layer = useRef<ViewRef>(null)
   const [frame, setFrame] = useState<{ x: number; y: number; width: number; height: number }>()
   const measure = () => layer.current?.measureInWindow((x, y, w, h) => setFrame({ x, y, width: w, height: h }))
-  const report = useRef(onPanelTop)
-  report.current = onPanelTop
-  const top = frame === undefined || panelY === undefined ? undefined : frame.y + panelY
+  const report = useRef(onPanelPlaced)
+  report.current = onPanelPlaced
+  const top = frame === undefined || placed === undefined ? undefined : frame.y + placed.y
+  const bottom = top === undefined || placed === undefined ? undefined : top + placed.height
   useEffect(() => {
-    if (top !== undefined) report.current?.(top)
-  }, [top])
+    if (top !== undefined && bottom !== undefined) report.current?.(top, bottom)
+  }, [top, bottom])
 
   const hole = spotlight && frame && {
     ...spotlight, x: spotlight.x - frame.x, y: spotlight.y - frame.y

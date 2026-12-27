@@ -124,7 +124,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
       <MessageSheet
         message={sheet?.message}
         spotlight={lifted.spotlight}
-        onPanelTop={lifted.setPanelTop}
+        onPanelPlaced={lifted.placePanel}
         problem={sheet?.problem}
         onCopy={copyMessage}
         onClose={() => setSheet(undefined)}

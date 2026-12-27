@@ -84,7 +84,7 @@ it('tells the document how much room the sheet leaves, and lights the message wh
   expect(screen.queryByText(/passed/)).toBeNull()
 
   await test.layOut(500)
-  expect(dom.props!.lift).toEqual({ id: 'u:1/turn/0', bottom: 500 - 12 })
+  expect(dom.props!.lift).toEqual({ id: 'u:1/turn/0', above: 500 - 12, below: 800 + 12 })
   await act(async () => {
     await dom.props!.messageLifted('u:1/turn/0', { x: 8, y: 40, width: 300, height: 90 })
   })

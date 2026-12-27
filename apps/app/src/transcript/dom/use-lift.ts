@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { LIFT_PADDING, liftedRect, liftShift, type Box, type LiftRect, type LiftRequest } from './lift'
+import { LIFT_PADDING, liftedRect, placeLift, type Box, type LiftRect, type LiftRequest, type Space } from './lift'
 
 /** The text of a message, which is what is lifted: all of it, with the tool rows between. */
 function textBox(message: Element): Box | undefined {
@@ -24,7 +24,7 @@ export function useLift(
   report: (itemId: string, rect: LiftRect | null) => Promise<void>
 ) {
   /** The move in force, and the request and viewport it was worked out for. */
-  const applied = useRef({ key: '', shift: 0 })
+  const applied = useRef<{ key: string; shift: number; space: Space }>({ key: '', shift: 0, space: { top: 0, bottom: 0 } })
   const sent = useRef('')
   const latest = useRef({ lift, report })
   latest.current = { lift, report }
@@ -36,7 +36,7 @@ export function useLift(
     const { lift: request, report: send } = latest.current
     if (request === undefined) {
       moved.style.transform = ''
-      applied.current = { key: '', shift: 0 }
+      applied.current = { key: '', shift: 0, space: { top: 0, bottom: 0 } }
       sent.current = ''
       return
     }
@@ -56,11 +56,11 @@ export function useLift(
       // Where the message is without the move in force.
       const resting = { ...box, top: box.top - shift, bottom: box.bottom - shift }
       // Worked out once for a sheet and a viewport: a reply still streaming stays put and grows.
-      const next = `${request.id} ${request.bottom} ${view.clientWidth} ${view.clientHeight}`
-      const target = next === key ? shift : liftShift(resting, request.bottom)
-      applied.current = { key: next, shift: target }
+      const next = `${request.id} ${request.above} ${request.below} ${view.clientWidth} ${view.clientHeight}`
+      if (next !== key) applied.current = { key: next, ...placeLift(resting, request, view.clientHeight) }
+      const { shift: target, space } = applied.current
       moved.style.transform = target === 0 ? '' : `translateY(${target}px)`
-      rect = liftedRect({ ...resting, top: resting.top + target, bottom: resting.bottom + target }, request.bottom)
+      rect = liftedRect({ ...resting, top: resting.top + target, bottom: resting.bottom + target }, space)
     }
     const told = JSON.stringify([request.id, rect])
     if (told === sent.current) return

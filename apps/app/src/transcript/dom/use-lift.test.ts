@@ -32,13 +32,13 @@ it('moves the content to clear the sheet, without scrolling, and reports where t
   const root = createRoot()
   const show = (lift?: LiftRequest) => act(async () => { root.render(createElement(Probe, { lift })) })
 
-  await show({ id: 'u:1', bottom: 400 })
+  await show({ id: 'u:1', above: 400, below: 900 })
   expect(content.style.transform).toBe('translateY(-100px)')
   // A bubble takes no padding of its own.
   expect(report).toHaveBeenLastCalledWith('u:1', { x: 200, y: 350, width: 150, height: 50 })
   expect(view.scrollTop).toBe(0)
   // Drawn again, it neither moves further nor reports the same thing twice.
-  await show({ id: 'u:1', bottom: 400 })
+  await show({ id: 'u:1', above: 400, below: 900 })
   expect(content.style.transform).toBe('translateY(-100px)')
   expect(report).toHaveBeenCalledOnce()
 

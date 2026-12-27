@@ -18,8 +18,8 @@ interface ActionSheetProps {
   items: readonly ActionItem[]
   /** The thing itself, left lit where it is: design 0005 §7.1's message. */
   spotlight?: Spotlight
-  /** Where the sheet's top edge comes to rest, so the caller can keep that thing clear of it. */
-  onPanelTop?(y: number): void
+  /** Where the sheet's edges come to rest, so the caller can keep that thing clear of it. */
+  onPanelPlaced?(top: number, bottom: number): void
   /** The title only says which thing this is, so it is small and quiet, with no line under it. */
   quietTitle?: boolean
   /** What had focus when the sheet opened, so a screen reader lands back on it. */
@@ -31,7 +31,7 @@ interface ActionSheetProps {
  * Design 0004 §12.2's action sheet: a row's actions on a phone, as a bottom sheet; a dialog on a
  * tablet and on desktop. Choosing an item closes the sheet and runs the item.
  */
-export function ActionSheet({ visible, title, caption, reason, items, spotlight, onPanelTop, quietTitle, returnFocusTo, onClose }: ActionSheetProps) {
+export function ActionSheet({ visible, title, caption, reason, items, spotlight, onPanelPlaced, quietTitle, returnFocusTo, onClose }: ActionSheetProps) {
   const styles = useStyles(makeStyles)
   const { fontScale } = useTheme()
   const titleId = useId()
@@ -44,7 +44,7 @@ export function ActionSheet({ visible, title, caption, reason, items, spotlight,
       returnFocusTo={returnFocusTo}
       onRequestClose={onClose}
       spotlight={spotlight}
-      onPanelTop={onPanelTop}
+      onPanelPlaced={onPanelPlaced}
     >
       <View style={[styles.header, quietTitle && styles.quietHeader]}>
         <Text nativeID={titleId} accessibilityRole="header" numberOfLines={fontScale > largeText ? 3 : 1} style={quietTitle ? styles.quietTitle : styles.title}>{title}</Text>

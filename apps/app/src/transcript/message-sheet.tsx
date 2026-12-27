@@ -11,12 +11,12 @@ interface MessageSheetProps {
   problem?: string
   /** Where the message shows, once the document has said. */
   spotlight?: Spotlight
-  onPanelTop(y: number): void
+  onPanelPlaced(top: number, bottom: number): void
   onCopy(message: Message): void
   onClose(): void
 }
 
-export function MessageSheet({ message, problem, spotlight, onPanelTop, onCopy, onClose }: MessageSheetProps) {
+export function MessageSheet({ message, problem, spotlight, onPanelPlaced, onCopy, onClose }: MessageSheetProps) {
   // The sheet keeps its last message while it closes.
   const [last, setLast] = useState(message)
   if (message !== undefined && message !== last) setLast(message)
@@ -28,7 +28,7 @@ export function MessageSheet({ message, problem, spotlight, onPanelTop, onCopy, 
       quietTitle
       reason={problem}
       spotlight={spotlight}
-      onPanelTop={onPanelTop}
+      onPanelPlaced={onPanelPlaced}
       items={[{ key: 'copy', label: 'Copy', icon: 'copy', onSelect: () => onCopy(last) }]}
       onClose={onClose}
     />
