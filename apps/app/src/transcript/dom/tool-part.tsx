@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import type { IconPathName } from '../../design/icon-paths'
+import { formatDuration } from '../duration'
 import type { ToolKind, ToolPart as Part } from '../model'
 import { ACTION } from './action-style'
 import { CopyButton } from './copy-button'
 import { Glyph, Spinner } from './glyph'
 import { DelegatedTasks } from './delegated-tasks'
 import { useOpen } from './row-state'
-import { argumentsText, diffLines, formatDuration, isFromHistory, outputView, rowText, type DiffLine } from './tool-view'
+import { argumentsText, diffLines, isFromHistory, outputView, rowText, type DiffLine } from './tool-view'
 import { useElapsed } from './use-elapsed'
 
 const GLYPHS: Readonly<Record<ToolKind, IconPathName>> = {

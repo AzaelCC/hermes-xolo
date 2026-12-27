@@ -2,7 +2,7 @@ import type { ReasoningPart as Part } from '../model'
 import { Glyph } from './glyph'
 import { ReplyMarkdown } from './reply-markdown'
 import { useOpen } from './row-state'
-import { formatDuration } from './tool-view'
+import { formatDuration } from '../duration'
 
 /** "Thinking" while it streams, then how long it took; history keeps no timings (§4.1). */
 function label({ streaming, startedAt, endedAt }: Part): string {

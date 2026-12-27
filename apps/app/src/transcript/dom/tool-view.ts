@@ -1,18 +1,12 @@
 // What a tool row and the fold say and show (design 0005 §6.8). Pure, so it is tested without a DOM.
 
+import { formatDuration } from '../duration'
 import { assertNever, type DelegatedTask, type ToolPart, type TurnItem } from '../model'
 
 /** The output lines an opened row shows before Show all. */
 export const OUTPUT_PREVIEW_LINES = 12
 /** The most output lines ever drawn; the rest is only copied. */
 export const OUTPUT_MAX_LINES = 2_000
-
-/** "0 s", "12 s", "1 m 3 s". */
-export function formatDuration(seconds: number): string {
-  const whole = Math.max(0, Math.floor(seconds))
-  const minutes = Math.floor(whole / 60)
-  return minutes === 0 ? `${whole} s` : `${minutes} m ${whole % 60} s`
-}
 
 /**
  * The row's one line. A call that delegated counts its tasks and those done (§6.9). Any other says

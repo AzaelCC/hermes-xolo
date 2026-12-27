@@ -58,7 +58,7 @@ export function createLongPress({ open, selection }: LongPressOptions) {
       // The text of a message is marked `data-press`, inside the message that names the item.
       const text = target?.closest?.('[data-press]')
       const id = text?.closest('[data-message-id]')?.getAttribute('data-message-id')
-      if (id == null || target!.closest(OWN_GESTURE) !== null) return
+      if (target === null || id == null || target.closest(OWN_GESTURE) !== null) return
       if (isOnSelection(selection(), press.clientX, press.clientY)) return
       start = { x: press.clientX, y: press.clientY }
       holding = true

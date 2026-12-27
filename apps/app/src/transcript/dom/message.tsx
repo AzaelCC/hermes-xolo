@@ -35,21 +35,24 @@ function ActionRow({ message, text }: { message: Item; text: string }) {
 export function Message({ item, children }: { item: Item; children: ReactNode }) {
   const { hover, showMessageActions } = useContext(MessageActionsContext)
   const text = messageText(item)
-  // A turn that has only worked so far has nothing to act on.
-  if (text === '') return <>{children}</>
+  // A turn that has only worked so far has nothing to act on. The wrapper stays all the same: one
+  // that came with the first text would remount the turn, and lose the focus inside it.
+  const actions = text !== ''
   return (
-    <div className="xolo-message" data-message-id={item.id}>
+    <div className="xolo-message" data-message-id={actions ? item.id : undefined}>
       {children}
-      {hover && <ActionRow message={item} text={text} />}
-      <button
-        type="button"
-        className="xolo-message-actions"
-        // Where there is a row, the keyboard uses it; this stays for a screen reader's cursor.
-        tabIndex={hover ? -1 : 0}
-        onClick={() => { void showMessageActions(item.id).catch(() => {}) }}
-      >
-        Message actions
-      </button>
+      {actions && hover && <ActionRow message={item} text={text} />}
+      {actions && (
+        <button
+          type="button"
+          className="xolo-message-actions"
+          // Where there is a row, the keyboard uses it; this stays for a screen reader's cursor.
+          tabIndex={hover ? -1 : 0}
+          onClick={() => { void showMessageActions(item.id).catch(() => {}) }}
+        >
+          Message actions
+        </button>
+      )}
     </div>
   )
 }

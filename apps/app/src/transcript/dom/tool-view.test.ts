@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { ToolPart, TurnItem } from '../model'
 import {
-  argumentsText, diffLines, foldText, formatDuration, isFromHistory, outputView, rowText
+  argumentsText, diffLines, foldText, isFromHistory, outputView, rowText
 } from './tool-view'
 
 const part: ToolPart = { kind: 'tool', id: 'tool:1', name: 'terminal', toolKind: 'run', state: 'done' }
@@ -20,10 +20,6 @@ it('says failed only for a row the host reported as failed', () => {
   expect(rowText({ ...part, context: 'pnpm test', state: 'failed' })).toBe('pnpm test · failed')
   // Output that mentions an error is not a failure.
   expect(rowText({ ...part, summary: 'Found 3 errors', output: 'error: boom' })).toBe('Found 3 errors')
-})
-
-it('writes a duration in seconds, then minutes', () => {
-  expect([0, 12.9, 63, 3599].map(formatDuration)).toEqual(['0 s', '12 s', '1 m 3 s', '59 m 59 s'])
 })
 
 it('shows a run command as a command line and other arguments as JSON', () => {

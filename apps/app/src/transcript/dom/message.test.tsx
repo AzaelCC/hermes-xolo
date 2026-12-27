@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import { createRoot } from 'test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { clockTime } from '../message-actions'
@@ -132,4 +132,18 @@ it('marks the text a long press answers to: the bubble and the reply, not the wo
     expect(root.container.queryAll(node => typeof node.type === 'string' && 'data-press' in node.props))
       .toHaveLength(expected)
   }
+})
+
+it('keeps the turn mounted when it writes its first text, so focus in it stays', async () => {
+  stubMedia(true)
+  const mounted = vi.fn()
+  function Work() {
+    useEffect(() => { mounted() }, [])
+    return <button type="button">Copy code</button>
+  }
+  const root = createRoot({ textComponentTypes: ['button', 'span', 'time'] })
+  const draw = (item: TurnItem) => act(async () => root.render(<Message item={item}><Work /></Message>))
+  await draw({ ...turn, parts: turn.parts.slice(0, 1) })
+  await draw(turn)
+  expect(mounted).toHaveBeenCalledOnce()
 })

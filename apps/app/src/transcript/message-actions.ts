@@ -1,6 +1,6 @@
 // What a message's actions work on (design 0005 §7.1, §7.2). Pure, and shared by the action row in
 // the DOM component and the native sheet, so both copy and name a message the same way.
-import { formatDuration } from './dom/tool-view'
+import { formatDuration } from './duration'
 import type { TranscriptItem, TurnItem, UserItem } from './model'
 
 /** The items that are messages: they carry actions. */
