@@ -129,6 +129,14 @@ Opening a row resumes its transcript. A new session starts with `session.create`
 sends `prompt.submit`, and the transcript shows the reply as it streams.
 Approval and clarification prompts are declined with a notice in the open conversation.
 
+The open session's composer keeps its draft in `DraftStore` through
+`apps/app/src/state/composer-draft.ts`. It loads the draft when the session opens, writes it
+400 ms after the last key and at once when the composer loses focus, the desktop window loses
+focus or the app leaves the foreground, and deletes it only when `prompt.submit` accepts the
+message. A draft the device refuses stays in memory, and the composer says once why. The
+lifecycle's foreground is shared with `LiveStates` through `ForegroundStore`. [Design
+0004 §10](design/0004-sessions-and-history.md#10-drafts-r20)
+
 The open session's store holds a `TranscriptState`, built only by the pure functions in
 `apps/app/src/transcript/`: `itemsFromHistory` from the host's stored rows, `applyEvent` from the
 live events of the shown session, `repaint` from the snapshot after a reconnect, and `replayAfter`
