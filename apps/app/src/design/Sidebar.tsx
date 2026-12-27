@@ -20,7 +20,7 @@ export interface SidebarSession {
   state?: RowState
 }
 
-interface SidebarProps {
+interface SidebarProps<Side extends string> {
   hostName: string
   connected: boolean
   today: readonly SidebarSession[]
@@ -29,9 +29,9 @@ interface SidebarProps {
   archived?: readonly SidebarSession[]
   /** The switch under the search field, and which side of it is shown (design 0004 §12.3). */
   views?: {
-    value: string
-    options: readonly { value: string; label: string }[]
-    onChange(value: string): void
+    value: Side
+    options: readonly { value: Side; label: string }[]
+    onChange(value: Side): void
   }
   selectedId?: string
   onSwitchHost(): void
@@ -61,10 +61,10 @@ const section = (heading: string, sessions: readonly SidebarSession[]): SidebarI
   ]
 
 /** Its children sit above the sessions: the connection's banner and whatever failed. */
-export function Sidebar({
+export function Sidebar<Side extends string>({
   hostName, connected, today, earlier, archived, views, selectedId, onSwitchHost, onNewSession, newSessionDisabled,
   onSelectSession, onSettings, refresh, message, placeholder, more, onLastVisible, children
-}: PropsWithChildren<SidebarProps>) {
+}: PropsWithChildren<SidebarProps<Side>>) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const [searchFocused, setSearchFocused] = useState(false)

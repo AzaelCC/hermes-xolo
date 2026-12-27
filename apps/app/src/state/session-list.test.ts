@@ -469,6 +469,17 @@ it('keeps what was cached for the list the host has not answered for', async () 
   expect(api.sessions.store.mock.lastCall?.[1]).toMatchObject({ sessions: [], archived: [row('old-archived', 1)] })
 })
 
+it('keeps the cached list’s age when only the archived one answers', async () => {
+  const { api, host, list, platform } = setup()
+  api.sessions.cached.mockResolvedValue(cached)
+  archive(host, 1)
+  list.show(testHost.id)
+  platform.latest().answer('session.list', () => { throw new Error('refused') })
+  platform.latest().open()
+  await vi.waitFor(() => expect(api.sessions.store).toHaveBeenCalledOnce())
+  expect(api.sessions.store.mock.lastCall?.[1]).toMatchObject({ fetchedAt: cached.fetchedAt, archived: [{ sessionId: 'a0' }] })
+})
+
 it('does not cache an archived list on its own as a host with no sessions', async () => {
   const { api, host, list, platform } = setup()
   archive(host, 3)

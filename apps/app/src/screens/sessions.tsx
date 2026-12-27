@@ -115,7 +115,7 @@ function useHostSessions({ host, focused, onOpen }: SessionsProps) {
     views: {
       value: view,
       options: VIEWS,
-      onChange: (next: string) => setView(next === 'archived' ? 'archived' : 'sessions')
+      onChange: (next: SessionView) => setView(next)
     },
     rows,
     /** What the list says when the host has nothing for it. */

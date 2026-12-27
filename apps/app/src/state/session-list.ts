@@ -134,7 +134,9 @@ export function createSessionListStore(
         // Without a main list, an empty one would be cached as the host's.
         if (!sessions) return
         return api.sessions.store(hostId, {
-          schema: 2, fetchedAt: now(), sessions, archived: answered.archived ?? document?.archived ?? []
+          // The main list's age: the archived one answering alone does not make it newer.
+          schema: 2, fetchedAt: answered.sessions || !document ? now() : document.fetchedAt,
+          sessions, archived: answered.archived ?? document?.archived ?? []
         })
         // The cache is a convenience: a failed write only costs the next start its instant list.
       }).catch(() => {})
