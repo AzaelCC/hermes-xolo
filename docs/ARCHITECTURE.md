@@ -165,6 +165,13 @@ reload is dropped. `sessionRowFrom` builds one row from either shape the host re
 one, which `cached()` treats as absent. [Design
 0004 §4](design/0004-sessions-and-history.md#4-the-session-list-r8r10-r14-r16)
 
+The store holds a second list, the archived sessions, behind the *Sessions | Archived* switch. It
+is read from `GET /api/sessions?archived=only&order=recent`, 50 rows at an offset, until a page is
+short; a 404 marks it as a list the host does not have. Both lists are read when a host is shown,
+and each has its own pages, failures and reload (`paged-rows.ts`), so paging or reloading one
+leaves the other alone. The document keeps the first 100 rows of each. [Design
+0004 §4.5](design/0004-sessions-and-history.md#45-the-archived-view-r14)
+
 `LiveStates` asks `session.active_list` every 3 s while a session list is on screen (a route under
 another is not), its connection is open and the app is in the foreground (on desktop, the window can
 be seen). A row shows "Running" or "Needs you" where its age was, and nothing for any other state.

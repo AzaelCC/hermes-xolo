@@ -231,7 +231,7 @@ export function createSessionActions(
       }
       const state = list.getState()
       const previous = state.hostId === host.id
-        ? state.rows?.find(row => row.sessionId === sessionId)
+        ? [...(state.rows ?? []), ...(state.archived.rows ?? [])].find(row => row.sessionId === sessionId)
         : undefined
       const answerRow = verb === 'rename'
         ? rewrittenRow(previous, answer)

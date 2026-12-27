@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { DataError } from '@xolo/data'
+import { HermesError } from '@xolo/hermes-client/host'
 import { useEffect, type ReactElement } from 'react'
 import { Dimensions, Platform, Text, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -498,6 +499,79 @@ it('groups the sidebar by day and keeps the connection and its actions there', a
   await act(() => fake.setState({ kind: 'signInRequired' }))
   await fireEvent.press(button('Sign in'))
   expect(navigation.router.push).toHaveBeenLastCalledWith({ pathname: '/sign-in/[hostId]', params: { hostId: testHost.id } })
+})
+
+/** The archived route's answer, or its refusal. */
+const archivedRows = [
+  { id: 'a1', title: 'Photo backup', preview: 'Every night', last_active: Date.now() / 1000, archived: true },
+  { id: 'a2', title: 'Old laptop', last_active: 1, archived: true }
+]
+
+it.each([
+  ['the phone list', SessionsScreen, 1],
+  ['the sidebar', SessionsSidebar, 1280]
+] as const)('switches %s between the sessions and the archived ones', async (_name, Sessions, width) => {
+  await act(() => setWidth(width))
+  const onOpen = vi.fn()
+  const { platform, host } = await mount(
+    <Sessions focused host={testHost} onOpen={onOpen} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+  )
+  host.request.mockResolvedValue({ sessions: archivedRows })
+  const fake = platform.latest()
+  fake.answer('session.list', () => ({ sessions: [{ id: 's1', title: 'Counting', last_active_at: 1 }] }))
+  await act(() => fake.open())
+  expect(await screen.findByText('Counting')).toBeOnTheScreen()
+  expect(screen.queryByText('Photo backup')).toBeNull()
+  expect(screen.getByRole('tab', { name: 'Sessions', selected: true })).toBeOnTheScreen()
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }))
+  expect(screen.getByRole('tab', { name: 'Archived', selected: true })).toBeOnTheScreen()
+  expect(screen.queryByText('Counting')).toBeNull()
+  // The archived list is not grouped by day.
+  expect(screen.queryByRole('header', { name: 'Today' })).toBeNull()
+  expect(screen.queryByRole('header', { name: 'Earlier' })).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: /^Old laptop/ }))
+  expect(onOpen).toHaveBeenLastCalledWith('a2')
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Sessions' }))
+  expect(screen.getByText('Counting')).toBeOnTheScreen()
+  expect(screen.queryByText('Old laptop')).toBeNull()
+})
+
+it.each([
+  ['an empty archive', () => Promise.resolve({ sessions: [] }), 'No archived sessions.'],
+  ['a host without the route', () => Promise.reject(new HermesError({ kind: 'unexpected', status: 404 })),
+    'Test host doesn’t list archived sessions.']
+] as const)('says so for %s, on the phone list and the sidebar', async (_name, answer, message) => {
+  for (const [Sessions, width] of [[SessionsScreen, 390], [SessionsSidebar, 1280]] as const) {
+    await act(() => setWidth(width))
+    const { platform, host, view } = await mount(
+      <Sessions focused host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+    )
+    host.request.mockImplementation(answer)
+    const fake = platform.latest()
+    fake.answer('session.list', () => ({ sessions: [{ id: 's1', title: 'Counting' }] }))
+    await act(() => fake.open())
+    await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }))
+    expect(await screen.findByText(message)).toBeOnTheScreen()
+    expect(screen.queryByLabelText('Loading sessions…')).toBeNull()
+    expect(screen.queryByText('Xolo could not refresh the sessions.')).toBeNull()
+    await view.unmount()
+  }
+})
+
+it('keeps a failed refresh of one list off the other', async () => {
+  const { platform, host } = await mount(
+    <SessionsScreen focused host={testHost} onOpen={vi.fn()} onSignIn={vi.fn()} onEditHost={vi.fn()} onBack={vi.fn()} />
+  )
+  host.request.mockRejectedValue(new HermesError({ kind: 'server', status: 500 }))
+  const fake = platform.latest()
+  fake.answer('session.list', () => ({ sessions: [] }))
+  await act(() => fake.open())
+  expect(await screen.findByText('No sessions yet.')).toBeOnTheScreen()
+  expect(screen.queryByText('Xolo could not refresh the sessions.')).toBeNull()
+  await fireEvent.press(screen.getByRole('tab', { name: 'Archived' }))
+  expect(screen.getByText('Xolo could not refresh the sessions.')).toBeOnTheScreen()
 })
 
 it('keeps the composer shut until the session loads, and a draft through a lost connection', async () => {
