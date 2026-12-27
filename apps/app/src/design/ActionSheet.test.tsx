@@ -148,6 +148,38 @@ it('takes a panel as placed once its layer covers the window, or has had time to
   expect(onPanelPlaced).toHaveBeenLastCalledWith(580, 700)
 })
 
+it('keeps a sheet with something moving with it off the screen until it sets off', async () => {
+  asPlatform('android')
+  setWindow(390)
+  vi.useFakeTimers()
+  const runs = recordTiming()
+  let layerHeight = 796
+  vi.spyOn(View.prototype as unknown as ViewRef, 'measureInWindow').mockImplementation(callback => {
+    callback(0, 0, 390, layerHeight)
+  })
+  const progress = new Animated.Value(0)
+  const spotlight = { x: 0, y: 0, width: 10, height: 10, radius: 4 }
+  await render(sheet({ progress, spotlight }))
+  const heading = () => screen.getByRole('header', { name: title })
+  /** How far below the layer's top the panel's top is drawn, with the panel laid out at `y`. */
+  const layOut = async (y: number) => {
+    const event = { nativeEvent: { layout: { x: 0, y, width: 390, height: 120 } }, persist() {} }
+    for (const view of modalOf(heading()).queryAll(node => typeof node.props.onLayout === 'function')) {
+      await fireEvent(view, 'layout', event)
+    }
+    const transform = styleOf(panelOf(heading())).transform as { translateY: number }[]
+    return y + transform[0]!.translateY
+  }
+
+  // Android's first layout stops short of the window: nothing may show there.
+  expect(await layOut(676)).toBeGreaterThanOrEqual(844)
+  expect(runs).toEqual([])
+  // Then the whole window: it slides by its own height, from just under it.
+  layerHeight = 844
+  expect(await layOut(724)).toBe(844)
+  expect(runs.map(run => run.to)).toEqual([1])
+})
+
 /** The sheet's way, recorded and finished by the test. */
 function recordTiming() {
   const runs: { to: unknown; duration: unknown; finish(): void }[] = []
@@ -161,13 +193,29 @@ function recordTiming() {
   return runs
 }
 
+/** A layer over the whole window, measured, and its panel laid out on the window's bottom edge. */
+function coverWindow() {
+  vi.spyOn(View.prototype as unknown as ViewRef, 'measureInWindow').mockImplementation(callback => {
+    callback(0, 0, 390, 844)
+  })
+  return async () => {
+    const event = { nativeEvent: { layout: { x: 0, y: 724, width: 390, height: 120 } }, persist() {} }
+    const root = modalOf(screen.getByRole('header', { name: title }))
+    for (const view of root.queryAll(node => typeof node.props.onLayout === 'function')) {
+      await fireEvent(view, 'layout', event)
+    }
+  }
+}
+
 it('waits for the spotlight, so that nothing is dimmed before it is lit', async () => {
   asPlatform('ios')
   setWindow(390)
   vi.useFakeTimers()
   const runs = recordTiming()
   const progress = new Animated.Value(0)
+  const layOut = coverWindow()
   const view = await render(sheet({ spotlight: null, progress }))
+  await layOut()
   expect(runs).toEqual([])
   await view.rerender(sheet({ spotlight: { x: 0, y: 0, width: 10, height: 10, radius: 4 }, progress }))
   expect(runs.map(run => run.to)).toEqual([1])
@@ -191,7 +239,9 @@ it('leaves the way it came when its owner moves with it, taking no more presses'
   const runs = recordTiming()
   const progress = new Animated.Value(0)
   const onClosed = vi.fn()
+  const layOut = coverWindow()
   const view = await render(sheet({ progress, onClosed }))
+  await layOut()
   await view.rerender(sheet({ progress, onClosed, visible: false }))
 
   expect(runs.map(run => run.to)).toEqual([1, 0])

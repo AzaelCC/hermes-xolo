@@ -93,21 +93,28 @@ function Surface({
   const styles = useStyles(makeStyles)
   const insets = useContext(SafeAreaInsetsContext)
   const { height } = useWindowDimensions()
-  const reveal = useReveal({
+  const sheet = presentation === 'sheet'
+  // Whether the panel's place is final: see where it is reported, below.
+  const [settled, setSettled] = useState(false)
+  // A sheet that something moves with slides by its own height, to set off with it.
+  const coupled = sheet && progress !== undefined
+  const { reveal, open } = useReveal({
     value: progress,
     duration: presentation === 'sheet' ? theme.motion.slow : theme.motion.base,
     easing: theme.motion.easing,
-    ready: spotlight !== null,
+    ready: spotlight !== null && (!coupled || settled),
     closing,
     onClosed
   })
-  const sheet = presentation === 'sheet'
   const drag = useDragToDismiss(onRequestClose, theme.motion.fast)
   const maxHeight = height - (insets?.top ?? 0) - theme.space.xxl
   const [placed, setPlaced] = useState<{ y: number; height: number }>()
-  // A sheet that something moves with comes from just under the screen, so both set off together;
-  // any other from the window's height under its place.
-  const from = progress !== undefined && placed !== undefined ? placed.height : height
+  // A panel as far down as its own height is under the screen only where it has its final place:
+  // Android's first layout stands it higher, and it would show there. So until the way in starts it
+  // waits the window's height down, and a sheet that nothing moves with always comes from there.
+  const [started, setStarted] = useState(false)
+  if (coupled && open && !started) setStarted(true)
+  const from = started && placed !== undefined ? placed.height : height
   // A drag's spring back would carry a sheet that is leaving up again.
   useEffect(() => {
     if (closing) drag.offset.stopAnimation()
@@ -166,11 +173,15 @@ function Surface({
   const whole = reach !== undefined && reach >= height - 1
   useEffect(() => {
     if (top === undefined || bottom === undefined) return
-    if (whole) {
+    const settle = () => {
+      setSettled(true)
       report.current?.(top, bottom)
+    }
+    if (whole) {
+      settle()
       return
     }
-    const timer = setTimeout(() => report.current?.(top, bottom), PART_LAYOUT_WAIT_MS)
+    const timer = setTimeout(settle, PART_LAYOUT_WAIT_MS)
     return () => clearTimeout(timer)
   }, [top, bottom, whole])
 
@@ -262,7 +273,7 @@ function useReveal({ value, duration, easing, ready, closing, onClosed }: {
   ready: boolean
   closing: boolean
   onClosed?: (() => void) | undefined
-}): Animated.Value {
+}): { reveal: Animated.Value; open: boolean } {
   const [own] = useState(() => new Animated.Value(0))
   const progress = value ?? own
   const [waited, setWaited] = useState(false)
@@ -285,7 +296,7 @@ function useReveal({ value, duration, easing, ready, closing, onClosed }: {
     })
     return () => animation.stop()
   }, [progress, value, duration, easing, open, closing])
-  return progress
+  return { reveal: progress, open }
 }
 
 /** The theme's easing is a CSS `cubic-bezier(…)` for the web; React Native wants the four numbers. */
