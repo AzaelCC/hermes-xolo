@@ -196,6 +196,12 @@ one ([design
 keep the host's identifier-shaped refusal code on `HermesErrorDetail`'s `unexpected` and `server`
 details, never its prose ([ADR 0014](adr/0014-carry-rest-refusal-codes-on-hermes-errors.md)).
 
+A turn's thinking is a disclosure on the same rail, open while it streams. A running turn ends with
+the status line, whose seconds are hidden from screen readers so that a tick announces nothing, and
+a failed one with a banner holding the host's message as sent. A plugin card draws its text as
+plain text, never Markdown ([design 0005
+§6.10–§6.14](design/0005-transcript.md#610-thinking-r32)).
+
 A tool call is a row on the turn's rail that opens in place to its arguments, diff and output, and a
 completed turn folds its rows into one chip. What is open is kept above the virtual rows, keyed by
 part and turn id, so it survives a row scrolling away and a repaint ([design
@@ -204,6 +210,12 @@ in `design/icon-paths.ts`, shared by the React Native icons and the transcript's
 that delegated shows one line per task under its row while it runs and when it is opened ([design
 0005 §6.9](design/0005-transcript.md#69-delegated-work-r31)); a running task's time counts from when
 this device first saw it running, since the host's `subagent.*` events are read as they arrive.
+
+The transcript follows new output while the view is within 48 px of its end, by scrolling there as
+each size change renders; scrolled up, the virtual list keeps the reader's rows still and Jump to
+latest shows. A completed reply's plain text is announced once: through a hidden live region on desktop,
+and through `host.announce` on mobile ([design 0005 §6.13 and
+§10](design/0005-transcript.md#613-following-output-and-jump-to-latest-r36)).
 
 | Platform | How it runs |
 |---|---|

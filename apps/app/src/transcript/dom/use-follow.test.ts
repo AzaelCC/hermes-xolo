@@ -1,0 +1,187 @@
+import { Virtualizer } from '@tanstack/react-virtual'
+import { act, renderHook } from '@testing-library/react-native'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { TranscriptItem } from '../model'
+import { createOpenStore } from './row-state'
+import { useFollow } from './use-follow'
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+const user = (id: string, status?: 'sending'): TranscriptItem =>
+  ({ kind: 'user', id, ordinal: 0, text: id, ...(status && { status }) })
+const rows = (count: number) => Array.from({ length: count }, (_, index) => user(`u:${index}`))
+
+/**
+ * The real virtual list, measured by hand, over a scroller that clamps as a browser does. A row is
+ * 100 px high, the viewport 400, and a scroll event is delivered only when `scrolled` is called.
+ */
+async function mount({ reduceMotion = false } = {}) {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: reduceMotion }) })
+  let items = rows(20)
+  let offset = 0
+  let report: (offset: number, isScrolling: boolean) => void = () => {}
+  const open = createOpenStore()
+  const view = {
+    get scrollTop() { return offset },
+    set scrollTop(next: number) { offset = Math.max(0, Math.min(next, view.scrollHeight - view.clientHeight)) },
+    get scrollHeight() { return list.getTotalSize() },
+    clientHeight: 400,
+    offsetHeight: 400
+  }
+  const options = () => ({
+    count: items.length,
+    getScrollElement: () => view as unknown as HTMLDivElement,
+    estimateSize: () => 100,
+    getItemKey: (index: number) => items[index]!.id,
+    anchorTo: 'end' as const,
+    scrollEndThreshold: -1,
+    observeElementRect: (_: unknown, done: (rect: { width: number; height: number }) => void) => {
+      done({ width: 400, height: 400 })
+    },
+    observeElementOffset: (_: unknown, done: typeof report) => { report = done },
+    scrollToFn: (to: number, { adjustments = 0 }: { adjustments?: number }) => { view.scrollTop = to + adjustments }
+  })
+  const list: Virtualizer<HTMLDivElement, Element> = new Virtualizer(options())
+  const scrollToEnd = vi.spyOn(list, 'scrollToEnd').mockImplementation(() => {})
+  list._willUpdate()
+  list.getTotalSize()
+  const ref = { current: view as unknown as HTMLDivElement }
+  const hook = await renderHook(
+    ({ items: next }: { items: TranscriptItem[] }) => useFollow(ref, list, next, open),
+    { initialProps: { items } }
+  )
+  const scrolled = () => act(async () => {
+    report(view.scrollTop, false)
+    hook.result.current.handlers.onScroll()
+  })
+  return {
+    view, list, open, scrollToEnd, hook,
+    bottom: () => view.scrollHeight - view.clientHeight,
+    scrolled,
+    async scrollTo(top: number) {
+      view.scrollTop = top
+      await scrolled()
+    },
+    /** A row measures at `height`, and the component renders for it. */
+    async resize(index: number, height: number) {
+      await act(async () => { list.resizeItem(index, height) })
+      await hook.rerender({ items: [...items] })
+    },
+    async append(item: TranscriptItem) {
+      items = [...items, item]
+      list.setOptions(options())
+      list.getTotalSize()
+      await hook.rerender({ items })
+    }
+  }
+}
+
+it('opens at the bottom and follows a growing item there', async () => {
+  const test = await mount()
+  expect(test.view.scrollTop).toBe(test.bottom())
+  await test.resize(19, 500)
+  expect(test.view.scrollTop).toBe(test.bottom())
+  await test.scrolled()
+  // 48 px from the end still counts as the bottom.
+  await test.scrollTo(test.bottom() - 48)
+  await test.resize(19, 900)
+  expect(test.view.scrollTop).toBe(test.bottom())
+  expect(test.hook.result.current.away).toBe(false)
+})
+
+it('stays put while scrolled up, when a row below grows or one is appended', async () => {
+  const test = await mount()
+  await test.scrollTo(600)
+  expect(test.hook.result.current.away).toBe(true)
+  await test.resize(19, 700)
+  await test.append(user('u:20'))
+  await test.resize(15, 300)
+  expect(test.view.scrollTop).toBe(600)
+})
+
+it('keeps the reader still when a row above the viewport re-measures', async () => {
+  const test = await mount()
+  await test.resize(2, 100)
+  await test.scrollTo(600)
+  await test.resize(2, 250)
+  expect(test.view.scrollTop).toBe(750)
+})
+
+it('does not take a move made by new output, before its scroll event, as the user leaving', async () => {
+  const test = await mount()
+  await test.scrolled()
+  // The pin's scroll event arrives after more output was laid out and before the next render.
+  await act(async () => { test.list.resizeItem(19, 600) })
+  await test.scrolled()
+  await test.hook.rerender({ items: rows(20) })
+  expect(test.view.scrollTop).toBe(test.bottom())
+})
+
+it('leaves the view where it is when the user opens a row at the bottom', async () => {
+  const test = await mount()
+  const before = test.view.scrollTop
+  await act(async () => { test.open.toggle('row:1') })
+  await test.resize(19, 500)
+  expect(test.view.scrollTop).toBe(before)
+  expect(test.hook.result.current.away).toBe(true)
+})
+
+it('does not move under a finger, and catches up when it lifts', async () => {
+  const test = await mount()
+  const before = test.view.scrollTop
+  await act(async () => { test.hook.result.current.handlers.onTouchStart({ touches: [{}] }) })
+  await test.resize(19, 300)
+  expect(test.view.scrollTop).toBe(before)
+  await act(async () => { test.hook.result.current.handlers.onTouchEnd({ touches: [] }) })
+  expect(test.view.scrollTop).toBe(test.bottom())
+})
+
+it.each([['sending', user('u:local:0', 'sending')], ['already admitted', user('u:local:0')]])(
+  'scrolls to the bottom for a prompt that is %s', async (_, sent) => {
+    const test = await mount()
+    await test.scrollTo(200)
+    await test.append(sent)
+    expect(test.view.scrollTop).toBe(test.bottom())
+    expect(test.hook.result.current.away).toBe(false)
+    // The same prompt is not sent twice.
+    await test.scrollTo(200)
+    await test.resize(19, 300)
+    expect(test.view.scrollTop).toBe(200)
+  }
+)
+
+it('animates to the latest and resumes following when it arrives', async () => {
+  const test = await mount()
+  await test.scrollTo(200)
+  await act(async () => { test.hook.result.current.jump() })
+  expect(test.hook.result.current.away).toBe(false)
+  expect(test.scrollToEnd).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }))
+  // On the way there the view is far from the end, and a render must not cut the animation short.
+  await test.scrollTo(400)
+  await test.resize(19, 300)
+  expect(test.view.scrollTop).toBe(400)
+  expect(test.hook.result.current.away).toBe(false)
+  await act(async () => { test.scrollToEnd.mock.calls[0]![0]!.onSettled!(true) })
+  expect(test.view.scrollTop).toBe(test.bottom())
+})
+
+it('jumps without animating under reduce motion, and follows from there', async () => {
+  const test = await mount({ reduceMotion: true })
+  await test.scrollTo(200)
+  await act(async () => { test.hook.result.current.jump() })
+  expect(test.scrollToEnd).not.toHaveBeenCalled()
+  expect(test.view.scrollTop).toBe(test.bottom())
+  expect(test.hook.result.current.away).toBe(false)
+  await test.resize(19, 300)
+  expect(test.view.scrollTop).toBe(test.bottom())
+})
+
+it('stays where the user takes it when a wheel interrupts the animation', async () => {
+  const test = await mount()
+  await test.scrollTo(600)
+  await act(async () => { test.hook.result.current.jump() })
+  await test.scrollTo(700)
+  await act(async () => { test.hook.result.current.handlers.onWheel() })
+  await test.scrollTo(500)
+  expect(test.hook.result.current.away).toBe(true)
+})

@@ -1,4 +1,5 @@
 import Svg, { Circle, Path } from 'react-native-svg'
+import { fretBase, fretSteps } from './fret-path'
 import { iconCircles, iconPaths as paths } from './icon-paths'
 import { useTheme } from './theme'
 import type { ColorRoles } from './tokens'
@@ -35,16 +36,12 @@ export function Icon({ name, color = 'textPrimary', size = 20 }: IconProps) {
   )
 }
 
-const fretPath = [0, 16, 32].map(x =>
-  `M${x + 3} 9.5V7H${x + 5}V4.5H${x + 7}V1.5H${x + 15}V7H${x + 10.5}V4.5`
-).join('')
-
 /** The stepped fret (xicalcoliuhqui), used when the agent is busy or waiting. */
 export function Fret() {
   const { colors } = useTheme()
   return (
     <Svg width={48} height={11} viewBox="0 0 48 11" {...decorative}>
-      <Path d={`M0 9.5H48${fretPath}`} stroke={colors.accentFill} strokeWidth={1.25} fill="none" />
+      <Path d={`${fretBase}${fretSteps.join('')}`} stroke={colors.accentFill} strokeWidth={1.25} fill="none" />
     </Svg>
   )
 }

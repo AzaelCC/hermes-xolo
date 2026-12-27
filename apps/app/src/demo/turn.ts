@@ -36,7 +36,13 @@ const BENCH_OUTPUT = [
 ].join('\n')
 
 /** The first text chunk's time: after the delegation, so the running states are visible first. */
-const TEXT_AT = 4600
+const TEXT_AT = 8600
+
+const THINKING = [
+  'The 50 MB path is the slow one. ',
+  'The timeout came from the **host cap**, not the upload itself, ',
+  'so the benchmark can stay as it is.'
+]
 
 /**
  * The scripted turn, with its `turn_id` and tool ids under `turnId`, so a turn played twice is two
@@ -178,9 +184,9 @@ export function demoTurnScript(turnId: string): DemoTurnStep[] {
     type: 'tool.complete',
     payload: { tool_id: delegate, name: 'delegate_task', summary: 'Profiled both upload sizes', duration_s: 31 }
   })
-  add(4560, {
-    type: 'reasoning.delta',
-    payload: { text: 'The 50 MB path is the slow one; the timeout came from the host cap, not the upload. ' }
+  // Long enough to see the thinking open, before the reply text folds it (design 0005 §6.10).
+  THINKING.forEach((text, index) => {
+    add(4560 + index * 1300, { type: 'reasoning.delta', payload: { text } })
   })
 
   // The reply itself, in the host's chunks: each carries the offset of the segment it appends to.
