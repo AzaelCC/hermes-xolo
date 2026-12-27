@@ -109,6 +109,11 @@ function Surface({
           style={[styles.above, sheet ? { marginTop: insets?.top ?? 0 } : styles.aboveDialog, { opacity: reveal }]}
         >
           <ScrollView bounces={false} style={styles.aboveScroll} contentContainerStyle={styles.aboveContent}>
+            {/* The scroller covers the scrim here, so beside what it holds it dismisses as the scrim does. */}
+            <Pressable
+              testID="beside-above" accessible={false} tabIndex={-1} onPress={onRequestClose}
+              style={StyleSheet.absoluteFill}
+            />
             {above}
           </ScrollView>
         </Animated.View>

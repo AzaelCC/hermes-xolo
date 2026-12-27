@@ -97,6 +97,9 @@ it.each([['a sheet', 390], ['a dialog', 800]])('lifts a preview above the scrim 
   // The same modal, so over the scrim; not inside the panel.
   expect(modalOf(lifted)).toBe(modalOf(heading))
   expect(within(panelOf(heading)).queryByText('The message')).toBeNull()
+  // Beside it is still the way out.
+  await userEvent.setup().press(screen.getByTestId('beside-above', { includeHiddenElements: true }))
+  expect(onClose).toHaveBeenCalledOnce()
 })
 
 it('draws a quiet title small, with no line under its header', async () => {
