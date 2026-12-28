@@ -18,8 +18,8 @@ by the transcript of [design 0005](0005-transcript.md#6-rendering); and the diff
 
 Sections are numbered so tasks can point at them ("implement §6.4"). Once Implemented this document
 is frozen, with one addition since: spike [#193](https://github.com/AzaelCC/hermes-xolo/issues/193)
-added how Xolo feels (§3.6), its motion (§4.8) and what follows from them in §6.8–§6.10 and §7.5.
-Those parts are not built yet. The rules that keep applying to every screen live on in
+added how Xolo feels (§3.6), its motion (§4.8) and what follows from them in §3.2, §3.3,
+§6.8–§6.10 and §7.5. Those parts are not built yet. The rules that keep applying to every screen live on in
 [DESIGN.md](../DESIGN.md).
 
 ## 1. Context and goals
@@ -105,8 +105,8 @@ components. Where a platform has a strong convention for *how* something behaves
 5. **Flat.** Surfaces are separated by tone and hairlines. Only sheets, dialogs and menus cast a
    shadow (§4.7).
 6. **The agent's reply is not boxed.** It is prose on the canvas, across the reading column. The
-   user's messages sit in a quiet bubble on the right. The agent's work shows inline as chips
-   (§6.9).
+   user's messages sit in a quiet bubble on the right. The agent's work stays out of the
+   conversation: an activity bar while it runs, and its steps one tap away (§6.9).
 
 ### 3.3 The Mexica nod
 
@@ -337,8 +337,11 @@ scrolled back to, drawn again or loaded again.
 
 **Checks.** On a release build with the demo host, on a real phone, never an emulator. Record the
 screen (`adb shell screenrecord` on Android, or the phone's own recorder) and step through the frames;
-take frame timings in a separate run, without recording (`adb shell dumpsys gfxinfo <package>
-framestats`). Do each three times.
+take frame timings in a separate run, without recording. For each moment run `adb shell dumpsys
+gfxinfo <package> reset` just before it, make the one touch, let it settle, then run `adb shell dumpsys
+gfxinfo <package> framestats`. A frame is **late** when its `FrameCompleted` is after its
+`FrameDeadline` there, not when it is longer than some fixed time and not by the "Janky frames" line.
+The share is late frames over all frames listed. Do each three times.
 
 | # | Check | Passes when |
 |---|---|---|
@@ -360,10 +363,9 @@ recording too.
 3, 4, 8 for pages and sending, and 9 for opening (3–4 of about 41 frames late), going back by button
 (1 of 34) and whole turns (at most 18 of about 950). Not met: 1 for opening, which took 340–390 ms
 where the row says 250; 2, with two or three empty frames, since a new transcript first paints about
-170 ms after it is made, so it needs
-placeholder rows, or to be made ready before the tap; 5, where the transcript trailed
-the keyboard by two to four frames; 9 for a cancelled back (5–7 of 16 late); and 10.
-Closing the keyboard on send was added last and recorded once: the text landed cleanly, and the
+170 ms after it is made, so it needs placeholder rows, or to be made ready before
+the tap; 5, where the transcript trailed the keyboard by two to four frames; 9 for a cancelled back
+(5–7 of 16 late); and 10. Closing the keyboard on send was added last and recorded once: the text landed cleanly, and the
 keyboard began to leave about 150 ms later, where the row says the moment it lands.
 
 ### 4.9 Layout
@@ -671,7 +673,8 @@ Docked under the reading column, 16 dp from its sides:
 - the send button on the right: 36 dp round, `accentFill` with an arrow in `textOnAccent`; when
   nothing can be sent, `surfacePressed` with the arrow in `textTertiary`, and disabled;
 - focused: the edge turns `focusRing`, with a second pixel;
-- sending closes the on-screen keyboard (§4.8). With a hardware keyboard the input keeps its focus;
+- sending closes the on-screen keyboard (§4.8). With a hardware keyboard the input keeps its focus,
+  unless design 0007 decides otherwise;
 - on desktop the placeholder names the host ("Message Studio Mac") and the hint sits under the card
   in `caption` `textTertiary`;
 - running (R47–R50): send becomes Stop (`secondary` round, a square glyph); steer and queue are

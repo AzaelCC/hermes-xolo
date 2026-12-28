@@ -40,7 +40,7 @@ It covers these requirements of [PRD 0001](../prd/0001-chat.md):
 | R26 Images and files | §6.5, §8 |
 | R27 Links | §6.6 |
 | R28 `::preview` pages | §6.7, §8, ADR 0011 |
-| R29 Tool rows and the fold | §3.2, §4.2, §6.8 |
+| R29 Tool rows and the line | §3.2, §4.2, §6.8 |
 | R30 An opened tool row | §6.8 |
 | R31 Delegated work | §3.2, §4.2, §6.9 |
 | R32 Thinking | §3.2, §6.10 |
@@ -617,7 +617,7 @@ The parent accepts only height messages with the frame's token and ignores every
 that is missing, too large or not HTML renders as a file card (§6.5). The decision and its
 alternatives are ADR 0011.
 
-### 6.8 Tool rows and the fold (R29, R30)
+### 6.8 Tool rows and the line (R29, R30)
 
 - **A row** is design 0003 §6.9's tool chip, on the rail: the glyph for its `toolKind`, then one
   line in `small` `textSecondary`: the host's `summary` when done, else its `label` or `context`,
@@ -724,8 +724,8 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
   calls `host.showMessageActions(itemId)`, which opens design 0003 §6.8's sheet, titled "Your
   message · 12:43" or "Reply · 12:45 · 19 s": Copy and Edit, or Copy and Retry. The message is
   lifted above the scrim while the sheet is open: it is the one the transcript draws, seen through a
-  hole in the native scrim, with a reply's text lifted and its tool rows dimmed unless they sit
-  between the text. A message the sheet would cover rises only as far as clears it, and a taller
+  hole in the native scrim, with a reply's text lifted and its failed tool rows, the only
+  ones in the conversation, dimmed unless they sit between the text. A message the sheet would cover rises only as far as clears it, and a taller
   one until its top reaches the transcript's; none moves down. The native side owns that movement:
   one animated value, the sheet's, raises the transcript's view and the hole together, both ways, so
   neither lags the other and the document is never scrolled or transformed. The sheet therefore

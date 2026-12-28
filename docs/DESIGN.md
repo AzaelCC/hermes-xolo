@@ -12,7 +12,8 @@ the same thing twice, the correction becomes a rule here**, in the PR that fixes
 
 Cool stone and ink, one turquoise accent used sparingly, round shapes, flat surfaces, content first.
 The agent's reply is prose on the canvas; the user's messages are quiet bubbles; the agent's work
-shows inline as tinted chips. A slight nod to Mexica culture lives in three places only: the
+stays out of the conversation: an activity bar above the composer while a turn runs, and its steps one
+tap away (until that is built, tinted chips inline). A slight nod to Mexica culture lives in three places only: the
 turquoise and obsidian colours, the xolo mark, and the stepped fret that means "the agent is busy or
 waiting". It feels direct: what you touch follows your finger, moves from where it was, and is done in
 300 ms or less, with no bounce ([design 0003 §3.6](design/0003-design-language.md#36-feel)).
