@@ -5,7 +5,7 @@ import { Glyph } from './glyph'
 export function JumpToLatest({ onPress }: { onPress(): void }) {
   return (
     // Of no height, so it stays at the bottom of the viewport without adding to what scrolls.
-    <div className="sticky bottom-0 h-0 w-full flex-none">
+    <div className="sticky bottom-(--xolo-end-room) h-0 w-full flex-none">
       <button
         type="button"
         aria-label="Jump to latest"

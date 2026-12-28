@@ -1,5 +1,5 @@
-// The stepped fret (xicalcoliuhqui, design 0003 §3.3) on a 48 × 11 grid. Data only, so the React
-// Native Fret (icons.tsx) and the DOM transcript's status line draw the same shape.
+// The stepped fret (xicalcoliuhqui, design 0003 §3.3) on a 48 × 11 grid. Data only: the `Fret` in
+// icons.tsx draws it.
 
 export const fretBase = 'M0 9.5H48'
 

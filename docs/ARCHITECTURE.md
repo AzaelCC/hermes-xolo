@@ -208,11 +208,16 @@ one ([design
 keep the host's identifier-shaped refusal code on `HermesErrorDetail`'s `unexpected` and `server`
 details, never its prose ([ADR 0014](adr/0014-carry-rest-refusal-codes-on-hermes-errors.md)).
 
-A turn's thinking is a disclosure on the same rail, open while it streams. A running turn ends with
-the status line, whose seconds are hidden from screen readers so that a tick announces nothing, and
-a failed one with a banner holding the host's message as sent. A plugin card draws its text as
-plain text, never Markdown ([design 0005
-§6.10–§6.14](design/0005-transcript.md#610-thinking-r32)).
+A turn's thinking is a disclosure on the same rail, open while it streams. A failed turn ends with a
+banner holding the host's message as sent. A plugin card draws its text as plain text, never Markdown
+([design 0005 §6.10–§6.14](design/0005-transcript.md#610-thinking-r32)).
+
+While a turn runs, the activity bar (`design/ActivityBar.tsx`) says what it is doing
+(`transcript/activity.ts`) and for how long, holding each label for at least 450 ms; its seconds are
+hidden from screen readers. It is a native view lying over the end of the transcript, so it resizes
+nothing: it reports its height, and the DOM keeps that much room free under the last line, which
+opens and closes with the same duration and easing as the bar, so the content glides with it ([design
+0005 §6.11](design/0005-transcript.md#611-the-activity-bar-r34)).
 
 A tool call is a row on the turn's rail that opens in place to its arguments, diff and output, and a
 completed turn folds its rows into one chip. What is open is kept above the virtual rows, keyed by

@@ -9,8 +9,12 @@ it.each(['complete', 'interrupted'] as const)('skips a %s turn whose reply is em
   expect(hasTurnContent({ ...emptyTurn, state, parts: [emptyReply] })).toBe(false)
 })
 
-it.each(['running', 'failed'] as const)('keeps a %s turn for its status even without parts', state => {
-  expect(hasTurnContent({ ...emptyTurn, state })).toBe(true)
+it('keeps a failed turn for its banner even without parts', () => {
+  expect(hasTurnContent({ ...emptyTurn, state: 'failed' })).toBe(true)
+})
+
+it('skips a running turn with nothing to show yet: the activity bar says it runs', () => {
+  expect(hasTurnContent({ ...emptyTurn, state: 'running' })).toBe(false)
 })
 
 it('keeps a complete turn with visible reply text', () => {

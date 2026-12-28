@@ -34,6 +34,8 @@ export interface TranscriptDomProps extends TranscriptHost {
   connected: boolean
   /** The message an open sheet is about (§7.1). */
   lifted?: string
+  /** px to keep free under the last line, for the activity bar lying over it. */
+  endRoom: number
   dom?: DOMProps
 }
 
@@ -41,7 +43,7 @@ const estimateRow = () => 64
 
 export default function TranscriptDom({
   feed, vars = {}, scheme, native, requestReset, copy, openLink, announce, showMessageActions,
-  lifted, messageLifted
+  lifted, messageLifted, endRoom
 }: TranscriptDomProps) {
   const [openStore] = useState(createOpenStore)
   const rows = useMemo(() => ({ open: openStore, copy }), [openStore, copy])
@@ -93,8 +95,9 @@ export default function TranscriptDom({
   }, [native, rootSize])
 
   // Also opens the session at the bottom.
+  const room = useRef<HTMLDivElement>(null)
   const { away, jump, interrupt, handlers } = useFollow(
-    scroller, list, items, openStore, longPress.scrolled, lifted !== undefined)
+    scroller, list, items, openStore, longPress.scrolled, lifted !== undefined, room)
   useMessageBox(scroller, lifted, messageLifted)
   const announcement = useReplyAnnouncement(receivedItems, native, announce)
 
@@ -112,7 +115,8 @@ export default function TranscriptDom({
   const style = {
     ...vars,
     '--xolo-transcript-gap': `${gap}px`,
-    '--xolo-transcript-gutter': `${space.transcriptGutter}px`
+    '--xolo-transcript-gutter': `${space.transcriptGutter}px`,
+    '--xolo-end-room': `${endRoom}px`
   } as CSSProperties
 
   return (
@@ -154,6 +158,7 @@ export default function TranscriptDom({
             })}
           </div>
         </div>
+        <div ref={room} aria-hidden="true" className="xolo-end-room" />
         {away && lifted === undefined && <JumpToLatest onPress={jump} />}
       </div>
       <div className="sr-only" aria-live="polite" aria-atomic="true">

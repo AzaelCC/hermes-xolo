@@ -6,6 +6,7 @@ import {
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import { useDragToDismiss } from './drag-to-dismiss'
+import { bezierPoints } from './easing'
 import { useReturnFocus, type ViewRef } from './focus'
 import { ModalLayer } from './ModalLayer'
 import { useStyles, useTheme, type Theme } from './theme'
@@ -288,7 +289,8 @@ function useReveal({ value, duration, easing, ready, closing, onClosed }: {
   useEffect(() => {
     if (!open && !closing) return
     const animation = Animated.timing(progress, {
-      toValue: closing ? 0 : 1, duration, easing: bezier(easing), useNativeDriver: Platform.OS !== 'web',
+      toValue: closing ? 0 : 1, duration, easing: Easing.bezier(...bezierPoints(easing)),
+      useNativeDriver: Platform.OS !== 'web',
       delay: !closing && value !== undefined ? COUPLED_DELAY_MS : 0
     })
     animation.start(({ finished }) => {
@@ -299,11 +301,6 @@ function useReveal({ value, duration, easing, ready, closing, onClosed }: {
   return { reveal: progress, open }
 }
 
-/** The theme's easing is a CSS `cubic-bezier(…)` for the web; React Native wants the four numbers. */
-function bezier(css: string): (value: number) => number {
-  const [x1, y1, x2, y2] = (/\(([^)]*)\)/.exec(css)?.[1] ?? '').split(',').map(Number)
-  return Easing.bezier(x1 ?? 0, y1 ?? 0, x2 ?? 1, y2 ?? 1)
-}
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1 },

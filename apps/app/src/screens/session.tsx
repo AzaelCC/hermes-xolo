@@ -1,15 +1,29 @@
 // Design 0002 §7.6 (Session): the transcript with the reply streaming in, a composer
 // that calls `prompt.submit`, and design 0005 §9's connection bar under the top bar.
 import type { HostSummary } from '@xolo/data'
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
-  Button, Composer, ConnectionBar, EmptyState, Notice, Screen, Text, useStyles, type Theme
+  ActivityBar, Button, Composer, ConnectionBar, EmptyState, Notice, Screen, Text, useStyles, type Theme
 } from '../design'
 import { connectionBarUsesClock } from '../state/connection-bar'
+import { activityLabel, runningTurn } from '../transcript/activity'
+import { useElapsed } from '../transcript/dom/use-elapsed'
+import { formatDuration } from '../transcript/duration'
+import type { TurnItem } from '../transcript/model'
 import { useStores } from '../state/provider'
 import { Transcript } from '../transcript/transcript'
 import { useSecondNow } from './use-second-now'
+
+/** The activity bar, with its own clock so that a tick draws nothing else (design 0005 §6.11). */
+function TurnActivity({ turn, onRoom }: { turn: TurnItem | undefined; onRoom(height: number): void }) {
+  const elapsed = useElapsed(turn?.startedAt, turn !== undefined)
+  const activity = turn && {
+    label: activityLabel(turn),
+    time: elapsed === undefined ? undefined : formatDuration(elapsed)
+  }
+  return <ActivityBar activity={activity} onRoom={onRoom} />
+}
 
 interface SessionScreenProps {
   host: HostSummary
@@ -46,6 +60,8 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
   const flushDraft = useCallback(() => { draft.flush() }, [draft])
   const changeDraft = useCallback((next: string) => { draft.change(next) }, [draft])
   const styles = useStyles(makeStyles)
+  const [barRoom, setBarRoom] = useState(0)
+  const turn = loaded ? runningTurn(current.transcript.items) : undefined
 
   useEffect(() => session.open(host.id, sessionId), [session, host.id, sessionId])
   useEffect(() => {
@@ -104,7 +120,13 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
       )}
       {loaded && !empty ? (
         <View style={styles.transcript}>
-          <Transcript key={JSON.stringify([host.id, sessionId])} session={session} connected={open} />
+          <Transcript
+            key={JSON.stringify([host.id, sessionId])}
+            session={session}
+            connected={open}
+            endRoom={barRoom}
+          />
+          <TurnActivity key={JSON.stringify([host.id, sessionId, 'bar'])} turn={turn} onRoom={setBarRoom} />
         </View>
       ) : (
         <View style={styles.state}>

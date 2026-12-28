@@ -23,6 +23,8 @@ interface TranscriptProps {
     getState(): SessionState
   }
   connected: boolean
+  /** px the activity bar covers at the transcript's end. */
+  endRoom: number
 }
 
 const noop = async () => {}
@@ -57,7 +59,7 @@ const dom: DOMProps = {
   style: styles.fill
 }
 
-export const Transcript = memo(function SessionTranscript({ session, connected }: TranscriptProps) {
+export const Transcript = memo(function SessionTranscript({ session, connected, endRoom }: TranscriptProps) {
   const theme = useTheme()
   const native = Platform.OS !== 'web'
   // Android WebView applies the system text scale through textZoom. WKWebView needs the root size.
@@ -128,6 +130,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
             scheme={theme.scheme}
             native={native}
             connected={connected}
+            endRoom={endRoom}
             requestReset={requestReset}
             showMessageActions={showMessageActions}
             lifted={lifted.lifted}

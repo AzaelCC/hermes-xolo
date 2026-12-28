@@ -31,7 +31,9 @@ export function useFollow(
   /** The view moved other than by following new output. */
   onMoved?: () => void,
   /** A sheet is open about one of the messages, which must stay where it is. */
-  paused = false
+  paused = false,
+  /** The room under the list, which grows without a render (the activity bar's). */
+  room?: RefObject<HTMLDivElement | null>
 ) {
   const [follower] = useState(createFollower)
   const [away, setAway] = useState(false)
@@ -123,14 +125,16 @@ export function useFollow(
   })
 
   // The viewport changes without a render: the composer grows, the keyboard opens, the width changes.
+  // So does the room under the list, frame by frame, as it opens for the activity bar.
   const hasItems = items.length > 0
   useLayoutEffect(() => {
     const view = scroller.current
     if (view === null || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => apply(current => follower.update(current)))
     observer.observe(view)
+    if (room?.current) observer.observe(room.current)
     return () => observer.disconnect()
-  }, [apply, follower, hasItems, scroller])
+  }, [apply, follower, hasItems, room, scroller])
 
   useLayoutEffect(() => open.subscribe(() => apply(view => follower.hold(view))), [apply, follower, open])
 

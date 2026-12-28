@@ -280,6 +280,44 @@ it('streams the reply, sends a message and shows a declined approval', async () 
   expect(button('Send')).toHaveProp('accessibilityHint', 'Can’t reach Test host. Retrying in 1\u00A0s.')
 })
 
+it('brings the activity bar back after a reconnect to a running turn, with the host’s time', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 0, 0))
+    const { platform } = await mount(
+      <SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} onBack={vi.fn()} />
+    )
+    const fake = platform.latest()
+    const messages = [{ role: 'user', text: 'Run the benchmark.' }]
+    let running = false
+    // The host started the turn 34 s ago; this device never saw its message.start.
+    const startedAt = Date.now() / 1000 - 34
+    fake.answer('session.resume', () => ({
+      session_id: 'run-1', stored_session_id: 'stored-1', messages, running,
+      ...(running ? { turn_started_at: startedAt } : {})
+    }))
+    await act(() => fake.open())
+    await flushPromises()
+    expect(screen.queryByRole('status', { name: 'Working' })).toBeNull()
+
+    running = true
+    await act(() => fake.drop())
+    await act(() => fake.open())
+    await act(() => fake.resync(['run-1']))
+    await flushPromises()
+    expect(screen.getByRole('status', { name: 'Working' })).toBeOnTheScreen()
+    expect(screen.getByText('34 s', { includeHiddenElements: true })).toBeOnTheScreen()
+    await act(() => { vi.advanceTimersByTime(1_000) })
+    expect(screen.getByText('35 s', { includeHiddenElements: true })).toBeOnTheScreen()
+
+    await act(() => fake.emit({ type: 'message.complete', session_id: 'run-1', payload: { text: 'Done.', status: 'complete' } }))
+    await act(() => { vi.advanceTimersByTime(1_000) })
+    expect(screen.queryByRole('status', { name: 'Working' })).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('waits a second before a first connection says it is connecting', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
   try {

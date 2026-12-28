@@ -98,31 +98,6 @@ it('says only "Thought" for reasoning read from history, which keeps no timings'
   expect(view.button('Thought').props['aria-expanded']).toBe(false)
 })
 
-it('counts the running turn each second in a status region that announces no seconds', async () => {
-  vi.useFakeTimers({ now: 34_000 })
-  const running = turnAfter([[0, start], [0, { type: 'status.update', payload: { kind: 'status', text: 'Compacting' } }]])
-  const view = await render(<TurnItem item={running.turn} />)
-  const [status] = view.role('status')
-  expect(view.textOf(status!)).toBe('Working · 34 s · Compacting')
-  expect(view.textOf(status!, true)).toBe('Working · Compacting')
-
-  await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
-  expect(view.textOf(status!)).toBe('Working · 35 s · Compacting')
-  expect(view.textOf(status!, true)).toBe('Working · Compacting')
-
-  const done = turnAfter([[35_000, { type: 'message.complete', payload: { text: 'Done.', status: 'complete' } }]], running.state)
-  await view.rerender(<TurnItem item={done.turn} />)
-  expect(view.role('status')).toHaveLength(0)
-  expect(vi.getTimerCount()).toBe(0)
-})
-
-it('adds no separator for a status with no text', async () => {
-  vi.useFakeTimers({ now: 1_000 })
-  const running = turnAfter([[0, start], [0, { type: 'status.update', payload: { kind: 'status', text: '' } }]])
-  const view = await render(<TurnItem item={running.turn} />)
-  expect(view.textOf(view.role('status')[0]!)).toBe('Working · 1 s')
-})
-
 const HOST_MESSAGE = 'Rate limit reached for **claude** (429).\n  Try again in about a minute.'
 
 it('ends a failed turn with the host’s message as it is, over unfolded tool rows', async () => {

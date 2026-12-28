@@ -104,7 +104,7 @@ it.each(['light', 'dark'] as const)('renders the shared components in %s with ac
   expect(screen.getByRole('alert', { name: 'Offline.' })).toHaveStyle({ color: colors.dangerText })
   expect(screen.getByRole('button', { name: 'Retry' })).toBeOnTheScreen()
   expect(screen.queryByTestId('glyph')).toBeNull()
-  expect(screen.getAllByTestId('glyph', { includeHiddenElements: true })).toHaveLength(5)
+  expect(screen.getAllByTestId('glyph', { includeHiddenElements: true })).toHaveLength(8)
 
   const user = userEvent.setup()
   await user.press(options)
