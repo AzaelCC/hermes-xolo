@@ -129,7 +129,40 @@ it('polls only while a list is on screen', async () => {
   list()
   await tick(LIVE_POLL_MS * 3)
   expect(polls()).toBe(2)
-  expect(shown()).toEqual({})
+  expect(shown()).toEqual({ s1: 'running' })
+})
+
+it('keeps the last states while the list is away, then replaces them whole on the first answer', async () => {
+  const { liveStates, fake, host, polls, shown } = setup()
+  host.sessions = [
+    { session_key: 'busy', status: 'working' },
+    { session_key: 'done', status: 'waiting' }
+  ]
+  fake.open()
+  const away = liveStates.watch(testHost.id)
+  await tick()
+  expect(shown()).toEqual({ busy: 'running', done: 'needsYou' })
+
+  away()
+  host.sessions = [{ session_key: 'busy', status: 'working' }]
+  await tick(LIVE_POLL_MS * 3)
+  expect(polls()).toBe(1)
+  expect(shown()).toEqual({ busy: 'running', done: 'needsYou' })
+
+  const changes: Record<string, string>[] = []
+  liveStates.subscribe(() => { changes.push(shown()) })
+  const answer = Promise.withResolvers<unknown>()
+  fake.answer('session.active_list', () => answer.promise)
+  liveStates.watch(testHost.id)
+  expect(polls()).toBe(2)
+  await tick()
+  // The running one keeps its pill while the first answer is out; neither row changes.
+  expect(shown()).toEqual({ busy: 'running', done: 'needsYou' })
+  answer.resolve({ sessions: [{ session_key: 'busy', status: 'working' }] })
+  await tick()
+  expect(shown()).toEqual({ busy: 'running' })
+  // One update: the finished one leaves and the running one never loses its pill.
+  expect(changes).toEqual([{ busy: 'running' }])
 })
 
 it('polls only while the connection is open, and at once when it reopens', async () => {

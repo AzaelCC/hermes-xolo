@@ -917,10 +917,23 @@ it.each([
   const asked = polls()
   navigation.covered = true
   await view.rerender(<HostSessionsLayout />)
-  expect(screen.queryByText('Running')).toBeNull()
+  // Losing focus changes no row, and asks nothing.
+  expect(button('Busy session, running')).toBeOnTheScreen()
+  expect(button('Asking session, needs your answer')).toBeOnTheScreen()
   expect(polls()).toBe(asked)
+
+  // Meanwhile the asking session finishes. On return the old check stays until the first
+  // answer arrives, then only the finished row changes.
+  const first = Promise.withResolvers<unknown>()
+  fake.answer('session.active_list', () => first.promise)
   navigation.covered = false
   await view.rerender(<HostSessionsLayout />)
-  expect(await screen.findByText('Running')).toBeOnTheScreen()
   expect(polls()).toBe(asked + 1)
+  expect(button('Busy session, running')).toBeOnTheScreen()
+  expect(button('Asking session, needs your answer')).toBeOnTheScreen()
+  await act(async () => { first.resolve({ sessions: [{ id: 'busy', session_key: 'busy', status: 'working' }] }) })
+  await flushPromises()
+  expect(button('Busy session, running')).toBeOnTheScreen()
+  expect(button('Asking session')).toBeOnTheScreen()
+  expect(screen.queryByText('Needs you')).toBeNull()
 })

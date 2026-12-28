@@ -106,9 +106,12 @@ export function createLiveStates(connections: ConnectionsStore) {
     if (poll) {
       clearTimeout(poll.timer)
       poll = undefined
-      // Nothing keeps a stopped poll's answer true.
-      setState(NONE)
     }
+    // Leaving the list or the foreground keeps the last answer, so the rows stay as they are
+    // while it is away and on the way back until a fresh answer replaces it whole. A closed
+    // connection keeps nothing true (design 0004 §5).
+    const shownFor = getState().hostId
+    if (shownFor !== undefined && connections.getState().byHost.get(shownFor)?.kind !== 'open') setState(NONE)
     if (!wanted || key === undefined) return
     poll = { key, watcher: wanted, asking: false, again: false, failures: 0 }
     void ask(poll)
