@@ -69,7 +69,10 @@ header values, so a save replaces them all and needs each value entered again. W
 value is gone, Hosts, Sign in and Sessions say so and offer Edit host instead of a generic error.
 
 `apps/app/src/design/` is the design module. `tokens.ts` holds the palette, the colour roles for
-light and dark, and the type, space, radius, elevation, motion and layout scales; `ThemeProvider`
+light and dark, and the type, space, radius, elevation, motion and layout scales. Motion has the
+durations `fast`, `quick`, `base`, `travel` and `slow`; under reduce motion the theme zeroes every
+duration except `fast`, which stays for a fade in place (design 0003 §7.5), and components ask the
+theme for a duration rather than branching on the setting themselves. `ThemeProvider`
 at the root follows the system's colour scheme, font scale and reduce-motion setting without
 remounting the screen, and components read it through `useTheme()` and `useStyles()`. On the web
 the provider writes the `--xolo-*` CSS variables and `color-scheme` to the document, and
@@ -557,6 +560,8 @@ Not built yet; the shape below is the plan.
   cache ordering, and IPC error types. Desktop tests use temporary directories and a fake
   `safeStorage`, including the memory-only Linux backend. React Native Testing Library exercises
   the shared screens against fake hosts and gateways, including the 767/768 dp layout boundary.
+  Components using Reanimated run in Vitest through the Worklets Babel plugin and Reanimated's test
+  resolver ([ADR 0015](adr/0015-draw-androids-page-stack-and-drive-touch-motion-with-reanimated.md)).
 - Hermes Agent's own tests for the vendored files, unchanged.
 - A live suite against a real Hermes Agent, `pnpm test:live`, opt-in by URL and token and never
   part of `pnpm check` or CI. Against `gateway run`'s private listener, at the pin, it signs in with

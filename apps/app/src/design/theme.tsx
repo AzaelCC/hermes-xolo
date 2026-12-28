@@ -19,7 +19,19 @@ export interface Theme {
   radius: typeof radius
   elevation: typeof elevation
   layout: typeof layout
-  motion: { fast: number; base: number; slow: number; easing: string }
+  /**
+   * Durations in ms and the easing (design 0003 §4.8). Components ask here, never by branching on
+   * `reduceMotion`: `fast` is for a fade in place and is the one duration kept under reduce
+   * motion; every other duration is 0 then (design 0003 §7.5).
+   */
+  motion: {
+    fast: number
+    quick: number
+    base: number
+    travel: number
+    slow: number
+    easing: string
+  }
   desktop: boolean
   hitTarget: number
   reduceMotion: boolean
@@ -40,7 +52,7 @@ export function buildTheme(scheme: ColorScheme, fontScale: number, reduceMotion:
     space,
     radius,
     elevation,
-    motion: reduceMotion ? { ...motion, fast: 0, base: 0, slow: 0 } : motion,
+    motion: reduceMotion ? { ...motion, quick: 0, base: 0, travel: 0, slow: 0 } : motion,
     layout,
     desktop,
     hitTarget: desktop ? layout.hitTarget.desktop : Platform.OS === 'android' ? layout.hitTarget.android : layout.hitTarget.ios,

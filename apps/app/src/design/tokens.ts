@@ -222,8 +222,18 @@ export const elevation = {
   overlay: '0 4px 12px rgba(0, 0, 0, 0.10), 0 16px 40px rgba(0, 0, 0, 0.14)'
 } as const
 
-/** Durations in ms; zero when the system asks to reduce motion. */
-export const motion = { fast: 100, base: 200, slow: 300, easing: 'cubic-bezier(0.2, 0, 0, 1)' } as const
+/**
+ * Durations in ms (design 0003 §4.8). Under reduce motion only `fast`, for a fade in place, keeps
+ * its time; every other duration is 0 (design 0003 §7.5).
+ */
+export const motion = {
+  fast: 100,
+  quick: 150,
+  base: 200,
+  travel: 250,
+  slow: 300,
+  easing: 'cubic-bezier(0.2, 0, 0, 1)'
+} as const
 
 export const layout = {
   /** The transcript and composer column. */
