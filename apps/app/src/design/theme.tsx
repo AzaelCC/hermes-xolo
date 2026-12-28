@@ -6,8 +6,29 @@ import { applyDocumentTheme } from './document-theme'
 import { useFontScale } from './font-scale'
 import {
   colorRoles, elevation, fontFamilies, layout, motion, radius, space, typeScale,
-  type ColorRoles, type ColorScheme, type TypeStyle
+  type ColorRoles, type ColorScheme, type MotionToken, type TypeStyle
 } from './tokens'
+
+export interface ThemeMotion {
+  /** Raw token values, for the CSS variables and tests only. Components call `duration()`. */
+  fast: number
+  /** Raw token value, for the CSS variables and tests only. Components call `duration()`. */
+  quick: number
+  /** Raw token value, for the CSS variables and tests only. Components call `duration()`. */
+  base: number
+  /** Raw token value, for the CSS variables and tests only. Components call `duration()`. */
+  travel: number
+  /** Raw token value, for the CSS variables and tests only. Components call `duration()`. */
+  slow: number
+  easing: string
+  /**
+   * The one way a component asks for a duration (design 0003 §7.5), never by branching on
+   * `reduceMotion` or reading the raw tokens. Under normal motion it is the token's duration.
+   * Under reduce motion a fade in place (`'fade'`) keeps at most `fast`, and anything that slides
+   * or scales (`'move'`) is 0.
+   */
+  duration(token: MotionToken, kind: 'fade' | 'move'): number
+}
 
 export interface Theme {
   scheme: ColorScheme
@@ -19,7 +40,8 @@ export interface Theme {
   radius: typeof radius
   elevation: typeof elevation
   layout: typeof layout
-  motion: { fast: number; base: number; slow: number; easing: string }
+  /** Durations in ms and the easing (design 0003 §4.8), zeroed by reduce motion as §7.5 says. */
+  motion: ThemeMotion
   desktop: boolean
   hitTarget: number
   reduceMotion: boolean
@@ -40,7 +62,13 @@ export function buildTheme(scheme: ColorScheme, fontScale: number, reduceMotion:
     space,
     radius,
     elevation,
-    motion: reduceMotion ? { ...motion, fast: 0, base: 0, slow: 0 } : motion,
+    motion: {
+      ...(reduceMotion ? { ...motion, quick: 0, base: 0, travel: 0, slow: 0 } : motion),
+      duration: (token, kind) => {
+        if (!reduceMotion) return motion[token]
+        return kind === 'fade' ? Math.min(motion[token], motion.fast) : 0
+      }
+    },
     layout,
     desktop,
     hitTarget: desktop ? layout.hitTarget.desktop : Platform.OS === 'android' ? layout.hitTarget.android : layout.hitTarget.ios,

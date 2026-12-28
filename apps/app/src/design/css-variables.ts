@@ -21,7 +21,9 @@ export function cssVariables(theme: Theme): CssVariables {
   vars['--xolo-font-text'] = fontFamilies.css.text
   vars['--xolo-font-mono'] = fontFamilies.css.mono
   vars['--xolo-duration-fast'] = `${theme.motion.fast}ms`
+  vars['--xolo-duration-quick'] = `${theme.motion.quick}ms`
   vars['--xolo-duration-base'] = `${theme.motion.base}ms`
+  vars['--xolo-duration-travel'] = `${theme.motion.travel}ms`
   vars['--xolo-duration-slow'] = `${theme.motion.slow}ms`
   vars['--xolo-easing'] = theme.motion.easing
   vars['--xolo-reading-width'] = `${theme.layout.readingWidth}px`
