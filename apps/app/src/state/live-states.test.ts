@@ -165,6 +165,25 @@ it('keeps the last states while the list is away, then replaces them whole on th
   expect(changes).toEqual([{ busy: 'running' }])
 })
 
+it('clears a kept state when the connection closes while the list is away, and stays clear on return', async () => {
+  const { liveStates, fake, polls, shown } = setup()
+  fake.open()
+  const away = liveStates.watch(testHost.id)
+  await tick()
+  expect(shown()).toEqual({ s1: 'running' })
+
+  away()
+  fake.drop()
+  expect(shown()).toEqual({})
+  await tick(LIVE_POLL_MS * 3)
+  expect(polls()).toBe(1)
+
+  liveStates.watch(testHost.id)
+  await tick(LIVE_POLL_MS * 3)
+  expect(shown()).toEqual({})
+  expect(polls()).toBe(1)
+})
+
 it('polls only while the connection is open, and at once when it reopens', async () => {
   const { liveStates, fake, polls, shown } = setup()
   liveStates.watch(testHost.id)
