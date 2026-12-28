@@ -1,6 +1,6 @@
 # ADR 0015: Draw Android's page stack ourselves, and drive motion that follows a touch with Reanimated
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 
 ## Context

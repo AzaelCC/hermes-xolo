@@ -360,7 +360,8 @@ recording too.
 3, 4, 8 for pages and sending, and 9 for opening (3–4 of about 41 frames late), going back by button
 (1 of 34) and whole turns (at most 18 of about 950). Not met: 1 for opening, which took 340–390 ms
 where the row says 250; 2, with two or three empty frames, since a new transcript first paints about
-170 ms after it is made, so it has to be made ready before the tap; 5, where the transcript trailed
+170 ms after it is made, so it needs
+placeholder rows, or to be made ready before the tap; 5, where the transcript trailed
 the keyboard by two to four frames; 9 for a cancelled back (5–7 of 16 late); and 10.
 Closing the keyboard on send was added last and recorded once: the text landed cleanly, and the
 keyboard began to leave about 150 ms later, where the row says the moment it lands.
