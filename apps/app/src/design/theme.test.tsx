@@ -17,20 +17,27 @@ it('keeps text at the token sizes when the system text size changes', () => {
   expect(larger.type.body).toEqual(typeScale.body)
   expect(larger.type.message).toEqual({ fontSize: 16, lineHeight: 22, fontWeight: '400' })
   expect(larger.type.code).toMatchObject({ fontSize: 13, lineHeight: 20 })
-  expect(larger.motion).toEqual(motion)
-  expect(buildTheme('light', 2, true).motion).toEqual({ ...motion, quick: 0, base: 0, travel: 0, slow: 0 })
+  expect(larger.motion).toMatchObject(motion)
+  expect(buildTheme('light', 2, true).motion).toMatchObject({ ...motion, quick: 0, base: 0, travel: 0, slow: 0 })
 })
 
-it('keeps only the fast fade under reduce motion', () => {
+it('keeps only the fast fade under reduce motion and asks the theme for each duration', () => {
   const standard = buildTheme('light', 1, false)
   const reduced = buildTheme('light', 1, true)
 
-  expect({ ...standard.motion }).toEqual({
+  expect(standard.motion).toMatchObject({
     fast: 100, quick: 150, base: 200, travel: 250, slow: 300, easing: motion.easing
   })
-  expect(reduced.motion.fast).toBe(standard.motion.fast)
-  expect({ quick: reduced.motion.quick, base: reduced.motion.base, travel: reduced.motion.travel, slow: reduced.motion.slow })
-    .toEqual({ quick: 0, base: 0, travel: 0, slow: 0 })
+  expect(standard.motion.duration('travel', 'move')).toBe(250)
+  expect(standard.motion.duration('quick', 'fade')).toBe(150)
+
+  expect(reduced.motion).toMatchObject({ fast: 100, quick: 0, base: 0, travel: 0, slow: 0 })
+  expect(reduced.motion.duration('fast', 'fade')).toBe(100)
+  expect(reduced.motion.duration('quick', 'fade')).toBe(100)
+  expect(reduced.motion.duration('travel', 'move')).toBe(0)
+  expect(reduced.motion.duration('quick', 'move')).toBe(0)
+  expect(reduced.motion.duration('base', 'move')).toBe(0)
+  expect(reduced.motion.duration('slow', 'move')).toBe(0)
 })
 
 it('uses desktop fonts, hit targets and unscaled layout on web', () => {

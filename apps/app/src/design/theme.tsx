@@ -6,8 +6,23 @@ import { applyDocumentTheme } from './document-theme'
 import { useFontScale } from './font-scale'
 import {
   colorRoles, elevation, fontFamilies, layout, motion, radius, space, typeScale,
-  type ColorRoles, type ColorScheme, type TypeStyle
+  type ColorRoles, type ColorScheme, type MotionToken, type TypeStyle
 } from './tokens'
+
+export interface ThemeMotion {
+  fast: number
+  quick: number
+  base: number
+  travel: number
+  slow: number
+  easing: string
+  /**
+   * How a component asks for a duration (design 0003 §7.5), never by branching on
+   * `reduceMotion`. Under normal motion it is the token's duration. Under reduce motion a fade in
+   * place (`'fade'`) keeps at most `fast`, and anything that slides or scales (`'move'`) is 0.
+   */
+  duration(token: MotionToken, kind: 'fade' | 'move'): number
+}
 
 export interface Theme {
   scheme: ColorScheme
@@ -19,19 +34,8 @@ export interface Theme {
   radius: typeof radius
   elevation: typeof elevation
   layout: typeof layout
-  /**
-   * Durations in ms and the easing (design 0003 §4.8). Components ask here, never by branching on
-   * `reduceMotion`: `fast` is for a fade in place and is the one duration kept under reduce
-   * motion; every other duration is 0 then (design 0003 §7.5).
-   */
-  motion: {
-    fast: number
-    quick: number
-    base: number
-    travel: number
-    slow: number
-    easing: string
-  }
+  /** Durations in ms and the easing (design 0003 §4.8), zeroed by reduce motion as §7.5 says. */
+  motion: ThemeMotion
   desktop: boolean
   hitTarget: number
   reduceMotion: boolean
@@ -52,7 +56,13 @@ export function buildTheme(scheme: ColorScheme, fontScale: number, reduceMotion:
     space,
     radius,
     elevation,
-    motion: reduceMotion ? { ...motion, quick: 0, base: 0, travel: 0, slow: 0 } : motion,
+    motion: {
+      ...(reduceMotion ? { ...motion, quick: 0, base: 0, travel: 0, slow: 0 } : motion),
+      duration: (token, kind) => {
+        if (!reduceMotion) return motion[token]
+        return kind === 'fade' ? Math.min(motion[token], motion.fast) : 0
+      }
+    },
     layout,
     desktop,
     hitTarget: desktop ? layout.hitTarget.desktop : Platform.OS === 'android' ? layout.hitTarget.android : layout.hitTarget.ios,

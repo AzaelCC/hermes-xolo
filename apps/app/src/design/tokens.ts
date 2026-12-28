@@ -235,6 +235,8 @@ export const motion = {
   easing: 'cubic-bezier(0.2, 0, 0, 1)'
 } as const
 
+export type MotionToken = Exclude<keyof typeof motion, 'easing'>
+
 export const layout = {
   /** The transcript and composer column. */
   readingWidth: 720,
