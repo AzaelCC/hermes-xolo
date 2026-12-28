@@ -4,6 +4,9 @@ import {
 import {
   FlatList, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View
 } from 'react-native'
+import { KeyboardAttached } from '../feel/keyboard'
+import { LabButton } from '../feel/LabPanel'
+import { useVariants } from '../feel/variants'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { useStyles, useTheme, type Theme } from './theme'
@@ -50,10 +53,14 @@ export function Screen<Item = never>({
   const theme = useTheme()
   const styles = useStyles(makeStyles)
   const large = bar && largeTitle && Platform.OS === 'ios'
+  // Prototype (#193): the Lab control sits at the header's end.
+  const { nav } = useVariants()
+  const attached = Platform.OS === 'android' && nav !== 'today'
   const centred = !theme.desktop && !large
   // Two equal rails keep the phone title centred. With no actions each is as wide as the back
   // control and the title gets the rest; actions share the bar with it.
   const shared = centred && actions !== undefined
+  // With the Lab control alone, both rails are one control wide and the title stays centred.
   const rail = centred && (shared ? styles.rail : styles.backRail)
   const column = [styles.column, width !== 'full' && styles[width]]
   const desktopRefresh = theme.desktop && bar ? refresh : undefined
@@ -135,10 +142,16 @@ export function Screen<Item = never>({
               <Button title="Refresh" variant="quiet" disabled={desktopRefresh.refreshing} onPress={desktopRefresh.onRefresh} />
             )}
             {actions}
+            <LabButton />
           </View>
         </View>
       )}
-      {footer ? (
+      {footer && attached ? (
+        <KeyboardAttached style={styles.content}>
+          {body}
+          {footer}
+        </KeyboardAttached>
+      ) : footer ? (
         <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} style={styles.content}>
           {body}
           {footer}

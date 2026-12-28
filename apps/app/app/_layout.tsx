@@ -8,6 +8,9 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Notice, Screen } from '../src/design'
 import { demoApi, demoMode, demoPlatform } from '../src/demo'
 import { ThemeProvider, useTheme } from '../src/design/theme'
+import { LabPanel } from '../src/feel/LabPanel'
+import { FeelStack } from '../src/feel/nav-stack'
+import { useVariants } from '../src/feel/variants'
 import { createRuntimeApi } from '../src/runtime/app-api'
 import * as platform from '../src/runtime/platform'
 import { StoresProvider, type StoresPlatform } from '../src/state/provider'
@@ -33,6 +36,7 @@ export default function RootLayout() {
 function RootContent() {
   const [root] = useState(createRoot)
   const { api } = root
+  const { nav: version } = useVariants()
   const { colors: { canvas }, scheme } = useTheme()
   useEffect(() => {
     if (Platform.OS === 'web') return
@@ -45,7 +49,10 @@ function RootContent() {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       {api ? (
         <StoresProvider api={api} platform={root.platform}>
-          <Stack screenOptions={{ headerShown: false }} />
+          {version === 'today' || Platform.OS === 'web'
+            ? <Stack screenOptions={{ headerShown: false }} />
+            : <FeelStack version={version} />}
+          <LabPanel />
         </StoresProvider>
       ) : (
         <Screen title="Xolo">

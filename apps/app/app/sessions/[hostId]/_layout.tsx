@@ -1,7 +1,9 @@
 import { Stack, useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useEffect } from 'react'
-import { useWindowDimensions } from 'react-native'
+import { Platform, useWindowDimensions } from 'react-native'
 import { useTheme } from '../../../src/design'
+import { FeelStack } from '../../../src/feel/nav-stack'
+import { useVariants } from '../../../src/feel/variants'
 import { SessionsSidebar } from '../../../src/screens/sessions'
 import { SessionsLayout } from '../../../src/screens/sessions-layout'
 import { useHost } from '../../../src/screens/use-host'
@@ -17,6 +19,7 @@ export default function HostSessionsLayout() {
   const host = useHost(hostId)
   const savedHostId = host?.id
   const { connections } = useStores()
+  const { nav: version } = useVariants()
 
   // The two list instances swap on resize, so hold the gateway through their effect cleanup.
   useEffect(() => {
@@ -50,7 +53,9 @@ export default function HostSessionsLayout() {
         />
       )}
     >
-      <Stack screenOptions={{ headerShown: false, animation: wide ? 'none' : 'default' }} />
+      {wide || version === 'today' || Platform.OS === 'web'
+        ? <Stack screenOptions={{ headerShown: false, animation: wide ? 'none' : 'default' }} />
+        : <FeelStack version={version} />}
     </SessionsLayout>
   )
 }

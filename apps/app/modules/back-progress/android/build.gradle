@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.xolo'
+version = '0.0.0'
+
+android {
+  namespace 'dev.xolo.backprogress'
+}
+
+dependencies {
+  // OnBackPressedCallback's progress calls arrived in 1.8; Gradle takes the app's newer one.
+  implementation 'androidx.activity:activity:1.8.0'
+}

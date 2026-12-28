@@ -32,6 +32,8 @@ const developmentConfig = {
   },
   android: {
     package: 'dev.xolo.app',
+    // Prototype (#193): the system sends the back gesture's progress only with this on.
+    predictiveBackGestureEnabled: true,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       monochromeImage: './assets/adaptive-icon-monochrome.png',

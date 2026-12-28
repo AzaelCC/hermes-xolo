@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentRef, type Ref } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { getScaledLineHeight } from './font-scale'
 import { Icon } from './icons'
@@ -7,6 +7,8 @@ import { useStyles, useTheme, type Theme } from './theme'
 import { typeScale } from './tokens'
 
 interface ComposerProps {
+  /** THROWAWAY (#193): the send flight starts here. */
+  inputRef?: Ref<ComponentRef<typeof TextInput>>
   value: string
   onChangeText(text: string): void
   onSend(): void
@@ -26,7 +28,7 @@ const MAX_LINES = 8
 const SEND_SIZE = 36
 
 export function Composer({
-  value, onChangeText, onSend, onBlur, canSend, hostName, editable = true, reason, notice
+  value, onChangeText, onSend, onBlur, canSend, hostName, editable = true, reason, notice, inputRef
 }: ComposerProps) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
@@ -47,6 +49,7 @@ export function Composer({
       {notice !== undefined && <Notice>{notice}</Notice>}
       <View {...desktopEdge} style={[styles.card, focused && styles.focused]}>
         <TextInput
+          ref={inputRef}
           {...desktopInput}
           accessibilityLabel="Message"
           accessibilityState={{ disabled: !editable }}

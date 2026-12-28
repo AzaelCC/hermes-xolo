@@ -9,6 +9,7 @@ import {
   Button, EmptyState, ListEnd, ListRow, Notice, PlaceholderRows, Screen, SectionTitle, SegmentedControl,
   Sidebar, useStyles, useTheme, type RowState, type Theme
 } from '../design'
+import { useVariants } from '../feel/variants'
 import { isMissingSecret } from '../state/hosts'
 import type { LiveState } from '../state/live-states'
 import { useStores } from '../state/provider'
@@ -55,6 +56,12 @@ function useHostSessions({ host, focused, onOpen }: SessionsProps) {
   const lists = useSyncExternalStore(sessionList.subscribe, sessionList.getState)
   const { rows, refreshing, failed, loadingMore, moreFailed, unsupported } =
     view === 'archived' ? lists.archived : lists
+  // Prototype (#193): the pills must not turn into ages while the list is leaving or coming back,
+  // so a list that is not asking keeps the last states it showed.
+  const { nav } = useVariants()
+  const lastLive = useRef(live.byId)
+  if (live.hostId === host.id) lastLive.current = live.byId
+  const byId = live.hostId === host.id ? live.byId : nav === 'today' ? undefined : lastLive.current
   const open = useSyncExternalStore(
     connections.subscribe,
     () => connections.getState().byHost.get(host.id)?.kind === 'open'
@@ -125,7 +132,7 @@ function useHostSessions({ host, focused, onOpen }: SessionsProps) {
         ? undefined
         : view === 'archived' ? 'No archived sessions.' : 'No sessions yet.',
     stateOf(row: SessionRow): RowState | undefined {
-      const state = live.hostId === host.id ? live.byId.get(row.sessionId) : undefined
+      const state = byId?.get(row.sessionId)
       return state && ROW_STATES[state]
     },
     loading,
@@ -172,6 +179,18 @@ export function SessionsScreen(props: SessionsProps) {
   const { desktop } = useTheme()
   const styles = useStyles(makeStyles)
   const rows = sessions.rows ?? []
+  // Prototype (#193): the opened row stays lit, and fades once the list is back on top.
+  const { nav } = useVariants()
+  const [lit, setLit] = useState<string>()
+  const { focused } = props
+  const left = useRef(false)
+  useEffect(() => {
+    if (!focused) left.current = true
+    else if (left.current) {
+      left.current = false
+      setLit(undefined)
+    }
+  }, [focused])
   const items: ListItem[] = sessions.view === 'archived'
     ? rows.map(row => ({ key: row.sessionId, row }))
     : [
@@ -198,7 +217,11 @@ export function SessionsScreen(props: SessionsProps) {
               meta={formatAge(row.lastActiveAt, now)}
               state={sessions.stateOf(row)}
               subtitle={row.preview}
-              onPress={() => onOpen(row.sessionId)}
+              lit={lit === row.sessionId}
+              onPress={() => {
+                if (nav !== 'today') setLit(row.sessionId)
+                onOpen(row.sessionId)
+              }}
             />
           )
         },

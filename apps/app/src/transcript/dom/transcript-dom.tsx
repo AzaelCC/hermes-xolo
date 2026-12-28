@@ -10,6 +10,10 @@ import { space } from '../../design/tokens'
 import type { TranscriptFeed } from '../feed'
 import type { TranscriptHost } from './host'
 import { JumpToLatest } from './jump-to-latest'
+import { activeTurn } from '../../feel/steps'
+import { createFeelMemory, FeelContext, type Feel, type Motion } from './feel-context'
+import { StepsPanel } from './steps-panel'
+import { hasBarContent } from './turn-work'
 import { messageBox } from './message-box'
 import { MessageActionsContext } from './message'
 import { pageScroll, scrollsVertically } from './page-keys'
@@ -34,14 +38,37 @@ export interface TranscriptDomProps extends TranscriptHost {
   connected: boolean
   /** The message an open sheet is about (§7.1). */
   lifted?: string
+  // THROWAWAY (#193).
+  motion?: Motion
+  /** The first content has painted. */
+  onFirstPaint?(): Promise<void>
+  /** Where a sent prompt's bubble will rest, for the native flight. */
+  sent?(id: string, box: SentBox): Promise<void>
+  /** The flight that has arrived. */
+  landed?: string
+  revealed?(id: string): Promise<void>
+  /** Set by the native bar: each new `seq` toggles the running turn's steps, or closes them. */
+  panelRequest?: { seq: number; close?: boolean }
+  panelChanged?(open: boolean): Promise<void>
+  lineShown?(): Promise<void>
   dom?: DOMProps
 }
 
 const estimateRow = () => 64
+const todayMotion: Motion = { steps: 'today', send: 'today', reduce: false, bar: 0 }
+
+export interface SentBox {
+  /** The bubble from the viewport's right and bottom edges, once scrolled to the end. */
+  right: number
+  bottom: number
+  width: number
+  height: number
+}
 
 export default function TranscriptDom({
   feed, vars = {}, scheme, native, requestReset, copy, openLink, announce, showMessageActions,
-  lifted, messageLifted
+  lifted, messageLifted, motion = todayMotion, onFirstPaint, sent, landed, revealed, panelRequest,
+  panelChanged, lineShown
 }: TranscriptDomProps) {
   const [openStore] = useState(createOpenStore)
   const rows = useMemo(() => ({ open: openStore, copy }), [openStore, copy])
@@ -57,9 +84,101 @@ export default function TranscriptDom({
   const reply = useMemo(() => ({ cache, openLink }), [cache, openLink])
   const { items: receivedItems } = useFeed(feed, requestReset)
   const items = useMemo(
-    () => receivedItems.filter(item => item.kind !== 'turn' || hasTurnContent(item)),
-    [receivedItems]
+    () => receivedItems.filter(item =>
+      item.kind !== 'turn' || (motion.steps === 'today' ? hasTurnContent(item) : hasBarContent(item))),
+    [motion.steps, receivedItems]
   )
+  const [memory] = useState(createFeelMemory)
+  // The activity bar lies over the transcript's end: that much stays free while it shows.
+  const inset = motion.steps !== 'today' && activeTurn(receivedItems) ? motion.bar : 0
+  const column = useRef<HTMLDivElement>(null)
+
+  // A prompt the native side is to fly in: hidden from its first draw.
+  const [flown] = useState(() => new Set<string>())
+  const [flying, setFlying] = useState<string>()
+  // The turn that answers can arrive in the same batch as the prompt, so the prompt is not always last.
+  const last = receivedItems.at(-1)
+  const prompt = last?.kind === 'turn' && last.state === 'running' ? receivedItems.at(-2) : last
+  const local = motion.send === 'fly' && !motion.reduce && sent !== undefined &&
+    prompt?.kind === 'user' && prompt.id.startsWith('u:local:') && prompt.status !== 'failed' ? prompt.id : undefined
+  if (local !== undefined && flying !== local && !flown.has(local)) {
+    flown.add(local)
+    setFlying(local)
+  }
+  if (flying !== undefined && landed === flying) setFlying(undefined)
+  const sentRef = useRef(sent)
+  sentRef.current = sent
+  useEffect(() => {
+    if (flying === undefined) return
+    const timer = setTimeout(() => setFlying(undefined), 1_200)
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const view = scroller.current
+        const bubble = view?.querySelector(`[data-message-id="${CSS.escape(flying)}"] [data-press="bubble"]`)
+        if (!view || !bubble) return
+        const outer = view.getBoundingClientRect()
+        const box = bubble.getBoundingClientRect()
+        const left = Math.max(0, view.scrollHeight - view.clientHeight - view.scrollTop)
+        void sentRef.current?.(flying, {
+          right: outer.right - box.right, bottom: outer.bottom - box.bottom + left,
+          width: box.width, height: box.height
+        })
+      })
+    })
+    return () => {
+      clearTimeout(timer)
+      cancelAnimationFrame(frame)
+    }
+  }, [flying])
+  const revealedRef = useRef(revealed)
+  revealedRef.current = revealed
+  useEffect(() => {
+    if (landed === undefined) return
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => { void revealedRef.current?.(landed) }))
+    return () => cancelAnimationFrame(frame)
+  }, [landed])
+
+  // One frame callback runs before the paint, so the second is the first after it.
+  const hasContent = items.length > 0
+  const painted = useRef(false)
+  useEffect(() => {
+    if (!hasContent || painted.current) return
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        painted.current = true
+        void onFirstPaint?.()
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [hasContent, onFirstPaint])
+
+  // The steps panel: which turn, and whether it is open or on its way out.
+  const [panel, setPanel] = useState<{ turnId: string; open: boolean }>()
+  const togglePanel = useCallback((turnId: string) => setPanel(current =>
+    current?.turnId === turnId ? { turnId, open: !current.open } : { turnId, open: true }), [])
+  const requested = useRef(panelRequest?.seq)
+  useEffect(() => {
+    if (!panelRequest || requested.current === panelRequest.seq) return
+    requested.current = panelRequest.seq
+    const running = receivedItems.findLast(item => item.kind === 'turn' && item.state === 'running')
+    if (panelRequest.close) setPanel(current => current && { ...current, open: false })
+    else if (running) togglePanel(running.id)
+  }, [panelRequest, receivedItems, togglePanel])
+  const panelOpen = panel?.open === true
+  const panelChangedRef = useRef(panelChanged)
+  panelChangedRef.current = panelChanged
+  useEffect(() => { void panelChangedRef.current?.(panelOpen) }, [panelOpen])
+  const closePanel = useCallback(() => setPanel(current => current && { ...current, open: false }), [])
+  const dropPanel = useCallback(() => setPanel(undefined), [])
+  const panelItem = receivedItems.find(item => item.id === panel?.turnId)
+  if (panel && motion.steps === 'today') setPanel(undefined)
+  const lineShownRef = useRef(lineShown)
+  lineShownRef.current = lineShown
+  const lineDone = useCallback(() => { void lineShownRef.current?.() }, [])
+  const panelId = panelOpen ? panel!.turnId : null
+  const feel = useMemo<Feel>(() => ({
+    ...motion, memory, flying, panel: panelId, togglePanel, lineShown: lineDone
+  }), [flying, lineDone, memory, motion, panelId, togglePanel])
   const getScrollElement = useCallback(() => scroller.current, [])
   const getItemKey = useCallback((index: number) => items[index]!.id, [items])
   const gap = native ? space.transcriptBlockGap : space.desktopTranscriptBlockGap
@@ -94,7 +213,7 @@ export default function TranscriptDom({
 
   // Also opens the session at the bottom.
   const { away, jump, interrupt, handlers } = useFollow(
-    scroller, list, items, openStore, longPress.scrolled, lifted !== undefined)
+    scroller, list, items, openStore, longPress.scrolled, lifted !== undefined, motion.send !== 'today', column)
   useMessageBox(scroller, lifted, messageLifted)
   const announcement = useReplyAnnouncement(receivedItems, native, announce)
 
@@ -117,6 +236,8 @@ export default function TranscriptDom({
 
   return (
     <RowContext value={rows}>
+    <FeelContext value={feel}>
+      <div className={`xolo-shell ${scheme === 'dark' ? 'dark' : ''}`} style={style}>
       <div
         ref={scroller}
         role="log"
@@ -131,7 +252,7 @@ export default function TranscriptDom({
           handlers.onTouchEnd(event)
         }}
       >
-        <div className="xolo-transcript-column">
+        <div ref={column} className="xolo-transcript-column">
           <div className="relative" style={{ height: list.getTotalSize() }}>
             {list.getVirtualItems().map(row => {
               const item = items[row.index]
@@ -153,12 +274,32 @@ export default function TranscriptDom({
               )
             })}
           </div>
+          {motion.steps !== 'today' && (
+            <div
+              aria-hidden="true"
+              className={motion.reduce || flying !== undefined ? '' : 'xolo-inset'}
+              style={{ height: inset }}
+            />
+          )}
         </div>
-        {away && lifted === undefined && <JumpToLatest onPress={jump} />}
+        {motion.send === 'today'
+          ? away && lifted === undefined && <JumpToLatest onPress={jump} lift={inset} />
+          : <JumpToLatest onPress={jump} lift={inset} fades shown={away && lifted === undefined} />}
+      </div>
+      {panel && panelItem?.kind === 'turn' && (
+        <StepsPanel
+          item={panelItem}
+          open={panel.open}
+          inset={inset}
+          onClose={closePanel}
+          onGone={dropPanel}
+        />
+      )}
       </div>
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement && <p key={announcement.seq}>{announcement.text}</p>}
       </div>
+    </FeelContext>
     </RowContext>
   )
 }

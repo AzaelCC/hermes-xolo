@@ -1,5 +1,7 @@
+import { useContext } from 'react'
 import { assertNever, type TextPart as Reply, type TurnItem as Item, type TurnPart } from '../model'
 import { FailedBanner } from './failed-banner'
+import { FeelContext } from './feel-context'
 import { Glyph } from './glyph'
 import { ReasoningPart } from './reasoning-part'
 import { useOpen } from './row-state'
@@ -7,6 +9,7 @@ import { StatusLine } from './status-line'
 import { TextPart } from './text-part'
 import { ToolPart } from './tool-part'
 import { foldText } from './tool-view'
+import { TurnWork } from './turn-work'
 
 function Part({ part }: { part: TurnPart }) {
   switch (part.kind) {
@@ -45,6 +48,11 @@ function sectionsOf(parts: readonly TurnPart[]): Section[] {
 }
 
 export function TurnItem({ item }: { item: Item }) {
+  const { steps } = useContext(FeelContext)
+  return steps === 'today' ? <TodayTurn item={item} /> : <TurnWork item={item} />
+}
+
+function TodayTurn({ item }: { item: Item }) {
   const fold = foldText(item)
   const [unfolded, toggleFold] = useOpen(`fold:${item.id}`)
   const folded = fold !== undefined && !unfolded

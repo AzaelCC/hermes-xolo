@@ -1,15 +1,25 @@
 // Design 0002 §7.6 (Session): the transcript with the reply streaming in, a composer
 // that calls `prompt.submit`, and design 0005 §9's connection bar under the top bar.
 import type { HostSummary } from '@xolo/data'
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { BackHandler, Keyboard, Platform, StyleSheet, View } from 'react-native'
 import {
   Button, Composer, ConnectionBar, EmptyState, Notice, Screen, Text, useStyles, type Theme
 } from '../design'
+import { useNavHold } from '../feel/nav-hold'
+import { contentReady } from '../feel/nav-ready'
+import { useReduceMotion } from '../feel/reduce-motion'
+import { useSendFlight } from '../feel/send-flight'
+import { activeTurn, BAR_MIN_HEIGHT } from '../feel/steps'
+import { ActivityBar } from '../feel/steps-bar'
+import { useVariants, variants } from '../feel/variants'
 import { connectionBarUsesClock } from '../state/connection-bar'
 import { useStores } from '../state/provider'
 import { Transcript } from '../transcript/transcript'
 import { useSecondNow } from './use-second-now'
+
+// THROWAWAY (#193): the desktop build's versions are switched from a debugger.
+if (Platform.OS === 'web' && typeof window !== 'undefined') Object.assign(window, { xoloVariants: variants })
 
 interface SessionScreenProps {
   host: HostSummary
@@ -59,8 +69,45 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
 
   const canSend = open && status === 'ready' && text.trim() !== ''
 
+  const { steps, send: sendMotion } = useVariants()
+  const reduce = useReduceMotion()
+  const flight = useSendFlight(sendMotion === 'fly' && !reduce, Keyboard.dismiss)
+  const active = steps !== 'today' && loaded ? activeTurn(current.transcript.items) : undefined
+  const [panelRequest, setPanelRequest] = useState<{ seq: number; close?: boolean }>({ seq: 0 })
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [linesShown, setLinesShown] = useState(0)
+  const [barHeight, setBarHeight] = useState(BAR_MIN_HEIGHT)
+  const panelChanged = useCallback(async (next: boolean) => { setPanelOpen(next === true) }, [])
+  const lineShown = useCallback(async () => { setLinesShown(count => count + 1) }, [])
+  const feel = useMemo(() => ({
+    motion: { steps, send: sendMotion, reduce, bar: barHeight },
+    sent: flight.sent, landed: flight.landed, revealed: flight.revealed,
+    panelRequest, panelChanged, lineShown
+  }), [steps, sendMotion, reduce, barHeight, flight.sent, flight.landed, flight.revealed, panelRequest, panelChanged, lineShown])
+
+  // Back closes the steps before it leaves the session.
+  useNavHold(panelOpen)
+  useEffect(() => {
+    if (!panelOpen || Platform.OS !== 'android') return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPanelRequest(last => ({ seq: last.seq + 1, close: true }))
+      return true
+    })
+    return () => listener.remove()
+  }, [panelOpen])
+
+  const nothingToPaint = empty || status === 'failed'
+  useEffect(() => {
+    if (nothingToPaint) contentReady()
+  }, [nothingToPaint])
+
+  const sending = useRef(false)
   async function send(): Promise<void> {
-    if (!canSend) return
+    if (!canSend || sending.current) return
+    sending.current = true
+    const flies = await flight.start(text)
+    if (!flies && Platform.OS !== 'web' && sendMotion !== 'today') Keyboard.dismiss()
+    sending.current = false
     const sent = draft.beginSend()
     if (sent === undefined) return
     const accepted = await session.send(sent)
@@ -69,6 +116,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
   }
 
   return (
+    <View ref={flight.root} collapsable={false} style={styles.root}>
     <Screen
       title={title ?? 'Session'}
       subtitle={host.displayName}
@@ -76,7 +124,17 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
       width="full"
       scroll={false}
       footer={(
+        <>
+        <ActivityBar
+          active={active}
+          reduce={reduce}
+          expanded={panelOpen}
+          onPress={() => setPanelRequest(last => ({ seq: last.seq + 1 }))}
+          onHeight={setBarHeight}
+          {...(steps === 'settle' ? { holdFor: linesShown } : {})}
+        />
         <Composer
+          inputRef={flight.input}
           value={text}
           onChangeText={changeDraft}
           onSend={() => { void send() }}
@@ -87,6 +145,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
           hostName={host.displayName}
           reason={reason}
         />
+        </>
       )}
     >
       {bar && (
@@ -103,8 +162,8 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
         </ConnectionBar>
       )}
       {loaded && !empty ? (
-        <View style={styles.transcript}>
-          <Transcript key={JSON.stringify([host.id, sessionId])} session={session} connected={open} />
+        <View ref={flight.transcript} collapsable={false} style={styles.transcript}>
+          <Transcript key={JSON.stringify([host.id, sessionId])} session={session} connected={open} feel={feel} />
         </View>
       ) : (
         <View style={styles.state}>
@@ -124,10 +183,13 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
         </View>
       )}
     </Screen>
+    {flight.overlay}
+    </View>
   )
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
+  root: { flex: 1, minHeight: 0 },
   transcript: { flex: 1, minHeight: 0 },
   state: {
     flex: 1, width: '100%', maxWidth: t.layout.readingWidth + 2 * t.space.transcriptGutter,

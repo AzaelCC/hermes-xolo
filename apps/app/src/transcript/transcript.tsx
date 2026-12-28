@@ -4,10 +4,12 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native'
 import { useTheme } from '../design'
 import { cssVariables } from '../design/css-variables'
+import { contentReady } from '../feel/nav-ready'
 import type { SessionState } from '../state/session'
+import type { Motion } from './dom/feel-context'
 import { announce } from './announce'
 import type { TranscriptHost } from './dom/host'
-import TranscriptDom from './dom/transcript-dom'
+import TranscriptDom, { type TranscriptDomProps } from './dom/transcript-dom'
 import { createFeedBatcher, type TranscriptFeed } from './feed'
 import { isMessage, messageText, type Message } from './message-actions'
 import { MessageSheet } from './message-sheet'
@@ -23,9 +25,14 @@ interface TranscriptProps {
     getState(): SessionState
   }
   connected: boolean
+  /** THROWAWAY (#193). */
+  feel?: Pick<TranscriptDomProps, 'sent' | 'landed' | 'revealed' | 'panelRequest' | 'panelChanged' | 'lineShown'> & {
+    motion: Motion
+  }
 }
 
 const noop = async () => {}
+const firstPaint = async () => contentReady()
 const copy: TranscriptHost['copy'] = async text => {
   // Callbacks from the WebView are untrusted runtime input.
   if (typeof text !== 'string') return
@@ -57,7 +64,7 @@ const dom: DOMProps = {
   style: styles.fill
 }
 
-export const Transcript = memo(function SessionTranscript({ session, connected }: TranscriptProps) {
+export const Transcript = memo(function SessionTranscript({ session, connected, feel }: TranscriptProps) {
   const theme = useTheme()
   const native = Platform.OS !== 'web'
   // Android WebView applies the system text scale through textZoom. WKWebView needs the root size.
@@ -133,6 +140,8 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
             lifted={lifted.lifted}
             messageLifted={lifted.messageLifted}
             {...hostActions}
+            {...feel}
+            onFirstPaint={firstPaint}
             dom={dom}
           />
         </Animated.View>

@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import type { IconPathName } from '../../design/icon-paths'
 import { formatDuration } from '../duration'
 import type { ToolKind, ToolPart as Part } from '../model'
 import { ACTION } from './action-style'
+import { Collapse } from './collapse'
 import { CopyButton } from './copy-button'
+import { FeelContext } from './feel-context'
 import { Glyph, Spinner } from './glyph'
 import { DelegatedTasks } from './delegated-tasks'
 import { useOpen } from './row-state'
@@ -95,6 +97,7 @@ function Opened({ part }: { part: Part }) {
 
 export function ToolPart({ part }: { part: Part }) {
   const [open, toggle] = useOpen(`row:${part.id}`)
+  const instant = useContext(FeelContext).steps === 'today'
   const running = part.state === 'running'
   const tasks = part.tasks ?? []
   // The counting line says how far the work is, and each task has its own time.
@@ -117,8 +120,12 @@ export function ToolPart({ part }: { part: Part }) {
         {/* Also while task lines show, as the mockup draws it; aria-expanded is the details alone. */}
         {(open || showTasks) && <Glyph name="chevronDown" size={14} className="text-tertiary" />}
       </button>
-      {showTasks && <DelegatedTasks tasks={tasks} callRunning={running} />}
-      {open && <Opened part={part} />}
+      <Collapse open={showTasks} instant={instant} className="self-stretch">
+        <DelegatedTasks tasks={tasks} callRunning={running} />
+      </Collapse>
+      <Collapse open={open} instant={instant} className="self-stretch">
+        <Opened part={part} />
+      </Collapse>
     </div>
   )
 }
