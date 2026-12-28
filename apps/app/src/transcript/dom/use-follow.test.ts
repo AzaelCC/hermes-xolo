@@ -299,6 +299,7 @@ it('hands control back at once when the reader touches during a resize', async (
   test.view.clientWidth = 300
   await test.scrollTo(0)
   await act(async () => { test.hook.result.current.handlers.onTouchStart({ touches: [{}] }) })
+  await act(async () => { test.hook.result.current.handlers.onTouchEnd({ touches: [] }) })
   const top = test.bottom() - 500
   await test.scrollTo(top)
   expect(test.view.scrollTop).toBe(top)
