@@ -71,6 +71,10 @@ Read the current phase in `docs/ROADMAP.md`.
 Report the progress output, then a short plan: what to hand off now (with each task's assessment from its brief), the triage
 findings worth acting on, and what waits on the maintainer. Then do what was asked.
 
+When the session ends, suggest any kit issue worth opening, as AGENTS.md says (Improving the
+workflow): a triage finding that keeps coming back or a brief that misled its agent often points to
+one.
+
 ## Hand-off: what agents should do next
 
 - Candidates are the "Can start now" list. Recommend at most two or three local agents at once.

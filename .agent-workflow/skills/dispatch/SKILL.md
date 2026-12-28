@@ -29,6 +29,15 @@ approve.**
 Run two workers at once unless told otherwise, on this session's model and account. Tasks that
 restructure the same hotspot file run one after the other.
 
+Keep a scratchpad, `DISPATCH.md`, at the root of the checkout you run from. When something about the
+workflow goes wrong or could go better (a worker failure, a coordination problem, a missed
+opportunity, a remark from the maintainer), add a line saying what happened and on which issue, then
+carry on: the notes outlast a context compaction, and you judge them at the end (§4). Create it with
+the first note, and add to one left by an interrupted batch. It is not a status list. Never
+commit it: when you create it, add `/DISPATCH.md` to the file that
+`git rev-parse --git-path info/exclude` names, unless it is there already. If the project
+tracks a file of that name, use another name throughout.
+
 ## 2. Start the workers
 
 Just before each start, check again that the issue is open, unblocked and free, or
@@ -42,7 +51,8 @@ uncommitted and unpushed changes here."
 > verify, mark it ready, act on the review if there is an automatic one. Nobody is in your session:
 > ask on the issue as AGENTS.md says, and stop. You have a coordinator: merge the PR only if
 > docs/REVIEW.md §6 gives it to its author. Finish by reporting the PR, whether you merged it, how
-> each criterion was proved, and anything the maintainer should know.
+> each criterion was proved, any trouble with the workflow itself, and anything the maintainer should
+> know.
 
 Use this session's own subagents when it has them. If it has none, or the maintainer asks for another
 agent, run its CLI from the worktree as a background job of this session:
@@ -85,3 +95,7 @@ When a PR needs the maintainer, and at the end, give them:
   look at, and the command to paste: `gh pr merge <pr> --squash`;
 - what was merged without them, one line each: who merged it, and why that was safe;
 - what is unfinished, and what it needs.
+
+Before the final report, read `DISPATCH.md` if there is one. Draft the report, ending with the
+kit issues worth suggesting, as AGENTS.md says (Improving the workflow). Delete the file, then send
+the report.
