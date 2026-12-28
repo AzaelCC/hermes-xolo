@@ -19,7 +19,8 @@ by the transcript of [design 0005](0005-transcript.md#6-rendering); and the diff
 Sections are numbered so tasks can point at them ("implement §6.4"). Once Implemented this document
 is frozen, with one addition since: spike [#193](https://github.com/AzaelCC/hermes-xolo/issues/193)
 added how Xolo feels (§3.6), its motion (§4.8) and what follows from them in §3.2, §3.3,
-§6.8–§6.10 and §7.5. Those parts are not built yet. The rules that keep applying to every screen live on in
+§6.8–§6.10 and §7.5. Those parts are not built yet. Its throwaway prototype is kept at the tag
+[`spike-193-prototype`](https://github.com/AzaelCC/hermes-xolo/tree/spike-193-prototype/apps/app/src/feel). The rules that keep applying to every screen live on in
 [DESIGN.md](../DESIGN.md).
 
 ## 1. Context and goals
@@ -338,10 +339,11 @@ scrolled back to, drawn again or loaded again.
 **Checks.** On a release build with the demo host, on a real phone, never an emulator. Record the
 screen (`adb shell screenrecord` on Android, or the phone's own recorder) and step through the frames;
 take frame timings in a separate run, without recording. For each moment run `adb shell dumpsys
-gfxinfo <package> reset` just before it, make the one touch, let it settle, then run `adb shell dumpsys
-gfxinfo <package> framestats`. A frame is **late** when its `FrameCompleted` is after its
-`FrameDeadline` there, not when it is longer than some fixed time and not by the "Janky frames" line.
-The share is late frames over all frames listed. Do each three times.
+gfxinfo <package> reset` just before it, make the one touch, let it settle (for a turn, let it
+finish), then run `adb shell dumpsys gfxinfo <package>`. The share of **late** frames is `Number Frame
+deadline missed` over `Total frames rendered`. Do not use the "Janky frames (legacy)" line, nor a
+fixed time per frame. Those two totals cover any length, where the `framestats` list keeps only the
+last 120 frames; the prototype's figures below, turns included, agree with them. Do each three times.
 
 | # | Check | Passes when |
 |---|---|---|

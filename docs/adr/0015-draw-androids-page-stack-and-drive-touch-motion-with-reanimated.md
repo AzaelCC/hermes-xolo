@@ -14,7 +14,8 @@ system's setting for no animations. On iOS its swipe back already follows the fi
 The composer has the same problem with the keyboard. React Native's `KeyboardAvoidingView` moves it
 in one step on Android while the keyboard is still arriving.
 
-The prototype of [#193](https://github.com/AzaelCC/hermes-xolo/issues/193) solved both on a Galaxy
+The prototype of [#193](https://github.com/AzaelCC/hermes-xolo/issues/193) (tag
+`spike-193-prototype`) solved both on a Galaxy
 S23+ with Android 16. The maintainer tried it and judged the back gesture worth its cost.
 
 ## Decision
