@@ -17,8 +17,28 @@ it('keeps text at the token sizes when the system text size changes', () => {
   expect(larger.type.body).toEqual(typeScale.body)
   expect(larger.type.message).toEqual({ fontSize: 16, lineHeight: 22, fontWeight: '400' })
   expect(larger.type.code).toMatchObject({ fontSize: 13, lineHeight: 20 })
-  expect(larger.motion).toEqual(motion)
-  expect(buildTheme('light', 2, true).motion).toEqual({ ...motion, fast: 0, base: 0, slow: 0 })
+  const { duration, ...durations } = larger.motion
+  expect(durations).toEqual(motion)
+  expect(duration).toBeTypeOf('function')
+})
+
+it('keeps only the fast fade under reduce motion and asks the theme for each duration', () => {
+  const standard = buildTheme('light', 1, false)
+  const reduced = buildTheme('light', 1, true)
+
+  expect(standard.motion).toMatchObject({
+    fast: 100, quick: 150, base: 200, travel: 250, slow: 300, easing: motion.easing
+  })
+  expect(standard.motion.duration('travel', 'move')).toBe(250)
+  expect(standard.motion.duration('quick', 'fade')).toBe(150)
+
+  expect(reduced.motion).toMatchObject({ fast: 100, quick: 0, base: 0, travel: 0, slow: 0 })
+  expect(reduced.motion.duration('fast', 'fade')).toBe(100)
+  expect(reduced.motion.duration('quick', 'fade')).toBe(100)
+  expect(reduced.motion.duration('travel', 'move')).toBe(0)
+  expect(reduced.motion.duration('quick', 'move')).toBe(0)
+  expect(reduced.motion.duration('base', 'move')).toBe(0)
+  expect(reduced.motion.duration('slow', 'move')).toBe(0)
 })
 
 it('uses desktop fonts, hit targets and unscaled layout on web', () => {
@@ -59,14 +79,18 @@ it.each(['light', 'dark'] as const)('exports the %s theme as CSS variables', sch
     '--xolo-font-text': fontFamilies.css.text,
     '--xolo-font-mono': fontFamilies.css.mono,
     '--xolo-duration-fast': '100ms',
+    '--xolo-duration-quick': '150ms',
     '--xolo-duration-base': '200ms',
+    '--xolo-duration-travel': '250ms',
     '--xolo-duration-slow': '300ms',
     '--xolo-easing': motion.easing,
     '--xolo-reading-width': '720px'
   })
   expect(cssVariables(buildTheme(scheme, 2, true))).toMatchObject({
-    '--xolo-duration-fast': '0ms',
+    '--xolo-duration-fast': '100ms',
+    '--xolo-duration-quick': '0ms',
     '--xolo-duration-base': '0ms',
+    '--xolo-duration-travel': '0ms',
     '--xolo-duration-slow': '0ms'
   })
 })

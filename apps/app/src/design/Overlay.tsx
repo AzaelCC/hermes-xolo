@@ -100,13 +100,13 @@ function Surface({
   const coupled = sheet && progress !== undefined
   const { reveal, open } = useReveal({
     value: progress,
-    duration: presentation === 'sheet' ? theme.motion.slow : theme.motion.base,
+    duration: theme.motion.duration(presentation === 'sheet' ? 'slow' : 'base', 'move'),
     easing: theme.motion.easing,
     ready: spotlight !== null && (!coupled || settled),
     closing,
     onClosed
   })
-  const drag = useDragToDismiss(onRequestClose, theme.motion.fast)
+  const drag = useDragToDismiss(onRequestClose, theme.motion.duration('fast', 'move'))
   const maxHeight = height - (insets?.top ?? 0) - theme.space.xxl
   const [placed, setPlaced] = useState<{ y: number; height: number }>()
   // A panel as far down as its own height is under the screen only where it has its final place:
