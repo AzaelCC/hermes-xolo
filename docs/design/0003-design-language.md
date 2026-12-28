@@ -17,7 +17,10 @@ by the transcript of [design 0005](0005-transcript.md#6-rendering); and the diff
 [#45](https://github.com/AzaelCC/hermes-xolo/issues/45).
 
 Sections are numbered so tasks can point at them ("implement §6.4"). Once Implemented this document
-is frozen. The rules that keep applying to every screen live on in [DESIGN.md](../DESIGN.md).
+is frozen, with one addition since: spike [#193](https://github.com/AzaelCC/hermes-xolo/issues/193)
+added how Xolo feels (§3.6), its motion (§4.8) and what follows from them in §6.8–§6.10 and §7.5.
+Those parts are not built yet. The rules that keep applying to every screen live on in
+[DESIGN.md](../DESIGN.md).
 
 ## 1. Context and goals
 
@@ -117,7 +120,7 @@ Greek myth. The nod to that is slight and lives in three places only:
    icon and empty states, tinted with the text colour. A vector version replaces the bitmap in the
    app-icon task.
 3. **One motif, used rarely:** the stepped fret (*xicalcoliuhqui*). It means one thing, "the agent
-   is busy or waiting", and appears only in the status line (§6.9). A tool chip's glyph may be a
+   is busy or waiting", and appears only in the activity bar (§6.9). A tool chip's glyph may be a
    single step.
 
 Ruled out: Aztec-style display fonts, the Sun Stone, faux-tribal borders, sacred imagery as
@@ -149,6 +152,34 @@ The seam is the colour roles (§4.2): components read roles, never the palette, 
 Android role values for ones derived from the system's dynamic colours. Two constraints follow:
 the DOM transcript needs concrete colour strings (a `PlatformColor` cannot cross into the WebView),
 and the derived roles must pass the contrast test (§10.1).
+
+### 3.6 Feel
+
+**Direct.** Xolo moves the way things in the hand do. What you touch answers at once and follows your
+finger; what moves comes from where it was and goes where it will stay; and it is over before you
+wait for it. Chosen by the maintainer on [#193](https://github.com/AzaelCC/hermes-xolo/issues/193),
+against a quiet direction (short fades, almost nothing travels) and a lively one (springs, richer
+loops), after comparing Xolo and Hermes Mobile and trying working versions on a phone.
+
+**It rules out:** bounce and overshoot; motion as decoration; two pages legible on top of each other;
+content that changes place in one frame while the reader looks at it; a wait that exists only to
+finish an animation.
+
+When a choice is open, these settle it, in this order:
+
+1. **The finger wins.** A touch interrupts any motion, and the motion turns round from where it is.
+   It never jumps to its end first, and never makes the user wait.
+2. **What the reader is reading does not move.** Content may glide only when the reader is at the
+   end, following. Otherwise the change waits, or happens out of view.
+3. **Things travel only if they really go somewhere.** A page, a sheet and a sent message travel.
+   Something that only appears or changes fades in place.
+4. **Attached things move together**, frame by frame: the composer and the keyboard, the transcript
+   and the composer.
+5. **The work stays out of the conversation.** What the agent is doing shows in one place outside the
+   transcript, folds away when it ends, and is one tap from being read.
+6. **Smooth before rich.** Motion that misses §4.8's frame check is made simpler, not excused.
+
+§4.8 gives each moment its motion, and the checks for a screen.
 
 ## 4. Tokens
 
@@ -256,8 +287,82 @@ dialogs and menus. The composer and cards are separated by tone and a hairline, 
 
 ### 4.8 Motion
 
-`fast` 100 ms, `base` 200 ms, `slow` 300 ms, easing `cubic-bezier(0.2, 0, 0, 1)`. All are 0 under
-reduce motion (§7.5).
+How §3.6 looks, moment by moment.
+
+**Durations.**
+
+| Token | Value | For |
+|---|---|---|
+| `fast` | 100 ms | A fade in place; the only motion left under reduce motion |
+| `quick` | 150 ms | Small things: the activity bar, its label, streamed words, a cancelled back |
+| `base` | 200 ms | A dialog |
+| `travel` | 250 ms | A page or a sheet crossing the screen |
+| `slow` | 300 ms | The sent message, in step with the keyboard leaving |
+
+One easing, `cubic-bezier(0.2, 0, 0, 1)`: fast at first, then settling, never past its end. While a
+finger holds something there is no curve: it is where the finger is. Nothing else sets a duration,
+except the loops below, the system's own motion (the keyboard, a fling) and the browser's smooth
+scroll. A `travel` or `slow` motion starts within 100 ms of the touch.
+
+**Moments.** Phones first; "wide" is a window of 768 dp or more, and the desktop.
+
+| Moment | What moves | Time | Interrupted by | Reduce motion |
+|---|---|---|---|---|
+| Open the app | The launch screen fades to the first screen | `fast` | – | The same |
+| Open a session, or any page | The page slides in, opaque, over the full width. The page under it moves back by a quarter of the width and dims by 35%. The tapped row stays lit. **The page never arrives empty**: it brings its content, or placeholder rows. Wide: no motion | `travel` | Back: it turns round from where it is | The page fades in, `fast` |
+| Back, by button | The same in reverse; the row the user came from stays lit, then fades | `travel`, then `fast` | – | Fades out, `fast` |
+| Back, by gesture | The page is under the finger, 1:1. Let go past the system's threshold it goes on to the edge; before it, it returns | The finger; then `travel`, or `quick` to return | The finger, at any time | The page does not follow; it fades on release |
+| Send | The typed text leaves the composer and becomes its bubble. **The on-screen keyboard closes** at the same time, and both arrive together; the bubble aims at its place without the keyboard | `slow` | – | The bubble fades in at its place, `fast`; the keyboard closes |
+| Wait, thinking, tool steps | The **activity bar** (§6.9) grows from the composer's edge. A new label rises in as the old one leaves, and stays at least 450 ms | `quick` | A tap opens the steps | The bar and labels fade, `fast`; the fret is still |
+| Reply streaming | Each word fades in where it stands | `quick` a word | – | Words appear |
+| Turn finishing | The bar sinks into the composer's edge and fades; the content glides into its space; the line "3 steps · 13 s" fades in above the reply | `quick` | – | Fades, `fast`; the content takes its place at once |
+| Following new output | The transcript glides to its end, never more than 48 px behind | Continuous | A scroll up stops it at once | It keeps to the end without gliding |
+| Jump to latest | The button fades in and out. Pressed, the transcript scrolls smoothly | `quick`; the browser's scroll | A touch, the wheel or a key | Appears; jumps |
+| Open or close a row | Its height opens under it. The row itself stays where it is on the screen | `quick` | A tap reverses it | Opens at once |
+| Long press | After 500 ms the sheet rises, the rest dims and the message is lifted (design 0005 §7.1) | `travel` | Closing reverses it | Fades, `fast` |
+| A sheet, the steps included | Rises from the bottom edge with its scrim. A drag moves it 1:1. Every way of closing it (drag, scrim, back, its button) slides it down | `travel`; `quick` to return from a short drag | The finger, at any time | Fades, `fast` |
+| Keyboard | The composer, the bar and the transcript's end stay on the keyboard's edge, both ways, with no gap | The system's | The system's | The system's |
+| Loading | Placeholder rows, still. Content fades in over them | `fast` | – | The same |
+| Empty, error, a banner | Fades in at its place | `fast` | – | The same |
+
+**Loops.** Only what tells the user the agent or the app is busy: the fret (1.8 s, opacity) and the
+spinner on a running step (1 s). They stop when hidden and under reduce motion.
+
+**Haptics.** One: the system's long-press haptic, when a long press opens its sheet. The back gesture
+keeps the system's own. Sending, finishing and errors have none.
+
+**What it costs to draw.** Move with transforms and opacity. Animate a height only for a row opening
+and for what follows the keyboard. Text that has arrived is never animated again, whether it is
+scrolled back to, drawn again or loaded again.
+
+**Checks.** On a release build with the demo host, on a real phone, never an emulator. Record the
+screen (`adb shell screenrecord` on Android, or the phone's own recorder) and step through the frames;
+take frame timings in a separate run, without recording (`adb shell dumpsys gfxinfo <package>
+framestats`). Do each three times.
+
+| # | Check | Passes when |
+|---|---|---|
+| 1 | Compare each moment the screen has with its row | It moves what the row says and nothing else, and lasts the token's time, give or take 50 ms |
+| 2 | Open a page and step through it | No frame shows two pages' text on top of each other, and none shows the page's body empty |
+| 3 | Go back while the page is still coming in | It turns round from where it is, with no jump |
+| 4 | Drag back slowly, stop, return | The page's edge stays under the finger, and it ends where it began |
+| 5 | Open and close the keyboard with the transcript at its end | No frame shows a gap between keyboard and composer, or cuts the last message |
+| 6 | Scroll up while a reply streams | The text being read does not move, through the end of the turn |
+| 7 | Send with the keyboard open, a one-line and a four-line message | No frame shows the text twice or not at all, and its lines break once at most |
+| 8 | Turn on the system's reduce motion and repeat | Nothing slides, scales or loops |
+| 9 | Frame timings of each moment | At most 1 frame in 10 is late in each run |
+| 10 | Rotate the phone with the screen open | Its content is still there, at the same place |
+
+gfxinfo does not see a WebView's own drawing, so for the transcript check 9 is not enough: look at the
+recording too.
+
+**What the prototype reached**, on a Galaxy S23+ at 120 Hz, so that a task knows what is left. Met:
+3, 4, 8 for pages and sending, and 9 for opening (3–4 of about 41 frames late), going back by button
+(1 of 34) and whole turns (at most 18 of about 950). Not met: 1 for opening, which took 340–390 ms
+where the row says 250; 2, with two or three empty frames, since a new transcript first paints about
+170 ms after it is made, so it has to be made ready before the tap; 5, where the transcript trailed
+the keyboard by two to four frames; 9 for a cancelled back (5–7 of 16 late); and 10. Keyboard and
+sending together were checked for function only.
 
 ### 4.9 Layout
 
@@ -477,8 +582,8 @@ The label in `label` above; the field on `canvas` with a 1 dp `borderControl` ed
 Not prototyped; built by the first task that needs one.
 
 - **Sheet** (mobile; pickers, rename): `surfaceRaised`, radius `card` at the top, a grabber,
-  `overlay` elevation, a scrim of black at 40% (60% in dark). It opens in `slow`; dragging down,
-  tapping the scrim or the back gesture dismisses it.
+  `overlay` elevation, a scrim of black at 40% (60% in dark). Dragging down,
+  tapping the scrim or the back gesture dismisses it. §4.8 gives its motion.
 - **Dialog** (confirmations): centred, at most 480 dp, radius `card`, the title in `title`, actions
   at the bottom right: the safe one `secondary`, the confirming one `primary`, or `danger` when it
   destroys something. On iPad and desktop, sheets show as dialogs.
@@ -522,23 +627,34 @@ Inside the reading column, 20 dp gutters, blocks 12 dp apart (14 on desktop):
 - **Tool chip** (R29–R31): one line, starting at the left edge: `surfaceTool`, radius `chip`,
   padding 10 × 6, a 16 dp glyph in `textAccent` for the tool's kind (read, run, search, edit), then
   the summary in `small` `textSecondary` ("Ran the upload test · passed"). A run of chips in a turn
-  sits 6 dp apart. Opening one shows its arguments and output (R30). Once the turn finishes, its run
-  folds into one chip, "12 steps", that opens again (R29). A failed step says "failed" and its glyph
+  sits 6 dp apart. Opening one shows its arguments and output (R30). Tool chips show in the
+  steps, not in the conversation (the activity bar, below). A failed step says "failed" and its glyph
   is `dangerText`.
 - **Approval card** (R40–R45): `surfaceRaised`, a `borderSubtle` hairline, radius `card`, padding 14,
   at most 520 dp wide. The question in `small` 600, the command in `code` on `canvas` with radius
   `md`, then the actions as pills at the bottom right: Deny `secondary`, Allow once `primary`; Allow
   for this session and Always allow (which asks first, R41) are `secondary` in a row or a menu. Once
   answered it collapses to one line in `textTertiary` saying what was answered.
-- **Status line** (R34): under the turn, the stepped fret (48 × 11, `accentFill`, 1.25 stroke) and
-  the state in `small` `textTertiary`: "Working · 12 s", "Waiting for your approval". It is the only
-  place the fret appears; under reduce motion it does not animate.
-- **Thinking block** (R32): a disclosure row "Thinking" in `small` `textTertiary` with a chevron; its
-  content in `small` `textSecondary` below.
+- **Activity bar** (R34): while a turn runs, between the transcript and the composer, and part of
+  neither. A pill on `surfaceRaised` with a `borderSubtle` hairline, radius `full`, at least the hit
+  target tall and growing with the text size: the stepped fret (48 × 11, `accentFill`, 1.25 stroke),
+  then what the agent is doing now in `small` `textSecondary` ("Thinking", "Running the upload
+  test", "Writing", "Waiting for your approval"), and the time at the end in `caption`
+  `textTertiary`. It is the only place the fret appears; under reduce motion it does not animate.
+- **The steps** (R29, R32): a tap on the bar opens them in a sheet (§6.8), live while the turn runs:
+  its tool chips, delegated work and thinking, in order. When the turn ends the bar goes, and one
+  line stays above the reply, "3 steps · 13 s" in `small` `textSecondary` with a chevron, which
+  opens the same sheet. On wide windows the sheet is a dialog, as every sheet is (§6.8), unless
+  design 0008 finds the steps a better place there: the maintainer chose the sheet on a phone. The
+  conversation never changes height for it. A failed step also stays in the conversation, and so
+  does anything that needs the user's answer.
+- **Thinking block** (R32), in the steps: a disclosure row "Thinking" in `small` `textTertiary` with a
+  chevron; its content in `small` `textSecondary` below.
 - **Notice** (a gap, a reconnect): centred, `small`, `textSecondary`.
 - **A11y:** the transcript has the `log` role; a reply is announced once complete, not while it
-  streams; every control inside is a focusable `button` or `a` with the focus ring; the status line
-  has the `status` role.
+  streams; every control inside is a focusable `button` or `a` with the focus ring. The activity
+  bar has the `status` role, does not announce its seconds, and is a button named after what it says,
+  which opens the steps; the line "3 steps" is a button too.
 
 The transcript draws its pills and chips with its own CSS, from the same roles (§5).
 
@@ -553,6 +669,7 @@ Docked under the reading column, 16 dp from its sides:
 - the send button on the right: 36 dp round, `accentFill` with an arrow in `textOnAccent`; when
   nothing can be sent, `surfacePressed` with the arrow in `textTertiary`, and disabled;
 - focused: the edge turns `focusRing`, with a second pixel;
+- sending closes the on-screen keyboard (§4.8). With a hardware keyboard the input keeps its focus;
 - on desktop the placeholder names the host ("Message Studio Mac") and the hint sits under the card
   in `caption` `textTertiary`;
 - running (R47–R50): send becomes Stop (`secondary` round, a square glyph); steer and queue are
@@ -629,9 +746,11 @@ labelled control are hidden.
 
 ### 7.5 Motion
 
-Under reduce motion `theme.motion` durations are 0, and a `prefers-reduced-motion` rule stops CSS
-animations in the transcript and the desktop document, streamdown's streaming fade and the fret
-included. Fades for state changes may stay; nothing slides or scales.
+Under reduce motion each moment takes the form §4.8 gives it: a fade of at most `fast`, or none. The
+other `theme.motion` durations are 0, navigation between pages included, and a
+`prefers-reduced-motion` rule stops CSS animations in the transcript and the desktop document,
+streamdown's streaming fade and the fret included. Fades for state changes may stay; nothing slides
+or scales.
 
 ## 8. How a screen uses the design language
 
