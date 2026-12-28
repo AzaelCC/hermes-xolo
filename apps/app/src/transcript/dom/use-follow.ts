@@ -8,18 +8,11 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 const never = () => false
 
 function requestFrame(callback: () => void): number {
-  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-    return window.requestAnimationFrame(() => callback())
-  }
-  return setTimeout(callback, 0)
+  return window.requestAnimationFrame(() => callback())
 }
 
 function cancelFrame(handle: number): void {
-  if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
-    window.cancelAnimationFrame(handle)
-  } else {
-    clearTimeout(handle)
-  }
+  window.cancelAnimationFrame(handle)
 }
 
 interface Anchor {

@@ -10,7 +10,7 @@ export interface ScrollView {
   readonly scrollHeight: number
   readonly clientHeight: number
   /** The transcript's width. A change reflows every row, which is not the user scrolling. */
-  readonly clientWidth?: number
+  readonly clientWidth: number
 }
 
 export interface JumpOptions {
@@ -41,11 +41,9 @@ export function createFollower() {
 
   /** Notes a change of width. Its reflow moves the scroll position, but the user did not scroll. */
   function noteWidth(view: ScrollView): void {
-    const next = view.clientWidth
-    if (next === undefined) return
-    if (width === undefined) width = next
-    else if (next !== width) {
-      width = next
+    if (width === undefined) width = view.clientWidth
+    else if (view.clientWidth !== width) {
+      width = view.clientWidth
       resizing = true
     }
   }

@@ -281,3 +281,26 @@ it('keeps the message being read in view when the width changes', async () => {
   expect(after.index).toBe(6)
   expect(test.view.scrollTop - after.start).toBeCloseTo(offset)
 })
+
+it('lets the reader scroll up again once the width settles', async () => {
+  const test = await mount()
+  test.view.clientWidth = 300
+  await test.scrollTo(0)
+  await test.reflow(150)
+  await test.settle()
+  const top = test.bottom() - 500
+  await test.scrollTo(top)
+  expect(test.view.scrollTop).toBe(top)
+  expect(test.hook.result.current.away).toBe(true)
+})
+
+it('hands control back at once when the reader touches during a resize', async () => {
+  const test = await mount()
+  test.view.clientWidth = 300
+  await test.scrollTo(0)
+  await act(async () => { test.hook.result.current.handlers.onTouchStart({ touches: [{}] }) })
+  const top = test.bottom() - 500
+  await test.scrollTo(top)
+  expect(test.view.scrollTop).toBe(top)
+  expect(test.hook.result.current.away).toBe(true)
+})
