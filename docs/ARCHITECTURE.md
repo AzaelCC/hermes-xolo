@@ -229,6 +229,12 @@ latest shows. A completed reply's plain text is announced once: through a hidden
 and through `host.announce` on mobile ([design 0005 §6.13 and
 §10](design/0005-transcript.md#613-following-output-and-jump-to-latest-r36)).
 
+The composer stays on the on-screen keyboard's edge. iOS resizes the screen with
+`KeyboardAvoidingView`. Android follows the keyboard frame by frame and resizes nothing: the
+composer moves over the body, the transcript's view rises by what the keyboard covers past the empty
+room under its last line, and the document pads itself to match. A reader who is scrolled up is not
+moved ([ADR 0016](adr/0016-follow-androids-keyboard-with-react-native-keyboard-controller.md)).
+
 Messages carry their actions, Copy for now. Where `(hover: hover)` matches, read live inside the DOM
 component, a row under the message shows on hover or focus and keeps its place while hidden. A
 500 ms touch hold on a bubble or reply text, or the hidden Message actions button, calls

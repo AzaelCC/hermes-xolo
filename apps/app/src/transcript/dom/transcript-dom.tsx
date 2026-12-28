@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { CssVariables } from '../../design/css-variables'
 import { space } from '../../design/tokens'
 import type { TranscriptFeed } from '../feed'
+import type { Covered } from '../keyboard-room'
 import type { TranscriptHost } from './host'
 import { JumpToLatest } from './jump-to-latest'
 import { messageBox } from './message-box'
@@ -24,6 +25,7 @@ import { useHover } from './use-hover'
 import { useMessageBox } from './use-message-box'
 import { useLongPress } from './use-long-press'
 import { useReplyAnnouncement } from './use-reply-announcement'
+import { useRoom } from './use-room'
 
 // Expo marshals only top-level callbacks. The host methods themselves are the action props.
 export interface TranscriptDomProps extends TranscriptHost {
@@ -34,6 +36,8 @@ export interface TranscriptDomProps extends TranscriptHost {
   connected: boolean
   /** The message an open sheet is about (§7.1). */
   lifted?: string
+  /** The padding a keyboard over the view calls for; absent where the view is resized for it. */
+  covered?: Covered
   dom?: DOMProps
 }
 
@@ -41,7 +45,7 @@ const estimateRow = () => 64
 
 export default function TranscriptDom({
   feed, vars = {}, scheme, native, requestReset, copy, openLink, announce, showMessageActions,
-  lifted, messageLifted
+  lifted, messageLifted, covered, keyboardRoom
 }: TranscriptDomProps) {
   const [openStore] = useState(createOpenStore)
   const rows = useMemo(() => ({ open: openStore, copy }), [openStore, copy])
@@ -69,8 +73,9 @@ export default function TranscriptDom({
     estimateSize: estimateRow,
     getItemKey,
     gap,
-    paddingStart: space.lg,
-    paddingEnd: space.lg,
+    // The list keeps the reader's rows still when the padding above them changes.
+    paddingStart: space.lg + (covered?.top ?? 0),
+    paddingEnd: space.lg + (covered?.bottom ?? 0),
     overscan: 4,
     anchorTo: 'end',
     // Use keyed prepend anchoring only; `useFollow` follows growth at the end.
@@ -93,9 +98,10 @@ export default function TranscriptDom({
   }, [native, rootSize])
 
   // Also opens the session at the bottom.
-  const { away, jump, interrupt, handlers } = useFollow(
+  const { away, jump, interrupt, following, handlers } = useFollow(
     scroller, list, items, openStore, longPress.scrolled, lifted !== undefined)
   useMessageBox(scroller, lifted, messageLifted)
+  const tellRoom = useRoom(scroller, list, following, covered, keyboardRoom)
   const announcement = useReplyAnnouncement(receivedItems, native, announce)
 
   useEffect(() => {
@@ -126,6 +132,10 @@ export default function TranscriptDom({
         style={style}
         {...handlers}
         {...longPress.handlers}
+        onScroll={() => {
+          handlers.onScroll()
+          tellRoom()
+        }}
         onTouchEnd={event => {
           longPress.touchEnd(event)
           handlers.onTouchEnd(event)
@@ -154,7 +164,7 @@ export default function TranscriptDom({
             })}
           </div>
         </div>
-        {away && lifted === undefined && <JumpToLatest onPress={jump} />}
+        {away && lifted === undefined && <JumpToLatest onPress={jump} above={covered?.bottom} />}
       </div>
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement && <p key={announcement.seq}>{announcement.text}</p>}

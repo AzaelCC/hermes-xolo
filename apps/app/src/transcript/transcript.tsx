@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import type { DOMProps } from 'expo/dom'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native'
+import Reanimated from 'react-native-reanimated'
 import { useTheme } from '../design'
 import { cssVariables } from '../design/css-variables'
 import type { SessionState } from '../state/session'
@@ -14,6 +15,7 @@ import { MessageSheet } from './message-sheet'
 import type { ItemId } from './model'
 import { hideKeyboard } from './hide-keyboard'
 import type { MessageBox } from './lift'
+import { useKeyboardRoom } from './use-keyboard-room'
 import { openLink } from './open-link'
 import { useMessageLift } from './use-message-lift'
 
@@ -43,7 +45,7 @@ const hostActions = {
   retry: async () => ({ ok: false, message: 'Retry is unavailable.' }),
   edit: async () => ({ ok: false, message: 'Editing is unavailable.' }),
   announce
-} satisfies Omit<TranscriptHost, 'requestReset' | 'showMessageActions' | 'messageLifted'>
+} satisfies Omit<TranscriptHost, 'requestReset' | 'showMessageActions' | 'messageLifted' | 'keyboardRoom'>
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
@@ -81,6 +83,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
   }, [messageOf])
   const lifted = useMessageLift(sheet?.message)
   const { place } = lifted
+  const keyboard = useKeyboardRoom()
   // The id comes from the WebView: it opens a sheet only for a message the session holds.
   const showMessageActions = useCallback(async (id: ItemId, box: MessageBox | null) => {
     if (messageOf(id) === undefined) return
@@ -121,21 +124,25 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
     <>
       {/* Measured, to place the sheet's hole over the message the document draws. */}
       <View ref={lifted.view} collapsable={false} onLayout={lifted.measure} style={styles.clip}>
-        <Animated.View style={lifted.style}>
-          <TranscriptDom
-            feed={feed}
-            vars={vars}
-            scheme={theme.scheme}
-            native={native}
-            connected={connected}
-            requestReset={requestReset}
-            showMessageActions={showMessageActions}
-            lifted={lifted.lifted}
-            messageLifted={lifted.messageLifted}
-            {...hostActions}
-            dom={dom}
-          />
-        </Animated.View>
+        <Reanimated.View style={keyboard.style ?? styles.fill}>
+          <Animated.View style={lifted.style}>
+            <TranscriptDom
+              feed={feed}
+              vars={vars}
+              scheme={theme.scheme}
+              native={native}
+              connected={connected}
+              requestReset={requestReset}
+              showMessageActions={showMessageActions}
+              lifted={lifted.lifted}
+              messageLifted={lifted.messageLifted}
+              keyboardRoom={keyboard.keyboardRoom}
+              {...(keyboard.covered && { covered: keyboard.covered })}
+              {...hostActions}
+              dom={dom}
+            />
+          </Animated.View>
+        </Reanimated.View>
       </View>
       <MessageSheet
         message={sheet?.message}

@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native'
 import {
   Button, Composer, ConnectionBar, EmptyState, Notice, Screen, Text, useStyles, type Theme
 } from '../design'
+import { KeyboardLifted } from '../design/keyboard'
 import { connectionBarUsesClock } from '../state/connection-bar'
 import { useStores } from '../state/provider'
 import { Transcript } from '../transcript/transcript'
@@ -107,7 +108,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
           <Transcript key={JSON.stringify([host.id, sessionId])} session={session} connected={open} />
         </View>
       ) : (
-        <View style={styles.state}>
+        <KeyboardLifted style={styles.state}>
           {empty && <EmptyState message="No messages yet." />}
           {status === 'loading' && <Text tone="tertiary">Loading session…</Text>}
           {status === 'failed' && (
@@ -121,7 +122,7 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
               />
             </>
           )}
-        </View>
+        </KeyboardLifted>
       )}
     </Screen>
   )
