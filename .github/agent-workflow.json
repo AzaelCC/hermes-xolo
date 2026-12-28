@@ -1,7 +1,7 @@
 {
   "kit": {
     "source": "https://github.com/AzaelCC/agent-workflow",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "modules": ["core", "ui", "board", "claude", "review"]
   },
   "maintainer": "AzaelCC",
