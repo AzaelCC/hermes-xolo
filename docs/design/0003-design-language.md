@@ -296,13 +296,13 @@ How §3.6 looks, moment by moment.
 | `fast` | 100 ms | A fade in place; the only motion left under reduce motion |
 | `quick` | 150 ms | Small things: the activity bar, its label, streamed words, a cancelled back |
 | `base` | 200 ms | A dialog |
-| `travel` | 250 ms | A page or a sheet crossing the screen |
-| `slow` | 300 ms | The sent message, in step with the keyboard leaving |
+| `travel` | 250 ms | A page or a sheet crossing the screen, a sent message |
+| `slow` | 300 ms | The beat of the fret |
 
 One easing, `cubic-bezier(0.2, 0, 0, 1)`: fast at first, then settling, never past its end. While a
 finger holds something there is no curve: it is where the finger is. Nothing else sets a duration,
 except the loops below, the system's own motion (the keyboard, a fling) and the browser's smooth
-scroll. A `travel` or `slow` motion starts within 100 ms of the touch.
+scroll. A `travel` motion starts within 100 ms of the touch.
 
 **Moments.** Phones first; "wide" is a window of 768 dp or more, and the desktop.
 
@@ -312,7 +312,7 @@ scroll. A `travel` or `slow` motion starts within 100 ms of the touch.
 | Open a session, or any page | The page slides in, opaque, over the full width. The page under it moves back by a quarter of the width and dims by 35%. The tapped row stays lit. **The page never arrives empty**: it brings its content, or placeholder rows. Wide: no motion | `travel` | Back: it turns round from where it is | The page fades in, `fast` |
 | Back, by button | The same in reverse; the row the user came from stays lit, then fades | `travel`, then `fast` | – | Fades out, `fast` |
 | Back, by gesture | The page is under the finger, 1:1. Let go past the system's threshold it goes on to the edge; before it, it returns | The finger; then `travel`, or `quick` to return | The finger, at any time | The page does not follow; it fades on release |
-| Send | The typed text leaves the composer and becomes its bubble. **The on-screen keyboard closes** at the same time, and both arrive together; the bubble aims at its place without the keyboard | `slow` | – | The bubble fades in at its place, `fast`; the keyboard closes |
+| Send | The typed text leaves the composer and becomes its bubble. The moment it lands **the on-screen keyboard closes**, and the bubble, the activity bar and the composer ride down on its edge together | `travel`, then the system's | – | The bubble fades in at its place, `fast`; the keyboard closes |
 | Wait, thinking, tool steps | The **activity bar** (§6.9) grows from the composer's edge. A new label rises in as the old one leaves, and stays at least 450 ms | `quick` | A tap opens the steps | The bar and labels fade, `fast`; the fret is still |
 | Reply streaming | Each word fades in where it stands | `quick` a word | – | Words appear |
 | Turn finishing | The bar sinks into the composer's edge and fades; the content glides into its space; the line "3 steps · 13 s" fades in above the reply | `quick` | – | Fades, `fast`; the content takes its place at once |
@@ -361,8 +361,9 @@ recording too.
 (1 of 34) and whole turns (at most 18 of about 950). Not met: 1 for opening, which took 340–390 ms
 where the row says 250; 2, with two or three empty frames, since a new transcript first paints about
 170 ms after it is made, so it has to be made ready before the tap; 5, where the transcript trailed
-the keyboard by two to four frames; 9 for a cancelled back (5–7 of 16 late); and 10. Keyboard and
-sending together were checked for function only.
+the keyboard by two to four frames; 9 for a cancelled back (5–7 of 16 late); and 10.
+Closing the keyboard on send was added last and recorded once: the text landed cleanly, and the
+keyboard began to leave about 150 ms later, where the row says the moment it lands.
 
 ### 4.9 Layout
 
