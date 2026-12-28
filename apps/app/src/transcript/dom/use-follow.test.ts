@@ -16,7 +16,17 @@ const rows = (count: number) => Array.from({ length: count }, (_, index) => user
  * 100 px high, the viewport 400, and a scroll event is delivered only when `scrolled` is called.
  */
 async function mount({ reduceMotion = false, onMoved }: { reduceMotion?: boolean; onMoved?: () => void } = {}) {
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: reduceMotion }) })
+  const frames = new Map<number, () => void>()
+  let nextFrame = 1
+  vi.stubGlobal('window', {
+    matchMedia: () => ({ matches: reduceMotion }),
+    requestAnimationFrame: (callback: () => void) => {
+      const id = nextFrame++
+      frames.set(id, callback)
+      return id
+    },
+    cancelAnimationFrame: (id: number) => { frames.delete(id) }
+  })
   let items = rows(20)
   let offset = 0
   let report: (offset: number, isScrolling: boolean) => void = () => {}
@@ -26,6 +36,7 @@ async function mount({ reduceMotion = false, onMoved }: { reduceMotion?: boolean
     set scrollTop(next: number) { offset = Math.max(0, Math.min(next, view.scrollHeight - view.clientHeight)) },
     get scrollHeight() { return list.getTotalSize() },
     clientHeight: 400,
+    clientWidth: 400,
     offsetHeight: 400
   }
   const options = () => ({
@@ -67,6 +78,24 @@ async function mount({ reduceMotion = false, onMoved }: { reduceMotion?: boolean
     async resize(index: number, height: number) {
       await act(async () => { list.resizeItem(index, height) })
       await hook.rerender({ items: [...items] })
+    },
+    /** The rows on screen re-measure at `height` after the width changes. */
+    async reflow(height: number) {
+      const mounted = list.getVirtualItems().map(item => item.index)
+      await act(async () => {
+        for (const index of mounted) list.resizeItem(index, height)
+      })
+      await hook.rerender({ items: [...items] })
+    },
+    /** Lets the two frames after a width change run. */
+    async settle() {
+      await act(async () => {
+        for (let turn = 0; turn < 3; turn++) {
+          const pending = [...frames.values()]
+          frames.clear()
+          for (const callback of pending) callback()
+        }
+      })
     },
     async pause(next: boolean) {
       paused = next
@@ -211,4 +240,44 @@ it('reports a move of the view, but not the pin that follows new output', async 
   expect(moved).not.toHaveBeenCalled()
   await test.scrollTo(600)
   expect(moved).toHaveBeenCalledOnce()
+})
+
+it('keeps the end when the width changes and the layout moves the scroll position', async () => {
+  const test = await mount()
+  expect(test.view.scrollTop).toBe(test.bottom())
+  test.view.clientWidth = 300
+  // Android's WebView reports a scroll as it lays out the new orientation.
+  await test.scrollTo(0)
+  expect(test.hook.result.current.away).toBe(false)
+  await test.reflow(150)
+  await test.settle()
+  expect(test.view.scrollTop).toBe(test.bottom())
+  expect(test.hook.result.current.away).toBe(false)
+})
+
+it('keeps the end when the width changes and the rows get shorter', async () => {
+  const test = await mount()
+  test.view.clientWidth = 500
+  await test.reflow(60)
+  await test.scrolled()
+  await test.settle()
+  expect(test.view.scrollTop).toBe(test.bottom())
+  expect(test.hook.result.current.away).toBe(false)
+})
+
+it('keeps the message being read in view when the width changes', async () => {
+  const test = await mount()
+  await test.scrollTo(650)
+  const before = test.list.getVirtualItemForOffset(test.view.scrollTop)!
+  const offset = test.view.scrollTop - before.start
+  expect(before.index).toBe(6)
+  expect(offset).toBe(50)
+  test.view.clientWidth = 300
+  // A reflow scroll from the WebView, as when the phone rotates, must not move the reader.
+  await test.scrollTo(0)
+  await test.reflow(150)
+  await test.settle()
+  const after = test.list.getVirtualItemForOffset(test.view.scrollTop)!
+  expect(after.index).toBe(6)
+  expect(test.view.scrollTop - after.start).toBeCloseTo(offset)
 })

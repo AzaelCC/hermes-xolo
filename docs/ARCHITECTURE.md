@@ -221,9 +221,10 @@ this device first saw it running, since the host's `subagent.*` events are read 
 
 The transcript follows new output while the view is within 48 px of its end, by scrolling there as
 each size change renders; scrolled up, the virtual list keeps the reader's rows still and Jump to
-latest shows. A completed reply's plain text is announced once: through a hidden live region on desktop,
-and through `host.announce` on mobile ([design 0005 §6.13 and
-§10](design/0005-transcript.md#613-following-output-and-jump-to-latest-r36)).
+latest shows. A change of width keeps the reader's place too: at the end it stays at the end, and
+scrolled up the first message in view stays there. A completed reply's plain text is announced once:
+through a hidden live region on desktop, and through `host.announce` on mobile ([design 0005 §6.13
+and §10](design/0005-transcript.md#613-following-output-and-jump-to-latest-r36)).
 
 Messages carry their actions, Copy for now. Where `(hover: hover)` matches, read live inside the DOM
 component, a row under the message shows on hover or focus and keeps its place while hidden. A
