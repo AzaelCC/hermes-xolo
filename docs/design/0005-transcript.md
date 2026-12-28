@@ -22,6 +22,13 @@ how that list crosses into the Expo DOM component that draws it (§5), how each 
 the message actions (§7), how files on the host reach the transcript (§8), and the connection bar
 (§9).
 
+**Changed by spike [#193](https://github.com/AzaelCC/hermes-xolo/issues/193).** A turn's work leaves
+the conversation: the running turn is told by an activity bar above the composer, and the rows,
+delegated work and thinking of §6.8–§6.10 move into the steps, a sheet that the bar and the finished
+turn's line open ([design 0003 §6.9](0003-design-language.md#69-the-transcript-dom-prototyped)). How
+each of them looks is unchanged. §6.1, §6.8, §6.10 and §6.11 say what changes. The mockups of a
+turn's work, and what is built today, still show it in the conversation.
+
 It covers these requirements of [PRD 0001](../prd/0001-chat.md):
 
 | Requirement | Where |
@@ -33,12 +40,12 @@ It covers these requirements of [PRD 0001](../prd/0001-chat.md):
 | R26 Images and files | §6.5, §8 |
 | R27 Links | §6.6 |
 | R28 `::preview` pages | §6.7, §8, ADR 0011 |
-| R29 Tool rows and the fold | §3.2, §4.2, §6.8 |
+| R29 Tool rows and the line | §3.2, §4.2, §6.8 |
 | R30 An opened tool row | §6.8 |
 | R31 Delegated work | §3.2, §4.2, §6.9 |
 | R32 Thinking | §3.2, §6.10 |
 | R33 Order within a turn | §3.2, §4.2 |
-| R34 The status line | §6.11 |
+| R34 The activity bar | §6.11 |
 | R35 A failed turn | §4.3, §6.12 |
 | R36 Following output, Jump to latest | §6.13 |
 | R37 Copy | §7 |
@@ -500,7 +507,7 @@ on the demo host, measured as in the spike (§12).
 ## 6. Rendering
 
 The transcript follows design 0003 §6.9 and the mockups. Design 0003 §6.9's elements (bubbles, the
-streamdown overrides, tool chips, the status line, the Thinking block) are built by this design's
+streamdown overrides, tool chips, the activity bar, the Thinking block) are built by this design's
 tasks, together with the Tailwind stylesheet and its `@theme inline` block (design 0003 §5.4). This
 section adds what §6.9 lacks.
 
@@ -509,12 +516,14 @@ section adds what §6.9 lacks.
 As [`turn-work-desktop-light.png`](0005-transcript/turn-work-desktop-light.png) shows:
 
 - The user's message is a bubble on the right (design 0003 §6.9).
-- A turn's work sits on **one rail**: a 2 dp `borderQuiet` line at the left edge of the column, with
-  the tool rows, the Thinking block and delegated tasks to its right. Reply text sits on the
-  canvas across the column, without the rail, so the answer stands apart from the work.
-- Parts keep the host's order (R33): text written between tool calls shows between them, and the
-  rail breaks around it.
-- The status line (§6.11) sits under a running turn.
+- A turn's work sits in its steps (design 0003 §6.9), on **one rail**: a 2 dp `borderQuiet` line at
+  the left edge of the column, with the tool rows, the Thinking block and delegated tasks to its
+  right. Reply text sits on the canvas across the column, without the rail, so the answer stands
+  apart from the work.
+- Parts keep the host's order (R33): reply text in the conversation, the rest in the steps.
+- In the conversation, a finished turn has one line above its first reply text, "12 steps · 1 m 3 s",
+  which opens the steps. Failed steps, and cards that need an answer, show there where they happened.
+- The activity bar (§6.11) stands above the composer while a turn runs.
 
 ### 6.2 Reply text (R22, R24)
 
@@ -608,7 +617,7 @@ The parent accepts only height messages with the frame's token and ignores every
 that is missing, too large or not HTML renders as a file card (§6.5). The decision and its
 alternatives are ADR 0011.
 
-### 6.8 Tool rows and the fold (R29, R30)
+### 6.8 Tool rows and the line (R29, R30)
 
 - **A row** is design 0003 §6.9's tool chip, on the rail: the glyph for its `toolKind`, then one
   line in `small` `textSecondary`: the host's `summary` when done, else its `label` or `context`,
@@ -630,10 +639,10 @@ alternatives are ADR 0011.
   - **No output kept**: a row from history (§4.1) says "Output isn't kept in the session's history"
     in `caption` `textTertiary` under its arguments.
   - **An image** (`image_path`) renders as §6.5.
-- **The fold.** Once a turn completes, its rows fold into one chip on the rail: "12 steps · 1 m 3 s"
-  (the count of tool rows and the turn's length), with a chevron. Opening it shows the rows again,
-  each of which opens. A running turn never folds. A failed turn stays open, so the failure's
-  context stays visible.
+- **The line.** Once a turn ends, one line stands for its rows: "12 steps · 1 m 3 s" (the count of
+  tool rows and the turn's length), with a chevron. It opens the steps, where each row opens in turn.
+  A turn with thinking and no tool rows says "Thought for 4 s". A failed turn has the line too, and
+  its banner (§6.12) and failed rows stay in the conversation.
 
 New colour roles for diffs, added to design 0003 §4.2 and §4.3 in this PR:
 
@@ -655,23 +664,24 @@ non-goal.
 
 ### 6.10 Thinking (R32)
 
-Design 0003 §6.9's Thinking block, on the rail before the text it belongs to. Open while it streams;
-it folds once the reply text starts and then reads "Thought for 4 s"; it opens again on a tap or
-click. Its text renders as Markdown in `small` `textSecondary`.
+Design 0003 §6.9's Thinking block, on the rail in the steps, in its order among the rows. Open while
+it streams; it folds once the reply text starts and then reads "Thought for 4 s"; it opens again on
+a tap or click. Its text renders as Markdown in `small` `textSecondary`.
 
-### 6.11 The status line (R34)
+### 6.11 The activity bar (R34)
 
-Design 0003 §6.9's status line under a running turn: the fret and "Working · 34 s", then the host's
-latest status when there is one ("Working · 34 s · Compacting"). The time is the client's, counted
-from `message.start`, or from the snapshot's `turn_started_at` after a reconnect. It has the
+Design 0003 §6.9's activity bar: the fret, what the agent is doing now and the time. The label is
+the host's latest status when there is one ("Compacting"), else the running row's line (§6.8), else
+"Thinking" or "Writing" by the part that is arriving, else "Working". The time is the client's,
+counted from `message.start`, or from the snapshot's `turn_started_at` after a reconnect. It has the
 `status` role and is not announced on every tick (§10).
 
 ### 6.12 A failed turn (R35)
 
 Design 0003 §6.7's danger banner, at the end of the turn: "The turn failed." in `dangerText` 600,
 then the host's message in `small` `textPrimary`; under it, Retry (`secondary`, §7.2) and Copy error
-(a quiet button). It has the `alert` role, so it is announced. What the turn did before it failed
-stays above it, unfolded.
+(a quiet button). It has the `alert` role, so it is announced. What the turn did before it failed is
+in its steps (§6.8).
 
 ### 6.13 Following output and Jump to latest (R36)
 
@@ -714,8 +724,8 @@ its user message (`user-message.tsx`) and its rewind (`app/session/hooks/use-pro
   calls `host.showMessageActions(itemId)`, which opens design 0003 §6.8's sheet, titled "Your
   message · 12:43" or "Reply · 12:45 · 19 s": Copy and Edit, or Copy and Retry. The message is
   lifted above the scrim while the sheet is open: it is the one the transcript draws, seen through a
-  hole in the native scrim, with a reply's text lifted and its tool rows dimmed unless they sit
-  between the text. A message the sheet would cover rises only as far as clears it, and a taller
+  hole in the native scrim, with a reply's text lifted and its failed tool rows, the only
+  ones in the conversation, dimmed unless they sit between the text. A message the sheet would cover rises only as far as clears it, and a taller
   one until its top reaches the transcript's; none moves down. The native side owns that movement:
   one animated value, the sheet's, raises the transcript's view and the hole together, both ways, so
   neither lags the other and the document is never scrolled or transformed. The sheet therefore
@@ -875,7 +885,7 @@ width with no radius, a `borderSubtle` line under it
   desktop it puts it into a visually hidden polite live region. On mobile it calls `host.announce`
   instead, which uses `AccessibilityInfo.announceForAccessibility`, because a WebView's live regions
   are not reliably spoken, and where they are (TalkBack on Android), using both speaks the reply
-  twice. Tool rows are buttons with `aria-expanded`; the status line has the `status` role and
+  twice. Tool rows are buttons with `aria-expanded`; the activity bar has the `status` role and
   its seconds do not announce; a failed turn's banner is `alert`.
 - **R6, keyboard on desktop.** Every control in the transcript is a `button` or an `a`, in visual
   order, with design 0003 §7.4's focus ring. Focus inside a message shows its action row. Page Up
@@ -916,8 +926,8 @@ offline copy.
 
 ### 11.2 Design 0006: approvals and questions
 
-Adds `PromptPart` (§3.4). The card renders on the rail where the turn stopped, and the status line
-says "Waiting for your approval".
+Adds `PromptPart` (§3.4). The card renders in the conversation where the turn stopped, and the
+activity bar says "Waiting for your approval".
 
 ### 11.3 Design 0007: composer and attachments
 

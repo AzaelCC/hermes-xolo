@@ -12,9 +12,11 @@ the same thing twice, the correction becomes a rule here**, in the PR that fixes
 
 Cool stone and ink, one turquoise accent used sparingly, round shapes, flat surfaces, content first.
 The agent's reply is prose on the canvas; the user's messages are quiet bubbles; the agent's work
-shows inline as tinted chips. A slight nod to Mexica culture lives in three places only: the
+stays out of the conversation: an activity bar above the composer while a turn runs, and its steps one
+tap away (until that is built, tinted chips inline). A slight nod to Mexica culture lives in three places only: the
 turquoise and obsidian colours, the xolo mark, and the stepped fret that means "the agent is busy or
-waiting".
+waiting". It feels direct: what you touch follows your finger, moves from where it was, and is done in
+300 ms or less, with no bounce ([design 0003 §3.6](design/0003-design-language.md#36-feel)).
 
 ## Rules
 
@@ -44,8 +46,10 @@ waiting".
 8. **The accent is rare.** Turquoise marks only: the primary action, send, tool-chip tints and
    glyphs, links, the focus ring, the connected dot and the fret. Selected rows, headers, icons and
    borders are neutral.
-9. **The fret means one thing:** the agent is busy or waiting. It appears in the transcript's status
-   line and nowhere else. Do not use it as decoration, a divider or a loader for anything else.
+9. **The fret means one thing:** the agent is busy or waiting. It appears in the activity bar above the
+   composer and nowhere else ([design 0003 §6.9](design/0003-design-language.md#69-the-transcript-dom-prototyped);
+   until that is built, in the transcript's status line). Do not use it as decoration, a divider or a
+   loader for anything else.
 10. **The mark** appears in the sidebar's host switcher, the app icon and empty states, in
     `textPrimary`: the vector `apps/app/assets/mark.svg`, drawn tinted (design 0003 §3.3). Do not
     recolour it with the accent or add effects.
@@ -93,7 +97,10 @@ Agents write UI blind unless they look. Before you mark a PR that changes a scre
    win; the mockup decides layout, hierarchy and look.
 4. **Check the rules above** one by one.
 5. **Put the screenshots in the PR description**, next to the mockup.
-6. **Walk the keyboard on desktop** through every route whose screen you changed. The walk builds the
+6. **If anything on it moves, run the motion checks** of
+   [design 0003 §4.8](design/0003-design-language.md#48-motion) on a phone, and say in the PR which
+   passed, with the numbers.
+7. **Walk the keyboard on desktop** through every route whose screen you changed. The walk builds the
    demo host, opens each route in Electron, presses Tab through it and prints every stop's element,
    accessible name and focus indicator; it exits non-zero when a stop has no name or no indicator:
    ```shell
