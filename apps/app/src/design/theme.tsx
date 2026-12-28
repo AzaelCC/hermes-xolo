@@ -10,16 +10,22 @@ import {
 } from './tokens'
 
 export interface ThemeMotion {
+  /** Raw token values, for the CSS variables and tests only. Components call `duration()`. */
   fast: number
+  /** Raw token value, for the CSS variables and tests only. Components call `duration()`. */
   quick: number
+  /** Raw token value, for the CSS variables and tests only. Components call `duration()`. */
   base: number
+  /** Raw token value, for the CSS variables and tests only. Components call `duration()`. */
   travel: number
+  /** Raw token value, for the CSS variables and tests only. Components call `duration()`. */
   slow: number
   easing: string
   /**
-   * How a component asks for a duration (design 0003 §7.5), never by branching on
-   * `reduceMotion`. Under normal motion it is the token's duration. Under reduce motion a fade in
-   * place (`'fade'`) keeps at most `fast`, and anything that slides or scales (`'move'`) is 0.
+   * The one way a component asks for a duration (design 0003 §7.5), never by branching on
+   * `reduceMotion` or reading the raw tokens. Under normal motion it is the token's duration.
+   * Under reduce motion a fade in place (`'fade'`) keeps at most `fast`, and anything that slides
+   * or scales (`'move'`) is 0.
    */
   duration(token: MotionToken, kind: 'fade' | 'move'): number
 }

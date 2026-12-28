@@ -72,9 +72,10 @@ value is gone, Hosts, Sign in and Sessions say so and offer Edit host instead of
 light and dark, and the type, space, radius, elevation, motion and layout scales. Motion has the
 durations `fast`, `quick`, `base`, `travel` and `slow`; under reduce motion the theme zeroes every
 duration except `fast`, which stays for a fade in place (design 0003 §7.5); components ask
-`theme.motion.duration(token, 'fade' | 'move')` rather than branching on the setting themselves. `ThemeProvider`
-at the root follows the system's colour scheme, font scale and reduce-motion setting without
-remounting the screen, and components read it through `useTheme()` and `useStyles()`. On the web
+`theme.motion.duration(token, 'fade' | 'move')` rather than branching on the setting themselves.
+`ThemeProvider` at the root follows the system's colour scheme, font scale and reduce-motion
+setting without remounting the screen, and components read it through `useTheme()` and
+`useStyles()`. On the web
 the provider writes the `--xolo-*` CSS variables and `color-scheme` to the document, and
 `desktop.css` draws the focus ring and reduce-motion rules
 ([design 0003 §5](design/0003-design-language.md#5-styling-approach)). [ADR 0007](adr/0007-styling-approach.md)

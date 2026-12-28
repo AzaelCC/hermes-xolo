@@ -17,8 +17,9 @@ it('keeps text at the token sizes when the system text size changes', () => {
   expect(larger.type.body).toEqual(typeScale.body)
   expect(larger.type.message).toEqual({ fontSize: 16, lineHeight: 22, fontWeight: '400' })
   expect(larger.type.code).toMatchObject({ fontSize: 13, lineHeight: 20 })
-  expect(larger.motion).toMatchObject(motion)
-  expect(buildTheme('light', 2, true).motion).toMatchObject({ ...motion, quick: 0, base: 0, travel: 0, slow: 0 })
+  const { duration, ...durations } = larger.motion
+  expect(durations).toEqual(motion)
+  expect(duration).toBeTypeOf('function')
 })
 
 it('keeps only the fast fade under reduce motion and asks the theme for each duration', () => {
