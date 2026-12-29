@@ -11,8 +11,6 @@ import { decorative, Fret } from './icons'
 import { useStyles, useTheme, type Theme } from './theme'
 import { usePoliteAnnouncement } from './usePoliteAnnouncement'
 
-/** The pill's height at the default text size: slimmer than a control, to stay under the composer. */
-const PILL_HEIGHT = 32
 /** The shortest time a label stays, so that quick steps do not flicker (design 0003 §4.8). */
 export const LABEL_MIN_MS = 450
 /** The share of a label change the old label takes to leave, before the new one arrives. */
@@ -176,7 +174,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // What is drawn, not what is touched: once the bar is a button (#206), its press area is a taller,
   // unpainted view around it, at least the hit target.
   pill: {
-    flexDirection: 'row', alignItems: 'center', gap: t.space.sm, minHeight: PILL_HEIGHT,
+    flexDirection: 'row', alignItems: 'center', gap: t.space.sm, minHeight: t.layout.activityPillHeight,
     paddingHorizontal: t.space.md, paddingVertical: t.space.xs, borderRadius: t.radius.full,
     borderWidth: 1, borderColor: t.colors.borderSubtle, backgroundColor: t.colors.surfaceRaised
   },

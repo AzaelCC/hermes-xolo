@@ -244,6 +244,8 @@ export const layout = {
   formWidth: 560,
   approvalWidth: 520,
   sidebarWidth: 264,
+  /** The activity bar's pill at the default text size: slimmer than a control, under the composer. */
+  activityPillHeight: 32,
   /** At and above this window width the session list stays beside the session (PRD R58). */
   wideBreakpoint: 768,
   /** Minimum hit target per platform. */
