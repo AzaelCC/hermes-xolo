@@ -11,9 +11,8 @@ import Animated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { BackGestureView, type BackGestureEvent, type BackGestureViewProps } from '../../modules/back-gesture'
-import { useTheme } from '../design'
+import { PageFocusContext, useTheme, type PageFocus } from '../design'
 import { bezierPoints } from '../design/easing'
-import { PageFocusContext, type PageFocus } from '../design/page-focus'
 
 /** How far a covered page stands to the left, as a part of the width, and how dark it gets. */
 const UNDER_SHIFT = 0.25
@@ -91,6 +90,8 @@ function Pages({ stack, focused }: { stack: Stack; focused: boolean }) {
     }))
   ]
   const keys = new Set(live.map(route => route.key))
+  // The pages over the last one still in the state are all on their way out.
+  const lastKept = pages.current.reduce((last, page, index) => keys.has(page.key) ? index : last, -1)
 
   useEffect(() => { made.current = true }, [])
   // The keyboard belongs to the page that is being left.
@@ -117,7 +118,7 @@ function Pages({ stack, focused }: { stack: Stack; focused: boolean }) {
           above={pages.current[index + 1]?.motion}
           closing={!keys.has(page.key)}
           onTop={page.key === top?.key}
-          uppermost={index === pages.current.length - 1}
+          leaves={index > lastKept}
           // A page further in takes the gesture while it has one of its own to go back from.
           takesBack={moves && focused && page.key === top?.key && live.length > 1 && !top.state?.index}
           moves={moves}
@@ -138,8 +139,8 @@ interface PageViewProps {
   above: Motion | undefined
   closing: boolean
   onTop: boolean
-  /** Nothing is drawn over it, not even a page on its way out. */
-  uppermost: boolean
+  /** Closing, with no page that stays drawn over it. */
+  leaves: boolean
   takesBack: boolean
   moves: boolean
   fades: boolean
@@ -149,7 +150,7 @@ interface PageViewProps {
 }
 
 function PageView({
-  page, above, closing, onTop, uppermost, takesBack, moves, fades, onBack, onArrived, onGone
+  page, above, closing, onTop, leaves, takesBack, moves, fades, onBack, onArrived, onGone
 }: PageViewProps) {
   const { position, opacity } = page.motion
   const { colors, motion } = useTheme()
@@ -195,9 +196,10 @@ function PageView({
     else ends.arrive()
   }, [])
 
-  // The way out, from wherever it is. A page with another over it is left to be covered.
+  // The way out, from wherever it is. A page with one over it that stays is left to be covered; pages
+  // that leave together all move, so that none is left standing under the one that went first.
   useEffect(() => {
-    if (!closing || !uppermost) return
+    if (!leaves) return
     const done = (finished?: boolean) => {
       'worklet'
       if (finished) scheduleOnRN(ends.leave)
@@ -205,8 +207,8 @@ function PageView({
     if (moves) position.value = withTiming(1, travel, done)
     else if (fades) opacity.value = withTiming(0, fade, done)
     else ends.leave()
-  // Once, when it starts closing: what is pushed over it afterwards does not restart it.
-  }, [closing])
+  // What is pushed over it afterwards does not stop it.
+  }, [leaves])
 
   // A window that stopped moving pages, or a page pushed over a swipe, leaves none of them part way.
   useEffect(() => {

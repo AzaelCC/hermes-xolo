@@ -276,6 +276,42 @@ it('keeps what a popped page with a stack of its own was showing', async () => {
   expect(pages()).toHaveLength(1)
 })
 
+it('lets both pages leave when back comes twice in one stack', async () => {
+  await open()
+  await go('/form', '/sessions')
+
+  await back()
+  await back()
+
+  expect(motion.running).toMatchObject([{ to: 1, value: position(2) }, { to: 1, value: position(1) }])
+  await finish()
+  expect(reachable()).toEqual(['Hosts'])
+  expect(pages()).toHaveLength(1)
+})
+
+it('lets every page over the one returned to leave at once', async () => {
+  await open()
+  await go('/form', '/sessions')
+
+  await act(async () => { router.dismissTo('/') })
+
+  expect(motion.running).toHaveLength(2)
+  await finish()
+  expect(pages()).toHaveLength(1)
+})
+
+it('lets a page left under a replacement leave when that one is popped on its way in', async () => {
+  await open()
+  await go('/form')
+  await act(async () => { router.replace('/sessions') })
+
+  await back()
+  await finish()
+
+  expect(reachable()).toEqual(['Hosts'])
+  expect(pages()).toHaveLength(1)
+})
+
 it('turns a page round from where it is when back comes during its way in', async () => {
   await open()
   await push('/form')
