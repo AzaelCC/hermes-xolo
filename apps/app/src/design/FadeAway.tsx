@@ -14,9 +14,13 @@ interface FadeAwayProps {
 export function FadeAway({ shown, style, children }: PropsWithChildren<FadeAwayProps>) {
   const { motion } = useTheme()
   const duration = motion.duration('fast', 'fade')
-  const [opacity] = useState(() => new Animated.Value(1))
+  const [opacity, setOpacity] = useState(() => new Animated.Value(1))
   const [mounted, setMounted] = useState(shown)
-  if (shown && !mounted) setMounted(true)
+  // A new value for a new showing: the faded one would draw its first frame unseen.
+  if (shown && !mounted) {
+    setMounted(true)
+    setOpacity(new Animated.Value(1))
+  }
 
   useEffect(() => {
     if (shown) {

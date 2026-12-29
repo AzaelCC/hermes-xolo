@@ -34,7 +34,8 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
   // The bar hides until the session loaded once; after that a connecting attempt is a reconnect.
   const loaded = status === 'ready'
   const empty = loaded && current.transcript.items.length === 0
-  // Latched: a session that has been drawn, empty or not, never goes back to placeholders.
+  // Latched: a session that has been drawn, empty or not, never goes back to placeholders. The
+  // route keys this screen by host and session, so each session starts undrawn.
   const [drawn, setDrawn] = useState(false)
   const markDrawn = useCallback(() => { setDrawn(true) }, [])
   if (empty && !drawn) setDrawn(true)
