@@ -204,11 +204,9 @@ it('fades a sheet where it stands under reduce motion', async () => {
   expect(styleOf(panelOf(heading())).opacity).toBe(0)
 })
 
-it.each([
-  ['ios', { boxShadow: expect.any(String) as unknown, elevation: undefined }],
-  ['android', { boxShadow: undefined, elevation: 16 }]
-] as const)('casts the shadow of a %s sheet the way that platform can move it', async (os, shadow) => {
-  await movingSheet(os)
-  const { boxShadow, elevation } = styleOf(panelOf(heading()))
-  expect({ boxShadow, elevation }).toEqual(shadow)
-})
+it.each([['ios', expect.any(String) as unknown], ['android', undefined]] as const)(
+  'casts a shadow from a %s sheet only where one can move with it', async (os, shadow) => {
+    await movingSheet(os)
+    expect(styleOf(panelOf(heading())).boxShadow).toEqual(shadow)
+  }
+)

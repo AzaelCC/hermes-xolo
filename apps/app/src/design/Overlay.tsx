@@ -1,10 +1,9 @@
-import { memo, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View,
   type LayoutChangeEvent
 } from 'react-native'
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
-import Svg, { Path } from 'react-native-svg'
 import { useDragToDismiss } from './drag-to-dismiss'
 import { useReturnFocus, type ViewRef } from './focus'
 import { ModalLayer } from './ModalLayer'
@@ -162,7 +161,9 @@ function Surface({
       }}
       style={[
         styles.panel, sheet ? styles.sheet : styles.dialog, { maxHeight },
-        sheet && Platform.OS === 'android' ? styles.raised : styles.shadow,
+        // A sheet on Android casts none: drawn again on every frame it moves, as a box shadow or as the
+        // platform's own, it misses §4.8's frame check. The scrim sets it apart.
+        !(sheet && Platform.OS === 'android') && styles.shadow,
         sheet && { paddingBottom: Math.max(insets?.bottom ?? 0, theme.space.lg) },
         slides
           ? { transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }
@@ -229,26 +230,19 @@ function Surface({
         style={[styles.scrim, hole && styles.scrimAroundHole, { opacity: reveal }]}
       >
         {hole && frame && (
-          // Drawn where the hole ends up, and taller by the way it has to go, so that the scrim still
-          // covers the top of the screen while it is on its way.
           <Animated.View
             testID="spotlight-travel"
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, {
-              top: -travel,
               transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [slides || !sheet ? travel : 0, 0] }) }]
             }]}
           >
-            <ScrimAroundHole
-              width={frame.width}
-              height={frame.height + travel}
-              d={around(frame.width, frame.height + travel, { ...hole, y: hole.y + travel })}
-              fill={theme.colors.scrim}
-            />
+            {/* The scrim is this view's outline, wide enough to reach every edge on the way too. */}
             <View
               testID="spotlight"
-              style={[styles.spotlight, Platform.OS !== 'android' && styles.shadow, {
-                left: hole.x, top: hole.y + travel, width: hole.width, height: hole.height, borderRadius: hole.radius
+              style={[styles.spotlight, {
+                left: hole.x, top: hole.y, width: hole.width, height: hole.height, borderRadius: hole.radius,
+                outlineWidth: frame.width + 2 * frame.height
               }]}
             />
           </Animated.View>
@@ -265,33 +259,6 @@ function Surface({
       ) : panel}
     </KeyboardAvoidingView>
   )
-}
-
-/**
- * Android draws an SVG into a bitmap the size of the view, again each time it renders: some 30 ms
- * here. So it renders only when the hole itself changes, and not as the sheet starts to leave.
- */
-const ScrimAroundHole = memo(function ScrimPath({ width, height, d, fill }: {
-  width: number
-  height: number
-  d: string
-  fill: string
-}) {
-  return (
-    <Svg width={width} height={height}>
-      <Path testID="scrim-hole" d={d} fill={fill} fillRule="evenodd" />
-    </Svg>
-  )
-})
-
-/** A path over the whole layer and round the hole; filled even-odd, it leaves the hole clear. */
-function around(width: number, height: number, hole: Spotlight): string {
-  const { x, y, width: w, height: h } = hole
-  const r = Math.min(hole.radius, w / 2, h / 2)
-  const arc = (toX: number, toY: number) => `A${r} ${r} 0 0 1 ${toX} ${toY}`
-  return `M0 0H${width}V${height}H0Z` +
-    `M${x + r} ${y}H${x + w - r}${arc(x + w, y + r)}V${y + h - r}${arc(x + w - r, y + h)}` +
-    `H${x + r}${arc(x, y + h - r)}V${y + r}${arc(x + r, y)}Z`
 }
 
 /** How long a layer that stops short of the window is given to grow before its panel is taken as placed. */
@@ -364,9 +331,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: t.colors.scrim },
   panel: { backgroundColor: t.colors.surfaceRaised },
   shadow: { boxShadow: t.elevation.overlay },
-  // Android blurs a box shadow again on every frame its view moves, which misses §4.8's frame
-  // check: there a sheet casts the platform's own shadow.
-  raised: { elevation: t.elevation.overlayAndroid },
   sheet: {
     width: '100%', borderTopLeftRadius: t.radius.card, borderTopRightRadius: t.radius.card,
     paddingTop: t.space.sm, paddingHorizontal: t.space.lg
@@ -379,8 +343,9 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   sheetDrag: { width: '100%' },
   // The scrim is then drawn round the hole.
   scrimAroundHole: { backgroundColor: 'transparent' },
-  // Android gives it no shadow: there is no depth to cast one from a view with nothing on it.
-  spotlight: { position: 'absolute' },
+  // An outline, not a drawing with a hole in it: Android would draw that into a bitmap the size of
+  // the window, some 30 ms of the first frames. No shadow, which would be drawn on every frame.
+  spotlight: { position: 'absolute', outlineStyle: 'solid', outlineColor: t.colors.scrim },
   // The grabber is a small mark; the strip around it is what a thumb can take hold of.
   handle: { alignItems: 'center', justifyContent: 'center', minHeight: t.space.xl + t.space.xs, marginTop: -t.space.sm, marginBottom: -t.space.xs },
   grabber: { width: 36, height: 5, borderRadius: t.radius.full, backgroundColor: t.colors.borderQuiet }

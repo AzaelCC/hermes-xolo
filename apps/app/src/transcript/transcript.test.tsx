@@ -25,18 +25,9 @@ vi.mock('expo-haptics', () => ({
   AndroidHaptics: { Long_Press: 'long-press' },
   ImpactFeedbackStyle: { Medium: 'medium' }
 }))
-const drawings = vi.hoisted(() => ({ count: 0 }))
 vi.mock('react-native-svg', async () => {
   const svg = await import('react-native')
-  return {
-    default: (props: React.ComponentProps<typeof svg.View>) => {
-      // The scrim's drawing is the one as wide as the window; the glyphs are small.
-      if ((props as { width?: number }).width === 390) drawings.count++
-      return <svg.View {...props} />
-    },
-    Circle: () => null,
-    Path: svg.View
-  }
+  return { default: svg.View, Circle: () => null, Path: svg.View }
 })
 
 const originalPlatform = Platform.OS
@@ -114,15 +105,13 @@ it('raises the transcript and the hole together, only as far as clears the sheet
   expect(screen.queryByText(/passed/)).toBeNull()
 
   await test.layOut(500)
-  expect(screen.getByTestId('spotlight-travel', hidden)).toHaveStyle({ top: -52 })
-  // Drawn from 52 above, so 450 in the window is where it rests.
-  expect(screen.getByTestId('spotlight', hidden)).toHaveStyle({ left: 8, top: 450, width: 300, height: 90 })
+  // The message's 450, less the 52 it rises.
+  expect(screen.getByTestId('spotlight', hidden)).toHaveStyle({ left: 8, top: 398, width: 300, height: 90 })
 
   // A reply that grows is lit as it grows, and stays where it is.
   await act(async () => {
     await dom.props!.messageLifted('u:1/turn/0', { x: 8, y: 450, width: 300, height: 140, view: 600 })
   })
-  expect(screen.getByTestId('spotlight-travel', hidden)).toHaveStyle({ top: -52 })
   expect(screen.getByTestId('spotlight', hidden)).toHaveStyle({ height: 90 })
 
   // What the WebView says is checked, and a report about another message is not this one's.
@@ -132,11 +121,7 @@ it('raises the transcript and the hole together, only as far as clears the sheet
     expect(screen.queryByTestId('spotlight', hidden)).toBeNull()
   }
 
-  // Android draws the hole into a bitmap each time it renders: not as the sheet starts to leave.
-  const drawn = drawings.count
-  expect(drawn).toBeGreaterThan(0)
   await test.user.press(screen.getByRole('button', { name: 'Copy' }))
-  expect(drawings.count).toBe(drawn)
   // The transcript is the document's again once the sheet has left.
   await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
   expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull()

@@ -112,9 +112,9 @@ component closes and calls `onSelect`
 
 A sheet crosses the screen in `travel` and fades under reduce motion. A finger on its grabber stops
 it where it is, on the way in or out; let go without throwing it away, it goes on to its place, and
-a closing one comes back if its owner passes `onReopen`. On Android a sheet casts the platform's
-shadow, not a box shadow, which is blurred again on every frame it moves; and the scrim's hole, an
-SVG that Android draws into a bitmap the size of the window, renders only when the hole changes.
+a closing one comes back if its owner passes `onReopen`. On Android a sheet casts no shadow,
+which would be drawn again on every frame it moves; and the scrim around a lit message is that view's
+outline, not an SVG, which Android draws into a bitmap the size of the window.
 
 `apps/app/src/demo/` is an in-memory demo host, off unless `EXPO_PUBLIC_XOLO_DEMO=1` is set at
 bundle time and reached only from `app/_layout.tsx`. It gives one signed-in host ("Studio Mac"),

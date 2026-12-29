@@ -219,9 +219,7 @@ export const radius = { sm: 6, md: 10, chip: 14, card: 18, bubble: 20, composer:
 /** Flat by default: only what floats over content casts a shadow. */
 export const elevation = {
   flat: 'none',
-  overlay: '0 4px 12px rgba(0, 0, 0, 0.10), 0 16px 40px rgba(0, 0, 0, 0.14)',
-  /** The same for a sheet on Android, as the depth the platform casts a shadow from. */
-  overlayAndroid: 16
+  overlay: '0 4px 12px rgba(0, 0, 0, 0.10), 0 16px 40px rgba(0, 0, 0, 0.14)'
 } as const
 
 /**

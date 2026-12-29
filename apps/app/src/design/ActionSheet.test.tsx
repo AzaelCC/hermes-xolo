@@ -111,7 +111,10 @@ it.each([['a sheet', 390], ['a dialog', 800]])('leaves a hole in the scrim of %s
   expect(screen.getByTestId('spotlight', { includeHiddenElements: true })).toHaveStyle({
     left: 16, top: 100, width: 200, height: 60, borderRadius: 18
   })
-  expect(screen.getByTestId('scrim-hole', { includeHiddenElements: true })).toHaveProp('fillRule', 'evenodd')
+  // The scrim is what surrounds it, out past every edge.
+  const around = screen.getByTestId('spotlight', { includeHiddenElements: true })
+  expect(around).toHaveStyle({ outlineColor: colorRoles.light.scrim })
+  expect(styleOf(around).outlineWidth).toBeGreaterThanOrEqual(824)
   // A press anywhere off the panel, the lit part with it, is still the way out.
   await fireEvent.press(scrimOf(heading))
   expect(onClose).toHaveBeenCalledOnce()
