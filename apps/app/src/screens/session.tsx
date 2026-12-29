@@ -7,7 +7,7 @@ import {
   Button, Composer, ConnectionBar, EmptyState, FadeAway, Notice, PlaceholderRows, Screen, useStyles,
   type Theme
 } from '../design'
-import { KeyboardLifted } from '../design/keyboard'
+import { KeyboardInset, KeyboardLifted } from '../design/keyboard'
 import { connectionBarUsesClock } from '../state/connection-bar'
 import { useStores } from '../state/provider'
 import { Transcript } from '../transcript/transcript'
@@ -130,20 +130,23 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
         )}
         {(empty || status === 'failed') && (
           <View style={styles.cover}>
-            <KeyboardLifted style={styles.state}>
-              {empty && <EmptyState message="No messages yet." />}
-              {status === 'failed' && (
-                <>
-                  <Notice>Xolo could not load this session.</Notice>
-                  <Button
-                    title="Retry"
-                    disabled={reason !== undefined}
-                    reason={reason}
-                    onPress={() => session.reload()}
-                  />
-                </>
-              )}
-            </KeyboardLifted>
+            {/* Padded, not lifted, so the centred note stays centred in what is left. */}
+            <KeyboardInset>
+              <View style={styles.state}>
+                {empty && <EmptyState message="No messages yet." />}
+                {status === 'failed' && (
+                  <>
+                    <Notice>Xolo could not load this session.</Notice>
+                    <Button
+                      title="Retry"
+                      disabled={reason !== undefined}
+                      reason={reason}
+                      onPress={() => session.reload()}
+                    />
+                  </>
+                )}
+              </View>
+            </KeyboardInset>
           </View>
         )}
         <FadeAway shown={waiting} style={styles.cover}>
