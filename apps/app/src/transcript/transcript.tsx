@@ -87,7 +87,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
   // The id comes from the WebView: it opens a sheet only for a message the session holds.
   const showMessageActions = useCallback(async (id: ItemId, box: MessageBox | null) => {
     if (messageOf(id) === undefined) return
-    // The keyboard leaving resizes the transcript, which would move the message under the sheet:
+    // The keyboard leaving resizes or moves the transcript, and with it the message under the sheet:
     // it goes first, and the document then says where the message has come to rest.
     const typing = Keyboard.isVisible()
     if (typing) await hideKeyboard()

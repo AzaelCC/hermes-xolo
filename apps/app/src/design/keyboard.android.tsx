@@ -1,7 +1,7 @@
 // The composer and what is above it move with Android's keyboard frame by frame (design 0003 §4.8,
 // ADR 0016). The body keeps its size: resizing the transcript's WebView on each frame left it frames
 // behind. So the footer moves over it, and the body's content moves or makes room by itself.
-import { createContext, useContext, useState, type PropsWithChildren, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type PropsWithChildren, type ReactNode } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import {
   KeyboardController, KeyboardProvider, useKeyboardHandler, useReanimatedKeyboardAnimation
@@ -48,9 +48,10 @@ export function KeyboardDock({ style, body, footerStyle, footer }: KeyboardDockP
     }
   }, [inset])
   const lifted = useAnimatedStyle(() => ({ transform: [{ translateY: -cover.value }] }))
+  const covering = useMemo(() => ({ cover, ...target }), [cover, target])
 
   return (
-    <CoverContext value={{ cover, ...target }}>
+    <CoverContext value={covering}>
       <View style={style}>
         {body}
         <Animated.View style={[footerStyle, lifted]}>{footer}</Animated.View>

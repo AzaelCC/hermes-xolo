@@ -22,7 +22,7 @@ The keyboard does not resize the transcript's view. The composer is moved over i
 raised by the same frames, and the document pads itself to match, so that both ends of the
 conversation can still be scrolled to. A reader who is scrolled up as the keyboard opens stays
 where they are: their view is not raised. While the keyboard is open the view is only ever raised
-further, never lowered. iOS keeps `KeyboardAvoidingView`, which already moves with its keyboard.
+further, never lowered, unless the keyboard itself gets shorter. iOS keeps `KeyboardAvoidingView`, which already moves with its keyboard.
 
 ## Consequences
 

@@ -41,10 +41,13 @@ export function placeAboveKeyboard(
   }
   const want = room.following ? Math.min(room.slack, keyboard.height) : keyboard.height
   // Under an open keyboard the view is only ever raised further, never lowered: the view and the
-  // document cannot move in the same frame, and a reader scrolling up would see it. They keep their
-  // line while it is open, and ride down with it when it leaves.
-  const keep = previous.top + previous.bottom === keyboard.height && want > previous.bottom
-  const covered = keep ? previous : { top: keyboard.height - want, bottom: want }
+  // document cannot move in the same frame, and a reader scrolling up would see it. That holds when
+  // the keyboard changes height too: the view stays where the motion left it, with the same amount
+  // of the keyboard over its foot.
+  const open = previous.top + previous.bottom > 0
+  const shown = open ? Math.max(0, keyboard.height - previous.bottom) : 0
+  const top = Math.max(shown, keyboard.height - want)
+  const covered = { top, bottom: keyboard.height - top }
   // It is raised only once the document has moved its content the other way.
   const ready = room.covered === covered.top
   return { covered, rest: ready ? covered.bottom : undefined }

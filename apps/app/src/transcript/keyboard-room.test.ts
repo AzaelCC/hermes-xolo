@@ -45,6 +45,24 @@ describe('placeAboveKeyboard', () => {
     expect(placeAboveKeyboard(open, room, covered)).toEqual({ covered, rest: 0 })
   })
 
+  it.each([
+    // [who, padding before, following, padding after the keyboard grows from 300 to 350]
+    ['scrolled up under the open keyboard', { top: 300, bottom: 0 }, false, { top: 350, bottom: 0 }],
+    ['scrolled up before it opened', { top: 0, bottom: 300 }, false, { top: 50, bottom: 300 }],
+    ['at the end', { top: 300, bottom: 0 }, true, { top: 350, bottom: 0 }]
+  ])('does not move the view after a keyboard changes height, for a reader %s', (_, before, following, after) => {
+    // The view stands where the motion left it: raised by what the keyboard covers past the foot.
+    const room = { slack: 0, following, covered: after.top }
+    expect(placeAboveKeyboard({ height: 350, moving: false }, room, before)).toEqual({ covered: after, rest: before.bottom })
+    expect(raised(350, before.bottom)).toBe(after.top)
+  })
+
+  it('lowers the view only as far as a shorter keyboard needs', () => {
+    const room = { slack: 0, following: false, covered: 250 }
+    expect(placeAboveKeyboard({ height: 250, moving: false }, room, { top: 300, bottom: 0 }))
+      .toEqual({ covered: { top: 250, bottom: 0 }, rest: 0 })
+  })
+
   it('moves the view under an open keyboard only after the document has padded itself', () => {
     // Scrolled up with the keyboard open, then back at the end.
     const waiting = placeAboveKeyboard(open, { ...atEnd, covered: 0 }, { top: 0, bottom: 300 })
