@@ -272,6 +272,9 @@ function PageView({
     <Animated.View
       testID="page"
       collapsable={false}
+      // A WebView, the transcript, does not take a parent's alpha: only a layer of the whole page
+      // fades it with the rest.
+      renderToHardwareTextureAndroid={fades && (closing || !arrived)}
       style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }, pageStyle]}
       // A page leaving lets the finger through to the one it uncovers.
       pointerEvents={covered ? 'none' : 'auto'}
