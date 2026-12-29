@@ -19,6 +19,7 @@ import { createOpenStore, RowContext } from './row-state'
 import { TranscriptRow } from './transcript-row'
 import { hasTurnContent } from './turn-item'
 import { useFeed } from './use-feed'
+import { useFirstPaint } from './use-first-paint'
 import { useFollow } from './use-follow'
 import { useHover } from './use-hover'
 import { useMessageBox } from './use-message-box'
@@ -40,7 +41,7 @@ export interface TranscriptDomProps extends TranscriptHost {
 const estimateRow = () => 64
 
 export default function TranscriptDom({
-  feed, vars = {}, scheme, native, requestReset, copy, openLink, announce, showMessageActions,
+  feed, vars = {}, scheme, native, requestReset, firstPaint, copy, openLink, announce, showMessageActions,
   lifted, messageLifted
 }: TranscriptDomProps) {
   const [openStore] = useState(createOpenStore)
@@ -55,7 +56,7 @@ export default function TranscriptDom({
   const longPress = useLongPress(show)
   const [cache] = useState(createReplyCache)
   const reply = useMemo(() => ({ cache, openLink }), [cache, openLink])
-  const { items: receivedItems } = useFeed(feed, requestReset)
+  const { items: receivedItems, seq } = useFeed(feed, requestReset)
   const items = useMemo(
     () => receivedItems.filter(item => item.kind !== 'turn' || hasTurnContent(item)),
     [receivedItems]
@@ -96,6 +97,7 @@ export default function TranscriptDom({
   const { away, jump, interrupt, handlers } = useFollow(
     scroller, list, items, openStore, longPress.scrolled, lifted !== undefined)
   useMessageBox(scroller, lifted, messageLifted)
+  useFirstPaint(seq > 0 && (items.length === 0 || list.getVirtualItems().length > 0), firstPaint)
   const announcement = useReplyAnnouncement(receivedItems, native, announce)
 
   useEffect(() => {

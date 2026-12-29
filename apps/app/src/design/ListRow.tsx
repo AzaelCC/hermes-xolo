@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import { bezierPoints } from './bezier-points'
+import { bezierPoints } from './easing'
 import { STACKED_META_AT, StatePill, type RowState } from './StatePill'
 import { useStyles, useTheme, type Theme } from './theme'
 

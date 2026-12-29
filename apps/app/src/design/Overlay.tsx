@@ -5,8 +5,8 @@ import {
 } from 'react-native'
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
-import { bezierPoints } from './bezier-points'
 import { useDragToDismiss } from './drag-to-dismiss'
+import { bezierPoints } from './easing'
 import { useReturnFocus, type ViewRef } from './focus'
 import { ModalLayer } from './ModalLayer'
 import { useStyles, useTheme, type Theme } from './theme'
@@ -289,7 +289,8 @@ function useReveal({ value, duration, easing, ready, closing, onClosed }: {
   useEffect(() => {
     if (!open && !closing) return
     const animation = Animated.timing(progress, {
-      toValue: closing ? 0 : 1, duration, easing: Easing.bezier(...bezierPoints(easing)), useNativeDriver: Platform.OS !== 'web',
+      toValue: closing ? 0 : 1, duration, easing: Easing.bezier(...bezierPoints(easing)),
+      useNativeDriver: Platform.OS !== 'web',
       delay: !closing && value !== undefined ? COUPLED_DELAY_MS : 0
     })
     animation.start(({ finished }) => {

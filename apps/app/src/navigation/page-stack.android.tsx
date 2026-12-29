@@ -12,7 +12,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets'
 import { BackGestureView, type BackGestureEvent, type BackGestureViewProps } from '../../modules/back-gesture'
 import { useTheme } from '../design'
-import { bezierPoints } from '../design/bezier-points'
+import { bezierPoints } from '../design/easing'
 import { PageFocusContext, type PageFocus } from '../design/page-focus'
 
 /** How far a covered page stands to the left, as a part of the width, and how dark it gets. */
