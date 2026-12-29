@@ -161,6 +161,11 @@ batcher subscribes to the session store and sends changed items to the virtual l
 component requests a reset through `TranscriptHost` when a batch is missing. The WebView's
 navigation policy allows only its own document. [Design 0005 §5](design/0005-transcript.md#5-the-dom-boundary)
 
+A session page is never empty. While the session loads, and until the document calls
+`TranscriptHost.firstPaint`, placeholder rows cover the end of the transcript's column and then fade
+out. The transcript is mounted as soon as the session loads, empty or not, so an empty session's
+first message has a drawn document to land in.
+
 Reply text is drawn by streamdown with KaTeX math, whose fonts a PostCSS plugin writes into the
 stylesheet. The parse of a completed text part is kept, so a row the list drew before is not parsed
 again. Only `http:`, `https:` and `mailto:` URLs are links (`@xolo/data/links`): the DOM component,

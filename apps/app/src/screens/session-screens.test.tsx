@@ -24,12 +24,17 @@ const navigation = vi.hoisted(() => ({
   covered: false
 }))
 
-const bridge = vi.hoisted(() => ({ deliver: vi.fn<(feed: TranscriptFeed) => void>() }))
+const bridge = vi.hoisted(() => ({
+  deliver: vi.fn<(feed: TranscriptFeed) => void>(),
+  /** What the document calls once its first rows are on screen; a test says when. */
+  firstPaint: undefined as (() => Promise<void>) | undefined
+}))
 
 // The native screen tests exercise the feed sent to the WebView. The real DOM layout is
 // exercised in Electron, since React Native's test renderer cannot lay out HTML.
 vi.mock('../transcript/dom/transcript-dom', () => ({
-  default: function StubTranscript({ feed, requestReset }: TranscriptDomProps) {
+  default: function StubTranscript({ feed, requestReset, firstPaint }: TranscriptDomProps) {
+    bridge.firstPaint = firstPaint
     useEffect(() => { bridge.deliver(feed) }, [feed])
     const { items } = useFeed(feed, requestReset)
     return (
@@ -77,6 +82,7 @@ afterEach(async () => {
   await act(() => Dimensions.set(originalDimensions))
   navigation.sessionId = undefined
   navigation.covered = false
+  bridge.firstPaint = undefined
   vi.clearAllMocks()
 })
 
@@ -242,7 +248,7 @@ it('streams the reply, sends a message and shows a declined approval', async () 
   }))
   fake.answer('prompt.submit', () => ({ admission_id: 'a1' }))
   fake.answer('approval.respond', () => ({ status: 'resolved' }))
-  expect(screen.getByText('Loading session…')).toBeOnTheScreen()
+  expect(screen.getByLabelText('Loading session…')).toBeOnTheScreen()
   await act(() => fake.open())
   expect(await screen.findByText('Counting')).toBeOnTheScreen()
   expect(await screen.findByText('One.')).toBeOnTheScreen()
@@ -279,6 +285,83 @@ it('streams the reply, sends a message and shows a declined approval', async () 
   await fireEvent.changeText(screen.getByLabelText('Message'), 'Offline.')
   expect(button('Send')).toBeDisabled()
   expect(button('Send')).toHaveProp('accessibilityHint', 'Can’t reach Test host. Retrying in 1\u00A0s.')
+})
+
+const placeholder = () => screen.queryByLabelText('Loading session…')
+
+const oneMessage = () => ({
+  session_id: 'run-1', stored_session_id: 'stored-1', running: false,
+  messages: [{ role: 'assistant', text: 'One.' }]
+})
+
+async function mountSession(answer: () => unknown = oneMessage) {
+  const mounted = await mount(<SessionScreen host={testHost} sessionId="stored-1" onSignIn={vi.fn()} />)
+  const fake = mounted.platform.latest()
+  fake.answer('session.resume', answer)
+  return { ...mounted, fake }
+}
+
+it('keeps placeholders over the transcript until its first paint, and not after a reconnect', async () => {
+  const { fake } = await mountSession()
+  expect(placeholder()).toBeOnTheScreen()
+  await act(() => fake.open())
+  // Loaded, but the document has not drawn yet: the placeholders are still there, over it.
+  expect(await screen.findByText('One.')).toBeOnTheScreen()
+  expect(placeholder()).toBeOnTheScreen()
+
+  await act(() => bridge.firstPaint!())
+  await vi.waitFor(() => expect(placeholder()).toBeNull())
+
+  await act(() => fake.drop())
+  expect(placeholder()).toBeNull()
+  await act(() => fake.open())
+  expect(screen.getByText('One.')).toBeOnTheScreen()
+  expect(placeholder()).toBeNull()
+})
+
+it('takes the placeholders away for an empty session, and keeps them away when it fills', async () => {
+  const { fake } = await mountSession(() => ({
+    session_id: 'run-1', stored_session_id: 'stored-1', running: false, messages: []
+  }))
+  fake.answer('prompt.submit', () => ({ admission_id: 'a1' }))
+  await act(() => fake.open())
+  expect(await screen.findByText('No messages yet.')).toBeOnTheScreen()
+  await vi.waitFor(() => expect(placeholder()).toBeNull())
+
+  await fireEvent.changeText(screen.getByLabelText('Message'), 'First.')
+  await fireEvent.press(button('Send'))
+  expect(await screen.findByText('First.')).toBeOnTheScreen()
+  expect(screen.queryByText('No messages yet.')).toBeNull()
+  expect(placeholder()).toBeNull()
+})
+
+it('takes the placeholders away when the session fails to load, and shows them again on Retry', async () => {
+  const { fake } = await mountSession(() => { throw new Error('refused') })
+  await act(() => fake.open())
+  expect(await screen.findByText('Xolo could not load this session.')).toBeOnTheScreen()
+  await vi.waitFor(() => expect(placeholder()).toBeNull())
+
+  const answer = Promise.withResolvers<unknown>()
+  fake.answer('session.resume', () => answer.promise)
+  await fireEvent.press(button('Retry'))
+  expect(placeholder()).toBeOnTheScreen()
+})
+
+it('shows the transcript anyway when its first paint is never reported', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  try {
+    const { fake } = await mountSession()
+    await act(() => fake.open())
+    await flushPromises()
+    await act(() => { vi.advanceTimersByTime(2_999) })
+    expect(placeholder()).toBeOnTheScreen()
+    await act(() => { vi.advanceTimersByTime(1) })
+    // The fade's own frames.
+    await act(() => { vi.advanceTimersByTime(200) })
+    await vi.waitFor(() => expect(placeholder()).toBeNull())
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('waits a second before a first connection says it is connecting', async () => {

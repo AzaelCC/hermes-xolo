@@ -18,6 +18,8 @@ export type ViewerContent = unknown
 /** The only actions available to the transcript document (design 0005 §5.2). */
 export interface TranscriptHost {
   requestReset(): Promise<void>
+  /** The frame that drew the first rows is on screen, or there are none to draw. Sent once. */
+  firstPaint(): Promise<void>
   loadEarlier(): Promise<void>
   openLink(url: string): Promise<void>
   copy(text: string): Promise<void>
