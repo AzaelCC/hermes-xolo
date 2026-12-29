@@ -19,9 +19,11 @@ interface MessageSheetProps {
   onClosed(): void
   onCopy(message: Message): void
   onClose(): void
+  /** A finger caught the closing sheet and kept it. */
+  onReopen(message: Message): void
 }
 
-export function MessageSheet({ message, problem, spotlight, progress, onPanelPlaced, onClosed, onCopy, onClose }: MessageSheetProps) {
+export function MessageSheet({ message, problem, spotlight, progress, onPanelPlaced, onClosed, onCopy, onClose, onReopen }: MessageSheetProps) {
   // The sheet keeps its last message while it closes.
   const [last, setLast] = useState(message)
   if (message !== undefined && message !== last) setLast(message)
@@ -36,6 +38,7 @@ export function MessageSheet({ message, problem, spotlight, progress, onPanelPla
       progress={progress}
       onPanelPlaced={onPanelPlaced}
       onClosed={onClosed}
+      onReopen={() => onReopen(last)}
       items={[{ key: 'copy', label: 'Copy', icon: 'copy', onSelect: () => onCopy(last) }]}
       onClose={onClose}
     />

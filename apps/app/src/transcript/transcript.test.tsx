@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import { setStringAsync } from 'expo-clipboard'
+import * as Haptics from 'expo-haptics'
 import { Dimensions, Keyboard, Platform, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ViewRef } from '../design/focus'
@@ -18,9 +19,24 @@ vi.mock('./dom/transcript-dom', () => ({
   }
 }))
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn(async () => {}) }))
+vi.mock('expo-haptics', () => ({
+  performAndroidHapticsAsync: vi.fn(async () => {}),
+  impactAsync: vi.fn(async () => {}),
+  AndroidHaptics: { Long_Press: 'long-press' },
+  ImpactFeedbackStyle: { Medium: 'medium' }
+}))
+const drawings = vi.hoisted(() => ({ count: 0 }))
 vi.mock('react-native-svg', async () => {
   const svg = await import('react-native')
-  return { default: svg.View, Circle: () => null, Path: svg.View }
+  return {
+    default: (props: React.ComponentProps<typeof svg.View>) => {
+      // The scrim's drawing is the one as wide as the window; the glyphs are small.
+      if ((props as { width?: number }).width === 390) drawings.count++
+      return <svg.View {...props} />
+    },
+    Circle: () => null,
+    Path: svg.View
+  }
 })
 
 const originalPlatform = Platform.OS
@@ -46,15 +62,15 @@ const items: TranscriptItem[] = [
   }
 ]
 
-async function mount() {
-  Object.assign(Platform, { OS: 'ios' })
+async function mount(os: 'ios' | 'android' = 'ios') {
+  Object.assign(Platform, { OS: os })
   vi.useFakeTimers()
   const state = { transcript: { items } } as unknown as SessionState
   const session = { subscribe: () => () => {}, getState: () => state }
   await render(<ThemeProvider><Transcript session={session} connected /></ThemeProvider>)
   await act(async () => { await vi.advanceTimersByTimeAsync(100) })
-  const show = (id: unknown, box: unknown = null) =>
-    act(async () => { await dom.props!.showMessageActions(id as string, box as never) })
+  const show = (id: unknown, box: unknown = null, held?: boolean) =>
+    act(async () => { await dom.props!.showMessageActions(id as string, box as never, held) })
   /** Lays out the document's view and the sheet's layer, with the sheet's top at `top`. */
   const layOut = async (top: number) => {
     const event = { nativeEvent: { layout: { x: 0, y: top, width: 390, height: 300 } }, persist() {} }
@@ -116,7 +132,11 @@ it('raises the transcript and the hole together, only as far as clears the sheet
     expect(screen.queryByTestId('spotlight', hidden)).toBeNull()
   }
 
+  // Android draws the hole into a bitmap each time it renders: not as the sheet starts to leave.
+  const drawn = drawings.count
+  expect(drawn).toBeGreaterThan(0)
   await test.user.press(screen.getByRole('button', { name: 'Copy' }))
+  expect(drawings.count).toBe(drawn)
   // The transcript is the document's again once the sheet has left.
   await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
   expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull()
@@ -167,3 +187,21 @@ it.each([['an id the session does not hold', 'u:9'], ['something that is not an 
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull()
   }
 )
+
+it.each([
+  ['android', () => expect(Haptics.performAndroidHapticsAsync).toHaveBeenCalledExactlyOnceWith('long-press')],
+  ['ios', () => expect(Haptics.impactAsync).toHaveBeenCalledExactlyOnceWith('medium')]
+] as const)('gives %s’s long-press haptic for a long press, and none for a button', async (os, felt) => {
+  const test = await mount(os)
+  await test.show('u:1')
+  expect(Haptics.performAndroidHapticsAsync).not.toHaveBeenCalled()
+  expect(Haptics.impactAsync).not.toHaveBeenCalled()
+  await test.show('u:1', null, true)
+  felt()
+})
+
+it('gives no haptic for a press that opens nothing', async () => {
+  const test = await mount()
+  await test.show('u:9', null, true)
+  expect(Haptics.impactAsync).not.toHaveBeenCalled()
+})

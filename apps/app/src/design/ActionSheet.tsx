@@ -22,6 +22,8 @@ interface ActionSheetProps {
   progress?: Animated.Value
   /** A sheet with `progress` has left the screen. */
   onClosed?(): void
+  /** A finger caught a sheet with `progress` on its way out and kept it: show it again. */
+  onReopen?(): void
   /** Where the sheet's edges come to rest, so the caller can keep that thing clear of it. */
   onPanelPlaced?(top: number, bottom: number): void
   /** The title only says which thing this is, so it is small and quiet, with no line under it. */
@@ -35,7 +37,7 @@ interface ActionSheetProps {
  * Design 0004 §12.2's action sheet: a row's actions on a phone, as a bottom sheet; a dialog on a
  * tablet and on desktop. Choosing an item closes the sheet and runs the item.
  */
-export function ActionSheet({ visible, title, caption, reason, items, spotlight, progress, onPanelPlaced, onClosed, quietTitle, returnFocusTo, onClose }: ActionSheetProps) {
+export function ActionSheet({ visible, title, caption, reason, items, spotlight, progress, onPanelPlaced, onClosed, onReopen, quietTitle, returnFocusTo, onClose }: ActionSheetProps) {
   const styles = useStyles(makeStyles)
   const { fontScale } = useTheme()
   const titleId = useId()
@@ -51,6 +53,7 @@ export function ActionSheet({ visible, title, caption, reason, items, spotlight,
       progress={progress}
       onPanelPlaced={onPanelPlaced}
       onClosed={onClosed}
+      onReopen={onReopen}
     >
       <View style={[styles.header, quietTitle && styles.quietHeader]}>
         <Text nativeID={titleId} accessibilityRole="header" numberOfLines={fontScale > largeText ? 3 : 1} style={quietTitle ? styles.quietTitle : styles.title}>{title}</Text>
