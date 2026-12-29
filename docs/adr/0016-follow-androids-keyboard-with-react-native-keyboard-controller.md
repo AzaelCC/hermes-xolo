@@ -1,6 +1,6 @@
 # ADR 0016: Follow Android's keyboard with react-native-keyboard-controller, without resizing the transcript
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 
 ## Context
