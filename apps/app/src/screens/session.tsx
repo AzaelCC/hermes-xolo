@@ -7,6 +7,7 @@ import {
   Button, Composer, ConnectionBar, EmptyState, FadeAway, Notice, PlaceholderRows, Screen, useStyles,
   type Theme
 } from '../design'
+import { KeyboardInset, KeyboardLifted } from '../design/keyboard'
 import { connectionBarUsesClock } from '../state/connection-bar'
 import { useStores } from '../state/provider'
 import { Transcript } from '../transcript/transcript'
@@ -129,26 +130,29 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
         )}
         {(empty || status === 'failed') && (
           <View style={styles.cover}>
-            <View style={styles.state}>
-              {empty && <EmptyState message="No messages yet." />}
-              {status === 'failed' && (
-                <>
-                  <Notice>Xolo could not load this session.</Notice>
-                  <Button
-                    title="Retry"
-                    disabled={reason !== undefined}
-                    reason={reason}
-                    onPress={() => session.reload()}
-                  />
-                </>
-              )}
-            </View>
+            {/* Padded, not lifted, so the centred note stays centred in what is left. */}
+            <KeyboardInset>
+              <View style={styles.state}>
+                {empty && <EmptyState message="No messages yet." />}
+                {status === 'failed' && (
+                  <>
+                    <Notice>Xolo could not load this session.</Notice>
+                    <Button
+                      title="Retry"
+                      disabled={reason !== undefined}
+                      reason={reason}
+                      onPress={() => session.reload()}
+                    />
+                  </>
+                )}
+              </View>
+            </KeyboardInset>
           </View>
         )}
         <FadeAway shown={waiting} style={styles.cover}>
-          <View style={styles.state}>
+          <KeyboardLifted style={styles.state}>
             <PlaceholderRows label="Loading session…" />
-          </View>
+          </KeyboardLifted>
         </FadeAway>
       </View>
     </Screen>
@@ -157,8 +161,9 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
-  // Opaque: the transcript draws underneath, unseen until this leaves.
-  cover: { ...StyleSheet.absoluteFill, backgroundColor: t.colors.canvas },
+  // Opaque: the transcript draws underneath, unseen until this leaves. What it holds rides up with
+  // the keyboard, and is cut off under the header.
+  cover: { ...StyleSheet.absoluteFill, overflow: 'hidden', backgroundColor: t.colors.canvas },
   state: {
     flex: 1, width: '100%', maxWidth: t.layout.readingWidth + 2 * t.space.transcriptGutter,
     alignSelf: 'center', justifyContent: 'flex-end', paddingHorizontal: t.space.transcriptGutter,

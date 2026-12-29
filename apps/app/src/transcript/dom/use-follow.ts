@@ -139,6 +139,9 @@ export function useFollow(
     animate: onSettled => list.scrollToEnd({ behavior: 'smooth', onSettled: () => apply(onSettled) })
   })), [apply, follower, list])
 
+  // Undefined while a finger or an animated jump still moves the view.
+  const following = useCallback(() => follower.moving ? undefined : follower.following, [follower])
+
   const touched = useCallback((event: { touches: { length: number } }) => {
     apply(view => follower.touch(event.touches.length > 0, view))
   }, [apply, follower])
@@ -146,6 +149,7 @@ export function useFollow(
   return {
     away,
     jump,
+    following,
     interrupt: follower.interrupt,
     handlers: {
       onScroll: () => apply(view => { if (follower.scrolled(view)) onMoved?.() }),
