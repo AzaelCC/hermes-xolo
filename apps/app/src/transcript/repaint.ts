@@ -414,6 +414,8 @@ function withInflightTurn(
     const resumed: TurnItem = { ...base, state: 'running' }
     turn = withInflightText(resumed, assistant, open, true)
     guessed = turn.parts !== resumed.parts
+    // Text the host streamed since is newer than the status this device last heard (§6.11).
+    if (guessed) delete turn.status
     // After a reconnect the clock is the host's (§6.11).
     if (snapshot.turnStartedAt !== undefined) turn = { ...turn, startedAt: snapshot.turnStartedAt }
   }

@@ -32,7 +32,7 @@ export interface TurnItem {
   endedAt?: number
   /** When the host stored its last reply row, epoch ms: the time of a turn not seen running. */
   at?: number
-  /** The latest status.update while running (R34). */
+  /** The latest status.update while running, until a newer step or part (design 0005 §6.11). */
   status?: { kind: string; text: string }
   /** Set when state is 'failed' (R35). */
   error?: TurnError

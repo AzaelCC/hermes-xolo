@@ -8,8 +8,8 @@ export function runningTurn(items: readonly TranscriptItem[]): TurnItem | undefi
 }
 
 /**
- * The host's latest status, else the running row's line (the latest of several), else what the
- * arriving part is, else "Working".
+ * The host's status, which the model holds only while nothing newer has happened, else the running
+ * row's line (the latest of several), else what the arriving part is, else "Working".
  */
 export function activityLabel(turn: TurnItem): string {
   const status = turn.status?.text.trim()
