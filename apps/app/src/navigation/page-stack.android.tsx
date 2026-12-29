@@ -232,8 +232,10 @@ function PageView({
       // The finger wins: whatever was moving stops where it is.
       cancelAnimation(position)
       opacity.value = 1
-      startX.value = event.x
       base.value = position.value
+      // From the left edge, a page at rest takes the finger's own place, so that its edge is under
+      // the finger. Anywhere else it moves by what the finger does, and does not jump.
+      startX.value = event.edge === 'left' && base.value === 0 ? 0 : event.x
     } else if (event.phase === 'progress') {
       if (startX.value < 0) return
       const travelled = event.edge === 'right' ? startX.value - event.x : event.x - startX.value

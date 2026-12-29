@@ -296,7 +296,8 @@ it('moves the page with the finger, from either edge, and goes on when the syste
   await go('/form')
 
   await swipe('start', 10)
-  await swipe('progress', 110)
+  await swipe('progress', 100)
+  // The page's edge is where the finger is, not 10 dp short of it.
   expect(position(1).value).toBe(0.25)
   await swipe('commit')
 
