@@ -6,14 +6,16 @@ import { checkedRoom, placeAboveKeyboard, type Covered, type KeyboardRoom } from
 /** Ties the transcript to the keyboard's cover: see keyboard-room.ts for what moves and why. */
 export function useKeyboardRoom() {
   const keyboard = useKeyboardCover()
-  // Until the document has said otherwise, it opens at its end.
-  const [room, setRoom] = useState<KeyboardRoom>({ slack: 0, following: true, covered: 0 })
+  const [room, setRoom] = useState<KeyboardRoom>()
   const [covered, setCovered] = useState<Covered>({ top: 0, bottom: 0 })
   const rest = useSharedValue(0)
   const height = keyboard?.height ?? 0
   const moving = keyboard?.moving ?? false
 
-  const placed = placeAboveKeyboard({ height, moving }, room, covered)
+  // Nothing is decided before the document has spoken: a session can open under a keyboard that is
+  // already up, and a guess would raise a short conversation out of sight for good. Until then it is
+  // placed as at the end of a long one.
+  const placed = room ? placeAboveKeyboard({ height, moving }, room, covered) : { covered, rest: undefined }
   if (placed.covered.top !== covered.top || placed.covered.bottom !== covered.bottom) {
     setCovered(placed.covered)
   }

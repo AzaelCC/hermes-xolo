@@ -453,6 +453,7 @@ bridge:
 ```ts
 export interface TranscriptHost {
   requestReset(): Promise<void>
+  firstPaint(): Promise<void>                                      // the first rows are on screen
   loadEarlier(): Promise<void>                                     // design 0004 pages history in
   openLink(url: string): Promise<void>                             // §6.6
   copy(text: string): Promise<void>
@@ -477,6 +478,11 @@ export type ActionResult =
   | { ok: false; message: string }
   | { ok: false; confirmTurns: number }   // a deep cut: the user must confirm this many turns (§7.3)
 ```
+
+The document calls `firstPaint` once, after the frame that drew its first rows, or when the session
+it was given has none. Until then the session screen covers it with placeholder rows (design 0003
+§4.8, Loading), which fade out in `fast`. The screen stops waiting after 3 s, so a document that
+never calls cannot hide the session.
 
 Each callback validates its arguments on the native side as if they came from an untrusted page:
 the WebView runs agent-written Markdown (§12).

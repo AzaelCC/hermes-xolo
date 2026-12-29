@@ -25,6 +25,8 @@ interface TranscriptProps {
     getState(): SessionState
   }
   connected: boolean
+  /** The document's first rows are on screen: what stood in for them can leave. */
+  onFirstPaint(): void
 }
 
 const noop = async () => {}
@@ -45,7 +47,9 @@ const hostActions = {
   retry: async () => ({ ok: false, message: 'Retry is unavailable.' }),
   edit: async () => ({ ok: false, message: 'Editing is unavailable.' }),
   announce
-} satisfies Omit<TranscriptHost, 'requestReset' | 'showMessageActions' | 'messageLifted' | 'keyboardRoom'>
+} satisfies Omit<
+  TranscriptHost, 'requestReset' | 'firstPaint' | 'showMessageActions' | 'messageLifted' | 'keyboardRoom'
+>
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
@@ -59,7 +63,7 @@ const dom: DOMProps = {
   style: styles.fill
 }
 
-export const Transcript = memo(function SessionTranscript({ session, connected }: TranscriptProps) {
+export const Transcript = memo(function SessionTranscript({ session, connected, onFirstPaint }: TranscriptProps) {
   const theme = useTheme()
   const native = Platform.OS !== 'web'
   // Android WebView applies the system text scale through textZoom. WKWebView needs the root size.
@@ -70,6 +74,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
   const [feed, setFeed] = useState<TranscriptFeed>()
   const reset = useRef<() => void>(null)
   const requestReset = useCallback(async () => { reset.current?.() }, [])
+  const firstPaint = useCallback(async () => { onFirstPaint() }, [onFirstPaint])
   const [sheet, setSheet] = useState<{ message: Message; problem?: string }>()
   const messageOf = useCallback((id: unknown): Message | undefined => {
     const item = session.getState().transcript.items.find(candidate => candidate.id === id)
@@ -130,6 +135,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
       native={native}
       connected={connected}
       requestReset={requestReset}
+      firstPaint={firstPaint}
       showMessageActions={showMessageActions}
       lifted={liftedId}
       messageLifted={messageLifted}
@@ -138,8 +144,8 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
       {...hostActions}
       dom={dom}
     />
-  ), [feed, vars, theme.scheme, native, connected, requestReset, showMessageActions, liftedId, messageLifted,
-    keyboardRoom, covered])
+  ), [feed, vars, theme.scheme, native, connected, requestReset, firstPaint, showMessageActions, liftedId,
+    messageLifted, keyboardRoom, covered])
 
   if (feed === undefined) return null
   return (
