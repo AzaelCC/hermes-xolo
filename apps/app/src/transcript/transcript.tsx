@@ -155,7 +155,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
         problem={sheet?.problem}
         onCopy={copyMessage}
         onClose={() => setSheet(undefined)}
-        onReopen={message => setSheet({ message })}
+        onReopen={(message, problem) => setSheet({ message, ...(problem !== undefined && { problem }) })}
       />
     </>
   )

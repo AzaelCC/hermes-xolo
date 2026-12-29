@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import { setStringAsync } from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
-import { Dimensions, Keyboard, Platform, View } from 'react-native'
+import { Animated, Dimensions, Keyboard, Platform, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ViewRef } from '../design/focus'
 import { ThemeProvider } from '../design/theme'
@@ -163,6 +163,40 @@ it('brings the sheet back and says so when the copy fails', async () => {
   await test.show('u:1')
   await test.user.press(screen.getByRole('button', { name: 'Copy' }))
   expect(screen.getByText('Copy failed. Try again.')).toBeOnTheScreen()
+})
+
+it('keeps saying the copy failed when a finger catches the sheet on its way out', async () => {
+  vi.mocked(setStringAsync).mockRejectedValueOnce(new Error('no clipboard'))
+  measureAs(600)
+  // Narrow, so that it is a sheet with a grabber and not a dialog.
+  const window = Dimensions.get('window')
+  Dimensions.set({ window: { ...window, width: 390 }, screen: { ...window, width: 390 } })
+  const test = await mount()
+  await test.show('u:1')
+  await test.layOut(500)
+  await test.user.press(screen.getByRole('button', { name: 'Copy' }))
+  await test.layOut(500)
+  // A way out that does not end by itself, so that there is something to catch.
+  vi.spyOn(Animated, 'timing').mockReturnValue({ start: () => {}, stop: () => {}, reset: () => {} } as Animated.CompositeAnimation)
+  await fireEvent(screen.getByRole('header', { name: 'Your message' }), 'accessibilityEscape')
+  const [handle] = screen.container.queryAll(node => node.props.onResponderMove !== undefined)
+  const touch = {
+    touchHistory: {
+      indexOfSingleActiveTouch: 0, mostRecentTimeStamp: 1, numberActiveTouches: 1,
+      touchBank: [{
+        touchActive: true, identifier: 0, startPageX: 100, startPageY: 500, startTimeStamp: 0,
+        currentPageX: 100, currentPageY: 500, currentTimeStamp: 1,
+        previousPageX: 100, previousPageY: 500, previousTimeStamp: 0
+      }]
+    },
+    nativeEvent: { touches: [] },
+    persist() {}
+  }
+  await fireEvent(handle!, 'responderGrant', touch)
+  await fireEvent(handle!, 'responderRelease', touch)
+
+  expect(screen.getByText('Copy failed. Try again.')).toBeOnTheScreen()
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeOnTheScreen()
 })
 
 it.each([['an id the session does not hold', 'u:9'], ['something that is not an id', { id: 'u:1' }]])(

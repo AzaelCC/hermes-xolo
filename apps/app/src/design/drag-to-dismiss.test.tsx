@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
-import { AccessibilityInfo, Animated, Dimensions, Platform, useColorScheme, View } from 'react-native'
+import { AccessibilityInfo, Animated, Dimensions, Platform, Text, useColorScheme, View } from 'react-native'
 import type { TestInstance } from 'test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ViewRef } from './focus'
 import { ActionSheet } from './index'
+import { Overlay } from './Overlay'
 import { dismissDistance, dismissVelocity, shouldDismiss } from './drag-to-dismiss'
 import { asPlatform, panelOf, styleOf } from './overlay-test-support'
 import { ThemeProvider } from './theme'
@@ -210,3 +211,23 @@ it.each([['ios', expect.any(String) as unknown], ['android', undefined]] as cons
     expect(styleOf(panelOf(heading())).boxShadow).toEqual(shadow)
   }
 )
+
+it('takes no presses on a closing sheet’s footer either', async () => {
+  asPlatform('ios')
+  Dimensions.set({ window: { ...originalWindow, width: 390, height: 844 }, screen: { ...originalScreen, width: 390, height: 844 } })
+  recordTiming()
+  const progress = new Animated.Value(0)
+  const element = (visible: boolean) => (
+    <ThemeProvider>
+      <Overlay visible={visible} presentation="sheet" progress={progress} onRequestClose={() => {}} footer={<Text>Below</Text>}>
+        <Text>Above</Text>
+      </Overlay>
+    </ThemeProvider>
+  )
+  const view = await render(element(true))
+  await view.rerender(element(false))
+
+  let node: TestInstance | null = screen.getByText('Below')
+  while (node && node.props.pointerEvents === undefined) node = node.parent
+  expect(node?.props.pointerEvents).toBe('none')
+})

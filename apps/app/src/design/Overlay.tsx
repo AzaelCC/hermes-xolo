@@ -181,7 +181,7 @@ function Surface({
         {/* Leaving, its actions take no more presses: one would run twice. The grabber still does. */}
         <View pointerEvents={closing ? 'none' : 'auto'}>{children}</View>
       </ScrollView>
-      {footer}
+      {footer ? <View pointerEvents={closing ? 'none' : 'auto'}>{footer}</View> : null}
     </Animated.View>
   )
 
