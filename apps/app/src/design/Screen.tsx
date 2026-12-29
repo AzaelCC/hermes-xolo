@@ -2,10 +2,11 @@ import {
   useRef, useState, type ComponentRef, type PropsWithChildren, type ReactElement, type ReactNode
 } from 'react'
 import {
-  FlatList, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View
+  FlatList, Platform, RefreshControl, ScrollView, StyleSheet, Text, View
 } from 'react-native'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
+import { KeyboardDock, KeyboardInset } from './keyboard'
 import { useStyles, useTheme, type Theme } from './theme'
 import { useLastVisible } from './use-last-visible'
 import { useRefreshShortcut } from './useRefreshShortcut'
@@ -59,7 +60,7 @@ export function Screen<Item = never>({
   const desktopRefresh = theme.desktop && bar ? refresh : undefined
   const root = useRef<ComponentRef<typeof View>>(null)
   // The keyboard reports window coordinates and KeyboardAvoidingView lays out in its parent's, so
-  // it needs to know how far down the window the screen starts.
+  // on iOS it needs to know how far down the window the screen starts.
   const [top, setTop] = useState(0)
 
   useRefreshShortcut(desktopRefresh)
@@ -139,10 +140,13 @@ export function Screen<Item = never>({
         </View>
       )}
       {footer ? (
-        <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} style={styles.content}>
-          {body}
-          {footer}
-        </KeyboardAvoidingView>
+        <KeyboardDock
+          top={top}
+          style={styles.content}
+          body={scroll || list ? <KeyboardInset>{body}</KeyboardInset> : body}
+          footerStyle={surface === 'subtle' ? styles.subtle : styles.footer}
+          footer={footer}
+        />
       ) : body}
     </View>
   )
@@ -151,6 +155,7 @@ export function Screen<Item = never>({
 const makeStyles = (t: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: t.colors.canvas },
   subtle: { backgroundColor: t.colors.surfaceSubtle },
+  footer: { backgroundColor: t.colors.canvas },
   bar: {
     flexDirection: 'row', alignItems: 'center', gap: t.space.xs, minHeight: 56,
     padding: t.space.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.colors.borderSubtle

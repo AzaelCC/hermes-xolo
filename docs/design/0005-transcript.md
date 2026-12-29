@@ -462,6 +462,7 @@ export interface TranscriptHost {
   openViewer(view: ViewerContent): Promise<void>                   // §6.5, §6.4
   showMessageActions(itemId: ItemId, box: MessageBox | null): Promise<void> // touch: the sheet (§7.1)
   messageLifted(itemId: ItemId, box: MessageBox | null): Promise<void> // where it is now (§7.1)
+  keyboardRoom(room: KeyboardRoom): Promise<void>                  // Android's keyboard (ADR 0016)
   retry(turnId: ItemId): Promise<ActionResult>                     // §7.2
   edit(userItemId: ItemId, text: string): Promise<ActionResult>
   announce(text: string): Promise<void>                            // R5 on mobile (§10)

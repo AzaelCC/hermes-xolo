@@ -20,3 +20,4 @@ that supersedes the old one. Start from [TEMPLATE.md](TEMPLATE.md). Add a line h
 | [0013](0013-keep-offline-transcripts-in-a-cache-store-of-their-own.md) | Keep offline transcripts in a cache store of their own | Accepted |
 | [0014](0014-carry-rest-refusal-codes-on-hermes-errors.md) | Carry identifier-shaped REST refusal codes on Hermes errors | Accepted |
 | [0015](0015-draw-androids-page-stack-and-drive-touch-motion-with-reanimated.md) | Draw Android's page stack ourselves, and drive motion that follows a touch with Reanimated | Accepted |
+| [0016](0016-follow-androids-keyboard-with-react-native-keyboard-controller.md) | Follow Android's keyboard with react-native-keyboard-controller, without resizing the transcript | Accepted |

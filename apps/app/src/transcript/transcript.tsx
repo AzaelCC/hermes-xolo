@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import type { DOMProps } from 'expo/dom'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native'
+import Reanimated from 'react-native-reanimated'
 import { useTheme } from '../design'
 import { cssVariables } from '../design/css-variables'
 import type { SessionState } from '../state/session'
@@ -15,6 +16,7 @@ import type { ItemId } from './model'
 import { hideKeyboard } from './hide-keyboard'
 import type { MessageBox } from './lift'
 import { longPressHaptic } from './long-press-haptic'
+import { useKeyboardRoom } from './use-keyboard-room'
 import { openLink } from './open-link'
 import { useMessageLift } from './use-message-lift'
 
@@ -47,7 +49,7 @@ const hostActions = {
   edit: async () => ({ ok: false, message: 'Editing is unavailable.' }),
   announce
 } satisfies Omit<
-  TranscriptHost, 'requestReset' | 'firstPaint' | 'showMessageActions' | 'messageLifted'
+  TranscriptHost, 'requestReset' | 'firstPaint' | 'showMessageActions' | 'messageLifted' | 'keyboardRoom'
 >
 
 const styles = StyleSheet.create({
@@ -87,12 +89,13 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
   }, [messageOf])
   const lifted = useMessageLift(sheet?.message)
   const { place } = lifted
+  const keyboard = useKeyboardRoom()
   // The id comes from the WebView: it opens a sheet only for a message the session holds.
   const showMessageActions = useCallback(async (id: ItemId, box: MessageBox | null, held?: boolean) => {
     if (messageOf(id) === undefined) return
     // At once, before anything that the sheet has to wait for.
     if (held === true) longPressHaptic()
-    // The keyboard leaving resizes the transcript, which would move the message under the sheet:
+    // The keyboard leaving resizes or moves the transcript, and with it the message under the sheet:
     // it goes first, and the document then says where the message has come to rest.
     const typing = Keyboard.isVisible()
     if (typing) await hideKeyboard()
@@ -124,27 +127,39 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
     }
   }, [session])
 
+  // The keyboard starting to move renders this component: the document must not be sent again then.
+  const { covered, keyboardRoom } = keyboard
+  const { lifted: liftedId, messageLifted } = lifted
+  const document = useMemo(() => feed && (
+    <TranscriptDom
+      feed={feed}
+      vars={vars}
+      scheme={theme.scheme}
+      native={native}
+      connected={connected}
+      requestReset={requestReset}
+      firstPaint={firstPaint}
+      showMessageActions={showMessageActions}
+      lifted={liftedId}
+      messageLifted={messageLifted}
+      keyboardRoom={keyboardRoom}
+      {...(covered && { covered })}
+      {...hostActions}
+      dom={dom}
+    />
+  ), [feed, vars, theme.scheme, native, connected, requestReset, firstPaint, showMessageActions, liftedId,
+    messageLifted, keyboardRoom, covered])
+
   if (feed === undefined) return null
   return (
     <>
       {/* Measured, to place the sheet's hole over the message the document draws. */}
       <View ref={lifted.view} collapsable={false} onLayout={lifted.measure} style={styles.clip}>
-        <Animated.View style={lifted.style}>
-          <TranscriptDom
-            feed={feed}
-            vars={vars}
-            scheme={theme.scheme}
-            native={native}
-            connected={connected}
-            requestReset={requestReset}
-            firstPaint={firstPaint}
-            showMessageActions={showMessageActions}
-            lifted={lifted.lifted}
-            messageLifted={lifted.messageLifted}
-            {...hostActions}
-            dom={dom}
-          />
-        </Animated.View>
+        <Reanimated.View style={keyboard.style ?? styles.fill}>
+          <Animated.View style={lifted.style}>
+            {document}
+          </Animated.View>
+        </Reanimated.View>
       </View>
       <MessageSheet
         message={sheet?.message}
