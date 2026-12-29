@@ -110,6 +110,12 @@ with arrow keys, Home, End, Space, Enter and Escape. What an item does is the sc
 component closes and calls `onSelect`
 ([design 0003 §6.8](design/0003-design-language.md#68-sheet-dialog-and-menu)).
 
+A sheet crosses the screen in `travel` and fades under reduce motion. A finger on its grabber stops
+it where it is, on the way in or out; let go without throwing it away, it goes on to its place, and
+a closing one comes back if its owner passes `onReopen`. On Android a sheet casts no shadow,
+which would be drawn again on every frame it moves; and the scrim around a lit message is that view's
+outline, not an SVG, which Android draws into a bitmap the size of the window.
+
 `apps/app/src/demo/` is an in-memory demo host, off unless `EXPO_PUBLIC_XOLO_DEMO=1` is set at
 bundle time and reached only from `app/_layout.tsx`. It gives one signed-in host ("Studio Mac"),
 120 stored sessions and 8 archived ones, a scripted turn and file fixtures, answering in Hermes
@@ -249,7 +255,9 @@ component, a row under the message shows on hover or focus and keeps its place w
 module's action sheet. The message stays the one the WebView draws. The document only reports where
 it is, with the call and then through `host.messageLifted`, and the sheet's scrim leaves a hole
 there. Where the sheet would cover it, the native side raises the transcript's view and the hole by
-the same animated value as the sheet's own slide, out and back. The document is never scrolled, and
+the same animated value as the sheet's own slide, out and back (at once under reduce motion). A long
+press also asks for the system's long-press haptic (`expo-haptics`): the press is the document's own,
+so the WebView gives none. The document is never scrolled, and
 output is not followed while the sheet is open. Where nothing hovers, bubble and
 reply text is not selectable, so the hold cannot also select it; code and tool output stay selectable
 ([design 0005 §7.1](design/0005-transcript.md#71-where-they-are)).

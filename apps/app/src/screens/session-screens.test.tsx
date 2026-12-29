@@ -51,6 +51,7 @@ vi.mock('../transcript/dom/transcript-dom', () => ({
 }))
 
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
+vi.mock('expo-haptics', () => ({}))
 
 vi.mock('expo-router', () => ({
   Stack: () => (

@@ -284,7 +284,9 @@ apart.
 ### 4.7 Elevation
 
 Flat by default. `overlay` (`0 4px 12px` at 10%, `0 16px 40px` at 14%, black) only for sheets,
-dialogs and menus. The composer and cards are separated by tone and a hairline, not a shadow.
+dialogs and menus. The composer and cards are separated by tone and a hairline, not a shadow. A
+bottom sheet on Android casts none, and its scrim sets it apart: drawn again on every frame the sheet
+moves, a shadow misses §4.8's frame check.
 
 ### 4.8 Motion
 

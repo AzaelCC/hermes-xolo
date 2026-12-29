@@ -15,6 +15,7 @@ import { MessageSheet } from './message-sheet'
 import type { ItemId } from './model'
 import { hideKeyboard } from './hide-keyboard'
 import type { MessageBox } from './lift'
+import { longPressHaptic } from './long-press-haptic'
 import { useKeyboardRoom } from './use-keyboard-room'
 import { openLink } from './open-link'
 import { useMessageLift } from './use-message-lift'
@@ -90,8 +91,10 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
   const { place } = lifted
   const keyboard = useKeyboardRoom()
   // The id comes from the WebView: it opens a sheet only for a message the session holds.
-  const showMessageActions = useCallback(async (id: ItemId, box: MessageBox | null) => {
+  const showMessageActions = useCallback(async (id: ItemId, box: MessageBox | null, held?: boolean) => {
     if (messageOf(id) === undefined) return
+    // At once, before anything that the sheet has to wait for.
+    if (held === true) longPressHaptic()
     // The keyboard leaving resizes or moves the transcript, and with it the message under the sheet:
     // it goes first, and the document then says where the message has come to rest.
     const typing = Keyboard.isVisible()
@@ -167,6 +170,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
         problem={sheet?.problem}
         onCopy={copyMessage}
         onClose={() => setSheet(undefined)}
+        onReopen={(message, problem) => setSheet({ message, ...(problem !== undefined && { problem }) })}
       />
     </>
   )

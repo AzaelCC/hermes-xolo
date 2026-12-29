@@ -99,10 +99,16 @@ export function useMessageLift(message: Message | undefined) {
       }
     : box === null || (box !== undefined && rise !== undefined) ? undefined : null
 
+  // Under reduce motion the transcript takes its place at once, both ways, while the scrim fades.
+  const { reduceMotion } = theme
   const style = useMemo(() => ({
     flex: 1, minHeight: 0,
-    transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, -travel] }) }]
-  }), [progress, travel])
+    transform: [{
+      translateY: progress.interpolate(reduceMotion
+        ? { inputRange: [0, 0.01, 1], outputRange: [0, -travel, -travel] }
+        : { inputRange: [0, 1], outputRange: [0, -travel] })
+    }]
+  }), [progress, travel, reduceMotion])
 
   return {
     view, measure, style, progress, spotlight, placePanel, place, release, messageLifted,

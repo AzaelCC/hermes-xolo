@@ -53,11 +53,12 @@ export default function TranscriptDom({
   const hover = useHover()
   const scroller = useRef<HTMLDivElement>(null)
   const show = useCallback(
-    (itemId: string) => showMessageActions(itemId, messageBox(scroller.current, itemId)),
+    (itemId: string, held = false) => showMessageActions(itemId, messageBox(scroller.current, itemId), held),
     [showMessageActions]
   )
+  const hold = useCallback((itemId: string) => show(itemId, true), [show])
   const actions = useMemo(() => ({ hover, showMessageActions: show }), [hover, show])
-  const longPress = useLongPress(show)
+  const longPress = useLongPress(hold)
   const [cache] = useState(createReplyCache)
   const reply = useMemo(() => ({ cache, openLink }), [cache, openLink])
   const { items: receivedItems, seq } = useFeed(feed, requestReset)

@@ -27,8 +27,11 @@ export interface TranscriptHost {
   loadHostFile(ref: HostFileRef): Promise<HostFileResult>
   handOffFile(ref: HostFileRef, mode: 'open' | 'save'): Promise<void>
   openViewer(view: ViewerContent): Promise<void>
-  /** `box` is where the message shows, from the transcript's top left. */
-  showMessageActions(itemId: ItemId, box: MessageBox | null): Promise<void>
+  /**
+   * `box` is where the message shows, from the transcript's top left. `held` says a long press asked,
+   * not a button.
+   */
+  showMessageActions(itemId: ItemId, box: MessageBox | null, held?: boolean): Promise<void>
   /** Where the message being lifted shows now; null if it does not. */
   messageLifted(itemId: ItemId, box: MessageBox | null): Promise<void>
   /** What a keyboard over the transcript would find there, where its view is not resized. */

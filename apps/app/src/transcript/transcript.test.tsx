@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import { setStringAsync } from 'expo-clipboard'
-import { Dimensions, Keyboard, Platform, View } from 'react-native'
+import * as Haptics from 'expo-haptics'
+import { Animated, Dimensions, Keyboard, Platform, View } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ViewRef } from '../design/focus'
 import { ThemeProvider } from '../design/theme'
@@ -18,6 +19,12 @@ vi.mock('./dom/transcript-dom', () => ({
   }
 }))
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn(async () => {}) }))
+vi.mock('expo-haptics', () => ({
+  performAndroidHapticsAsync: vi.fn(async () => {}),
+  impactAsync: vi.fn(async () => {}),
+  AndroidHaptics: { Long_Press: 'long-press' },
+  ImpactFeedbackStyle: { Medium: 'medium' }
+}))
 vi.mock('react-native-svg', async () => {
   const svg = await import('react-native')
   return { default: svg.View, Circle: () => null, Path: svg.View }
@@ -46,15 +53,15 @@ const items: TranscriptItem[] = [
   }
 ]
 
-async function mount() {
-  Object.assign(Platform, { OS: 'ios' })
+async function mount(os: 'ios' | 'android' = 'ios') {
+  Object.assign(Platform, { OS: os })
   vi.useFakeTimers()
   const state = { transcript: { items } } as unknown as SessionState
   const session = { subscribe: () => () => {}, getState: () => state }
   await render(<ThemeProvider><Transcript session={session} connected onFirstPaint={() => {}} /></ThemeProvider>)
   await act(async () => { await vi.advanceTimersByTimeAsync(100) })
-  const show = (id: unknown, box: unknown = null) =>
-    act(async () => { await dom.props!.showMessageActions(id as string, box as never) })
+  const show = (id: unknown, box: unknown = null, held?: boolean) =>
+    act(async () => { await dom.props!.showMessageActions(id as string, box as never, held) })
   /** Lays out the document's view and the sheet's layer, with the sheet's top at `top`. */
   const layOut = async (top: number) => {
     const event = { nativeEvent: { layout: { x: 0, y: top, width: 390, height: 300 } }, persist() {} }
@@ -98,15 +105,13 @@ it('raises the transcript and the hole together, only as far as clears the sheet
   expect(screen.queryByText(/passed/)).toBeNull()
 
   await test.layOut(500)
-  expect(screen.getByTestId('spotlight-travel', hidden)).toHaveStyle({ top: -52 })
-  // Drawn from 52 above, so 450 in the window is where it rests.
-  expect(screen.getByTestId('spotlight', hidden)).toHaveStyle({ left: 8, top: 450, width: 300, height: 90 })
+  // The message's 450, less the 52 it rises.
+  expect(screen.getByTestId('spotlight', hidden)).toHaveStyle({ left: 8, top: 398, width: 300, height: 90 })
 
   // A reply that grows is lit as it grows, and stays where it is.
   await act(async () => {
     await dom.props!.messageLifted('u:1/turn/0', { x: 8, y: 450, width: 300, height: 140, view: 600 })
   })
-  expect(screen.getByTestId('spotlight-travel', hidden)).toHaveStyle({ top: -52 })
   expect(screen.getByTestId('spotlight', hidden)).toHaveStyle({ height: 90 })
 
   // What the WebView says is checked, and a report about another message is not this one's.
@@ -160,6 +165,40 @@ it('brings the sheet back and says so when the copy fails', async () => {
   expect(screen.getByText('Copy failed. Try again.')).toBeOnTheScreen()
 })
 
+it('keeps saying the copy failed when a finger catches the sheet on its way out', async () => {
+  vi.mocked(setStringAsync).mockRejectedValueOnce(new Error('no clipboard'))
+  measureAs(600)
+  // Narrow, so that it is a sheet with a grabber and not a dialog.
+  const window = Dimensions.get('window')
+  Dimensions.set({ window: { ...window, width: 390 }, screen: { ...window, width: 390 } })
+  const test = await mount()
+  await test.show('u:1')
+  await test.layOut(500)
+  await test.user.press(screen.getByRole('button', { name: 'Copy' }))
+  await test.layOut(500)
+  // A way out that does not end by itself, so that there is something to catch.
+  vi.spyOn(Animated, 'timing').mockReturnValue({ start: () => {}, stop: () => {}, reset: () => {} } as Animated.CompositeAnimation)
+  await fireEvent(screen.getByRole('header', { name: 'Your message' }), 'accessibilityEscape')
+  const [handle] = screen.container.queryAll(node => node.props.onResponderMove !== undefined)
+  const touch = {
+    touchHistory: {
+      indexOfSingleActiveTouch: 0, mostRecentTimeStamp: 1, numberActiveTouches: 1,
+      touchBank: [{
+        touchActive: true, identifier: 0, startPageX: 100, startPageY: 500, startTimeStamp: 0,
+        currentPageX: 100, currentPageY: 500, currentTimeStamp: 1,
+        previousPageX: 100, previousPageY: 500, previousTimeStamp: 0
+      }]
+    },
+    nativeEvent: { touches: [] },
+    persist() {}
+  }
+  await fireEvent(handle!, 'responderGrant', touch)
+  await fireEvent(handle!, 'responderRelease', touch)
+
+  expect(screen.getByText('Copy failed. Try again.')).toBeOnTheScreen()
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeOnTheScreen()
+})
+
 it.each([['an id the session does not hold', 'u:9'], ['something that is not an id', { id: 'u:1' }]])(
   'opens nothing for %s', async (_, id) => {
     const test = await mount()
@@ -167,3 +206,21 @@ it.each([['an id the session does not hold', 'u:9'], ['something that is not an 
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull()
   }
 )
+
+it.each([
+  ['android', () => expect(Haptics.performAndroidHapticsAsync).toHaveBeenCalledExactlyOnceWith('long-press')],
+  ['ios', () => expect(Haptics.impactAsync).toHaveBeenCalledExactlyOnceWith('medium')]
+] as const)('gives %s’s long-press haptic for a long press, and none for a button', async (os, felt) => {
+  const test = await mount(os)
+  await test.show('u:1')
+  expect(Haptics.performAndroidHapticsAsync).not.toHaveBeenCalled()
+  expect(Haptics.impactAsync).not.toHaveBeenCalled()
+  await test.show('u:1', null, true)
+  felt()
+})
+
+it('gives no haptic for a press that opens nothing', async () => {
+  const test = await mount()
+  await test.show('u:9', null, true)
+  expect(Haptics.impactAsync).not.toHaveBeenCalled()
+})

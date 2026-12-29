@@ -4,7 +4,6 @@ import {
   type LayoutChangeEvent
 } from 'react-native'
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
-import Svg, { Path } from 'react-native-svg'
 import { useDragToDismiss } from './drag-to-dismiss'
 import { bezierPoints } from './easing'
 import { useReturnFocus, type ViewRef } from './focus'
@@ -56,6 +55,11 @@ interface OverlayProps {
   progress?: Animated.Value
   /** A layer with `progress` has left the screen. */
   onClosed?(): void
+  /**
+   * A finger caught a sheet on its way out and left it without throwing it away: the caller shows it
+   * again, and it goes back from where it is. Without this it carries on out.
+   */
+  onReopen?(): void
   /** Where the panel's top and bottom edges come to rest, in window coordinates. */
   onPanelPlaced?(top: number, bottom: number): void
   children: ReactNode
@@ -88,7 +92,7 @@ export function Overlay({ visible, returnFocusTo, onRequestClose, onClosed, ...s
 
 function Surface({
   presentation, onRequestClose, role = 'dialog', labelledBy, describedBy, footer, spotlight, progress,
-  onPanelPlaced, closing, onClosed, children
+  onPanelPlaced, closing, onClosed, onReopen, children
 }: Omit<OverlayProps, 'visible' | 'returnFocusTo'> & { closing: boolean }) {
   const theme = useTheme()
   const styles = useStyles(makeStyles)
@@ -99,15 +103,33 @@ function Surface({
   const [settled, setSettled] = useState(false)
   // A sheet that something moves with slides by its own height, to set off with it.
   const coupled = sheet && progress !== undefined
+  // A finger holds the sheet: its way in or out stops where it is.
+  const [held, setHeld] = useState(false)
+  // How far below its resting place it was when taken.
+  const below = useRef(0)
+  // Under reduce motion a sheet fades where it stands (design 0003 §4.8).
+  const slides = sheet && !theme.reduceMotion
   const { reveal, open } = useReveal({
     value: progress,
-    duration: theme.motion.duration(presentation === 'sheet' ? 'slow' : 'base', 'move'),
+    duration: theme.motion.duration(sheet ? 'travel' : 'base', 'fade'),
     easing: theme.motion.easing,
     ready: spotlight !== null && (!coupled || settled),
     closing,
+    held,
     onClosed
   })
-  const drag = useDragToDismiss(onRequestClose, theme.motion.duration('fast', 'move'))
+  const drag = useDragToDismiss(onRequestClose, theme.motion.duration('quick', 'move'), {
+    grab() {
+      setHeld(true)
+      below.current = 0
+      if (slides) reveal.stopAnimation(value => { below.current = from * (1 - value) })
+    },
+    below: () => below.current,
+    letGo(turnBack) {
+      setHeld(false)
+      if (turnBack && closing) onReopen?.()
+    }
+  })
   const maxHeight = height - (insets?.top ?? 0) - theme.space.xxl
   const [placed, setPlaced] = useState<{ y: number; height: number }>()
   // A panel as far down as its own height is under the screen only where it has its final place:
@@ -140,8 +162,12 @@ function Surface({
       }}
       style={[
         styles.panel, sheet ? styles.sheet : styles.dialog, { maxHeight },
-        sheet
-          ? { paddingBottom: Math.max(insets?.bottom ?? 0, theme.space.lg), transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }
+        // A sheet on Android casts none: drawn again on every frame it moves, as a box shadow or as the
+        // platform's own, it misses §4.8's frame check. The scrim sets it apart.
+        !(sheet && Platform.OS === 'android') && styles.shadow,
+        sheet && { paddingBottom: Math.max(insets?.bottom ?? 0, theme.space.lg) },
+        slides
+          ? { transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }
           : { opacity: reveal }
       ]}
     >
@@ -152,9 +178,10 @@ function Surface({
         contentContainerStyle={styles.content}
       >
         {sheet && <View {...drag.handlers} style={styles.handle}><View style={styles.grabber} /></View>}
-        {children}
+        {/* Leaving, its actions take no more presses: one would run twice. The grabber still does. */}
+        <View pointerEvents={closing ? 'none' : 'auto'}>{children}</View>
       </ScrollView>
-      {footer}
+      {footer ? <View pointerEvents={closing ? 'none' : 'auto'}>{footer}</View> : null}
     </Animated.View>
   )
 
@@ -194,35 +221,29 @@ function Surface({
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      // Leaving, it takes no more presses: an item would run twice.
-      pointerEvents={closing ? 'none' : 'auto'}
+      // Leaving, only a sheet's own parts answer: see them for which.
+      pointerEvents={!closing ? 'auto' : sheet ? 'box-none' : 'none'}
       style={[styles.root, sheet ? styles.sheetRoot : styles.dialogRoot]}
     >
       <View ref={layer} collapsable={false} onLayout={measure} pointerEvents="none" style={StyleSheet.absoluteFill} />
-      <Animated.View style={[styles.scrim, hole && styles.scrimAroundHole, { opacity: reveal }]}>
+      <Animated.View
+        pointerEvents={closing ? 'none' : 'auto'}
+        style={[styles.scrim, hole && styles.scrimAroundHole, { opacity: reveal }]}
+      >
         {hole && frame && (
-          // Drawn where the hole ends up, and taller by the way it has to go, so that the scrim still
-          // covers the top of the screen while it is on its way.
           <Animated.View
             testID="spotlight-travel"
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, {
-              top: -travel,
-              transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] }) }]
+              transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [slides || !sheet ? travel : 0, 0] }) }]
             }]}
           >
-            <Svg width={frame.width} height={frame.height + travel}>
-              <Path
-                testID="scrim-hole"
-                d={around(frame.width, frame.height + travel, { ...hole, y: hole.y + travel })}
-                fill={theme.colors.scrim}
-                fillRule="evenodd"
-              />
-            </Svg>
+            {/* The scrim is this view's outline, wide enough to reach every edge on the way too. */}
             <View
               testID="spotlight"
               style={[styles.spotlight, {
-                left: hole.x, top: hole.y + travel, width: hole.width, height: hole.height, borderRadius: hole.radius
+                left: hole.x, top: hole.y, width: hole.width, height: hole.height, borderRadius: hole.radius,
+                outlineWidth: frame.width + 2 * frame.height
               }]}
             />
           </Animated.View>
@@ -241,16 +262,6 @@ function Surface({
   )
 }
 
-/** A path over the whole layer and round the hole; filled even-odd, it leaves the hole clear. */
-function around(width: number, height: number, hole: Spotlight): string {
-  const { x, y, width: w, height: h } = hole
-  const r = Math.min(hole.radius, w / 2, h / 2)
-  const arc = (toX: number, toY: number) => `A${r} ${r} 0 0 1 ${toX} ${toY}`
-  return `M0 0H${width}V${height}H0Z` +
-    `M${x + r} ${y}H${x + w - r}${arc(x + w, y + r)}V${y + h - r}${arc(x + w - r, y + h)}` +
-    `H${x + r}${arc(x, y + h - r)}V${y + r}${arc(x + r, y)}Z`
-}
-
 /** How long a layer that stops short of the window is given to grow before its panel is taken as placed. */
 const PART_LAYOUT_WAIT_MS = 300
 
@@ -264,15 +275,16 @@ const SPOTLIGHT_WAIT_MS = 500
 const COUPLED_DELAY_MS = 64
 
 /**
- * 0 to 1 over `duration` as the layer opens, once it is ready, and back as it closes. Under reduce
- * motion the duration is zero: one change.
+ * 0 to 1 over `duration` as the layer opens, once it is ready, and back as it closes. While a finger
+ * holds the panel it stays where it is.
  */
-function useReveal({ value, duration, easing, ready, closing, onClosed }: {
+function useReveal({ value, duration, easing, ready, closing, held, onClosed }: {
   value: Animated.Value | undefined
   duration: number
   easing: string
   ready: boolean
   closing: boolean
+  held: boolean
   onClosed?: (() => void) | undefined
 }): { reveal: Animated.Value; open: boolean } {
   const [own] = useState(() => new Animated.Value(0))
@@ -286,18 +298,25 @@ function useReveal({ value, duration, easing, ready, closing, onClosed }: {
   const done = useRef(onClosed)
   done.current = onClosed
   const open = ready || waited
+  // Taken by a finger once: from then on it sets off at once, from where it is.
+  const taken = useRef(false)
   useEffect(() => {
+    if (held) {
+      // The last run's cleanup has stopped the way it was on.
+      taken.current = true
+      return
+    }
     if (!open && !closing) return
     const animation = Animated.timing(progress, {
       toValue: closing ? 0 : 1, duration, easing: Easing.bezier(...bezierPoints(easing)),
       useNativeDriver: Platform.OS !== 'web',
-      delay: !closing && value !== undefined ? COUPLED_DELAY_MS : 0
+      delay: !closing && value !== undefined && !taken.current ? COUPLED_DELAY_MS : 0
     })
     animation.start(({ finished }) => {
       if (finished && closing) done.current?.()
     })
     return () => animation.stop()
-  }, [progress, value, duration, easing, open, closing])
+  }, [progress, value, duration, easing, open, closing, held])
   return { reveal: progress, open }
 }
 
@@ -306,7 +325,8 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   sheetRoot: { justifyContent: 'flex-end' },
   dialogRoot: { justifyContent: 'center', alignItems: 'center', padding: t.space.xl },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: t.colors.scrim },
-  panel: { backgroundColor: t.colors.surfaceRaised, boxShadow: t.elevation.overlay },
+  panel: { backgroundColor: t.colors.surfaceRaised },
+  shadow: { boxShadow: t.elevation.overlay },
   sheet: {
     width: '100%', borderTopLeftRadius: t.radius.card, borderTopRightRadius: t.radius.card,
     paddingTop: t.space.sm, paddingHorizontal: t.space.lg
@@ -319,7 +339,9 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   sheetDrag: { width: '100%' },
   // The scrim is then drawn round the hole.
   scrimAroundHole: { backgroundColor: 'transparent' },
-  spotlight: { position: 'absolute', boxShadow: t.elevation.overlay },
+  // An outline, not a drawing with a hole in it: Android would draw that into a bitmap the size of
+  // the window, some 30 ms of the first frames. No shadow, which would be drawn on every frame.
+  spotlight: { position: 'absolute', outlineStyle: 'solid', outlineColor: t.colors.scrim },
   // The grabber is a small mark; the strip around it is what a thumb can take hold of.
   handle: { alignItems: 'center', justifyContent: 'center', minHeight: t.space.xl + t.space.xs, marginTop: -t.space.sm, marginBottom: -t.space.xs },
   grabber: { width: 36, height: 5, borderRadius: t.radius.full, backgroundColor: t.colors.borderQuiet }
