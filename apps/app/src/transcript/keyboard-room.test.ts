@@ -37,6 +37,12 @@ describe('placeAboveKeyboard', () => {
     expect(placeAboveKeyboard({ height: 0, moving: true }, atEnd, covered)).toEqual({ covered, rest: undefined })
   })
 
+  it('leaves the view alone for a reader who scrolls up under an open keyboard', () => {
+    const covered = { top: 300, bottom: 0 }
+    const room = { slack: 0, following: false, covered: 300 }
+    expect(placeAboveKeyboard(open, room, covered)).toEqual({ covered, rest: 0 })
+  })
+
   it('moves the view under an open keyboard only after the document has padded itself', () => {
     // Scrolled up with the keyboard open, then back at the end.
     const waiting = placeAboveKeyboard(open, { ...atEnd, covered: 0 }, { top: 0, bottom: 300 })

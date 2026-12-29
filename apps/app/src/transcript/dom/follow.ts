@@ -49,6 +49,8 @@ export function createFollower() {
   return {
     get following() { return following },
     get paused() { return paused },
+    /** A finger or an animated jump owns the position. */
+    get moving() { return touching || jumping },
     /** A sheet is open over the list: output is not followed until it closes. */
     pause(on: boolean, view: ScrollView): void {
       if (paused === on) return

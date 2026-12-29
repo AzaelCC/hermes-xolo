@@ -69,7 +69,8 @@ export function useFollow(
     animate: onSettled => list.scrollToEnd({ behavior: 'smooth', onSettled: () => apply(onSettled) })
   })), [apply, follower, list])
 
-  const following = useCallback(() => follower.following, [follower])
+  // Undefined while a finger or an animated jump still moves the view.
+  const following = useCallback(() => follower.moving ? undefined : follower.following, [follower])
 
   const touched = useCallback((event: { touches: { length: number } }) => {
     apply(view => follower.touch(event.touches.length > 0, view))

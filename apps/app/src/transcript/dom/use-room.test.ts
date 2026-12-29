@@ -10,18 +10,36 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
-async function mount(total: number, covered: Covered | undefined) {
+async function mount(total: number, covered: Covered | undefined, following = () => true) {
   const report = vi.fn(async () => {})
   const scroller = { current: { clientHeight: 500 } as HTMLDivElement }
   const list = { getTotalSize: () => total } as Virtualizer<HTMLDivElement, Element>
-  const hook = await renderHook(() => useRoom(scroller, list, () => true, covered, report))
-  return { report, tell: () => hook.result.current() }
+  const hook = await renderHook(() => useRoom(scroller, list, following, covered, report))
+  return { report, scrolled: () => hook.result.current() }
 }
 
 it('reports the room under a short conversation, without its padding, once', async () => {
   const test = await mount(340, { top: 20, bottom: 20 })
-  test.tell()
   expect(test.report.mock.calls).toEqual([[{ slack: 200, following: true, covered: 20 }]])
+})
+
+it('reports once the scrolling is over, and only what changed', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let atEnd = true
+  const test = await mount(340, { top: 0, bottom: 0 }, () => atEnd)
+  test.report.mockClear()
+  atEnd = false
+  test.scrolled()
+  vi.advanceTimersByTime(100)
+  test.scrolled()
+  vi.advanceTimersByTime(149)
+  expect(test.report).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(1)
+  expect(test.report.mock.calls).toEqual([[{ slack: 160, following: false, covered: 0 }]])
+  test.scrolled()
+  vi.advanceTimersByTime(150)
+  expect(test.report).toHaveBeenCalledTimes(1)
+  vi.useRealTimers()
 })
 
 it('reports no room for a long conversation', async () => {
@@ -31,6 +49,6 @@ it('reports no room for a long conversation', async () => {
 
 it('says nothing where the view is resized for the keyboard', async () => {
   const test = await mount(340, undefined)
-  test.tell()
+  test.scrolled()
   expect(test.report).not.toHaveBeenCalled()
 })

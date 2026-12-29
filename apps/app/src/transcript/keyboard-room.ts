@@ -38,12 +38,15 @@ export function placeAboveKeyboard(
     // the end rides up with it, and one scrolled up stays on the line they are reading.
     return { covered: { top: 0, bottom: 0 }, rest: room.following ? room.slack : STILL }
   }
-  const bottom = room.following ? Math.min(room.slack, keyboard.height) : keyboard.height
-  const top = keyboard.height - bottom
-  // With the keyboard open, the view moves only once the document has moved its content the other
-  // way, or the text would be seen to jump.
-  const ready = !keyboard.moving && room.covered === top
-  return { covered: { top, bottom }, rest: ready ? bottom : undefined }
+  const want = room.following ? Math.min(room.slack, keyboard.height) : keyboard.height
+  // Under an open keyboard the view is only ever raised further, never lowered: the view and the
+  // document cannot move in the same frame, and a reader scrolling up would see it. They keep their
+  // line while it is open, and ride down with it when it leaves.
+  const keep = !keyboard.moving && previous.top + previous.bottom === keyboard.height && want > previous.bottom
+  const covered = keep ? previous : { top: keyboard.height - want, bottom: want }
+  // It is raised only once the document has moved its content the other way.
+  const ready = !keyboard.moving && room.covered === covered.top
+  return { covered, rest: ready ? covered.bottom : undefined }
 }
 
 /** What the WebView sends is untrusted runtime input. */

@@ -101,7 +101,7 @@ export default function TranscriptDom({
   const { away, jump, interrupt, following, handlers } = useFollow(
     scroller, list, items, openStore, longPress.scrolled, lifted !== undefined)
   useMessageBox(scroller, lifted, messageLifted)
-  const tellRoom = useRoom(scroller, list, following, covered, keyboardRoom)
+  const roomScrolled = useRoom(scroller, list, following, covered, keyboardRoom)
   const announcement = useReplyAnnouncement(receivedItems, native, announce)
 
   useEffect(() => {
@@ -134,7 +134,7 @@ export default function TranscriptDom({
         {...longPress.handlers}
         onScroll={() => {
           handlers.onScroll()
-          tellRoom()
+          roomScrolled()
         }}
         onTouchEnd={event => {
           longPress.touchEnd(event)
