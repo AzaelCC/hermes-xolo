@@ -29,6 +29,7 @@ async function mount({ reduceMotion = false, onMoved }: { reduceMotion?: boolean
   })
   let items = rows(20)
   let offset = 0
+  let paddingStart = 0
   let report: (offset: number, isScrolling: boolean) => void = () => {}
   const open = createOpenStore()
   const view = {
@@ -43,6 +44,7 @@ async function mount({ reduceMotion = false, onMoved }: { reduceMotion?: boolean
     count: items.length,
     getScrollElement: () => view as unknown as HTMLDivElement,
     estimateSize: () => 100,
+    paddingStart,
     getItemKey: (index: number) => items[index]!.id,
     anchorTo: 'end' as const,
     scrollEndThreshold: -1,
@@ -77,6 +79,13 @@ async function mount({ reduceMotion = false, onMoved }: { reduceMotion?: boolean
     /** A row measures at `height`, and the component renders for it. */
     async resize(index: number, height: number) {
       await act(async () => { list.resizeItem(index, height) })
+      await hook.rerender({ items: [...items] })
+    },
+    /** The padding above the rows changes, as for a keyboard over the view. */
+    async padTop(next: number) {
+      paddingStart = next
+      list.setOptions(options())
+      await act(async () => { list._willUpdate() })
       await hook.rerender({ items: [...items] })
     },
     /** The rows on screen re-measure at `height` after the width changes. */
@@ -241,6 +250,19 @@ it('reports a move of the view, but not the pin that follows new output', async 
   await test.scrollTo(600)
   expect(moved).toHaveBeenCalledOnce()
 })
+
+it.each([['at the end', 1600], ['scrolled up', 600]])(
+  'keeps the text where it is when the padding above it comes and goes, %s', async (_, from) => {
+    const test = await mount()
+    await test.scrollTo(from)
+    const before = test.view.scrollTop
+    await test.padTop(300)
+    await test.scrolled()
+    expect(test.view.scrollTop).toBe(before + 300)
+    await test.padTop(0)
+    await test.scrolled()
+    expect(test.view.scrollTop).toBe(before)
+  })
 
 it('keeps the end when the width changes and the layout moves the scroll position', async () => {
   const test = await mount()
