@@ -119,6 +119,28 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
     }
   }, [session])
 
+  // The keyboard starting to move renders this component: the document must not be sent again then.
+  const { covered, keyboardRoom } = keyboard
+  const { lifted: liftedId, messageLifted } = lifted
+  const document = useMemo(() => feed && (
+    <TranscriptDom
+      feed={feed}
+      vars={vars}
+      scheme={theme.scheme}
+      native={native}
+      connected={connected}
+      requestReset={requestReset}
+      showMessageActions={showMessageActions}
+      lifted={liftedId}
+      messageLifted={messageLifted}
+      keyboardRoom={keyboardRoom}
+      {...(covered && { covered })}
+      {...hostActions}
+      dom={dom}
+    />
+  ), [feed, vars, theme.scheme, native, connected, requestReset, showMessageActions, liftedId, messageLifted,
+    keyboardRoom, covered])
+
   if (feed === undefined) return null
   return (
     <>
@@ -126,21 +148,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected }
       <View ref={lifted.view} collapsable={false} onLayout={lifted.measure} style={styles.clip}>
         <Reanimated.View style={keyboard.style ?? styles.fill}>
           <Animated.View style={lifted.style}>
-            <TranscriptDom
-              feed={feed}
-              vars={vars}
-              scheme={theme.scheme}
-              native={native}
-              connected={connected}
-              requestReset={requestReset}
-              showMessageActions={showMessageActions}
-              lifted={lifted.lifted}
-              messageLifted={lifted.messageLifted}
-              keyboardRoom={keyboard.keyboardRoom}
-              {...(keyboard.covered && { covered: keyboard.covered })}
-              {...hostActions}
-              dom={dom}
-            />
+            {document}
           </Animated.View>
         </Reanimated.View>
       </View>

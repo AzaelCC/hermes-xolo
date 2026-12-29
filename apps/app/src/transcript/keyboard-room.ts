@@ -31,9 +31,10 @@ export function placeAboveKeyboard(
   room: KeyboardRoom,
   previous: Covered
 ): Placement {
+  // Nothing changes while the keyboard moves, either way: drawing the document again in the middle
+  // of it drops frames, and the view already moves as it should.
+  if (keyboard.moving) return { covered: previous, rest: undefined }
   if (keyboard.height === 0) {
-    // On its way out: nothing changes until it has left.
-    if (keyboard.moving) return { covered: previous, rest: undefined }
     // Ready before it next opens, so that the first frame already moves as it should: a reader at
     // the end rides up with it, and one scrolled up stays on the line they are reading.
     return { covered: { top: 0, bottom: 0 }, rest: room.following ? room.slack : STILL }
@@ -42,10 +43,10 @@ export function placeAboveKeyboard(
   // Under an open keyboard the view is only ever raised further, never lowered: the view and the
   // document cannot move in the same frame, and a reader scrolling up would see it. They keep their
   // line while it is open, and ride down with it when it leaves.
-  const keep = !keyboard.moving && previous.top + previous.bottom === keyboard.height && want > previous.bottom
+  const keep = previous.top + previous.bottom === keyboard.height && want > previous.bottom
   const covered = keep ? previous : { top: keyboard.height - want, bottom: want }
   // It is raised only once the document has moved its content the other way.
-  const ready = !keyboard.moving && room.covered === covered.top
+  const ready = room.covered === covered.top
   return { covered, rest: ready ? covered.bottom : undefined }
 }
 
