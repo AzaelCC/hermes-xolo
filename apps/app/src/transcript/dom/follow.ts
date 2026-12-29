@@ -9,6 +9,8 @@ export interface ScrollView {
   scrollTop: number
   readonly scrollHeight: number
   readonly clientHeight: number
+  /** The transcript's width. A change reflows every row, which is not the user scrolling. */
+  readonly clientWidth: number
 }
 
 export interface JumpOptions {
@@ -25,6 +27,9 @@ export function createFollower() {
   let paused = false
   /** The content height when the user opened or closed a row, until that changes it. */
   let held: number | undefined
+  /** The last width seen; until the layout settles, its scroll events are not the user's. */
+  let width: number | undefined
+  let resizing = false
 
   const distance = (view: ScrollView) => view.scrollHeight - view.clientHeight - view.scrollTop
   const atBottom = (view: ScrollView) => distance(view) <= BOTTOM_THRESHOLD
@@ -34,8 +39,18 @@ export function createFollower() {
     lastTop = view.scrollTop
   }
 
+  /** Notes a change of width. Its reflow moves the scroll position, but the user did not scroll. */
+  function noteWidth(view: ScrollView): void {
+    if (width === undefined) width = view.clientWidth
+    else if (view.clientWidth !== width) {
+      width = view.clientWidth
+      resizing = true
+    }
+  }
+
   /** The content or the viewport changed size: keeps the last line in view while following. */
   function update(view: ScrollView): void {
+    noteWidth(view)
     // A hidden list has no geometry to act on.
     if (view.clientHeight === 0) return
     if (held !== undefined) {
@@ -51,6 +66,16 @@ export function createFollower() {
     get paused() { return paused },
     /** A finger or an animated jump owns the position. */
     get moving() { return touching || jumping },
+    /** Whether a change of width is still laying the rows out. */
+    get resizing() { return resizing },
+    /** The layout has settled after a change of width. */
+    widthSettled(): void {
+      resizing = false
+    },
+    /** Records a position the layout chose, so its scroll event is not read as the user's. */
+    placed(view: ScrollView): void {
+      lastTop = view.scrollTop
+    },
     /** A sheet is open over the list: output is not followed until it closes. */
     pause(on: boolean, view: ScrollView): void {
       if (paused === on) return
@@ -66,6 +91,14 @@ export function createFollower() {
      * whether the content moved under a finger: a pin to new output does not count.
      */
     scrolled(view: ScrollView): boolean {
+      noteWidth(view)
+      // While a width change reflows the rows, a scroll the browser makes is not the user
+      // leaving the end or scrolling up. Following stays at the end.
+      if (resizing && !touching) {
+        if (following && !jumping && !paused) pin(view)
+        else lastTop = view.scrollTop
+        return false
+      }
       // Pinning records where it scrolled to, so its own scroll event is not a move.
       const moved = Math.abs(view.scrollTop - lastTop) > 0.5
       const movedUp = view.scrollTop < lastTop - 0.5
@@ -90,24 +123,29 @@ export function createFollower() {
       following = true
       held = undefined
       jumping = false
+      resizing = false
     },
 
     /** A finger on the list owns the position. */
     touch(down: boolean, view: ScrollView): void {
       touching = down
-      if (down) jumping = false
-      else update(view)
+      if (down) {
+        jumping = false
+        resizing = false
+      } else update(view)
     },
 
     /** The user scrolls by wheel or key while an animated jump runs. */
     interrupt(): void {
       jumping = false
+      resizing = false
     },
 
     /** Jump to latest: scrolls to the bottom and follows again. */
     jump(view: ScrollView, { reduceMotion, animate }: JumpOptions): void {
       following = true
       held = undefined
+      resizing = false
       if (reduceMotion) {
         jumping = false
         pin(view)
