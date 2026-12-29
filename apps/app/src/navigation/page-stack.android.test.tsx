@@ -106,6 +106,10 @@ function WithDialog() {
   )
 }
 
+function Rows() {
+  return <Screen title="Rows" list={{ items: ['a'], keyOf: item => item, render: item => <Text>{item}</Text> }} />
+}
+
 // The app's shape: a stack of pages, one of which holds a stack of its own.
 const routes: Record<string, object> = {
   './_layout.js': { default: () => <ThemeProvider><PageStack /></ThemeProvider> },
@@ -114,6 +118,7 @@ const routes: Record<string, object> = {
   './ask.js': { default: WithDialog },
   './sessions/_layout.js': { default: () => <PageStack /> },
   './sessions/index.js': { default: () => <Page name="List" /> },
+  './sessions/rows.js': { default: Rows },
   './sessions/[id].js': { default: () => <Page name="Session" /> }
 }
 const context = Object.assign((key: string) => routes[key], {
@@ -219,6 +224,26 @@ it('moves focus into a stack inside a page, and only one page takes the back', a
   expect(reachable()).toEqual(['List'])
   expect(mounts).not.toContain('-List')
   expect(mounts).toContain('-Session')
+})
+
+it('holds back a list’s rows out of sight until its page has arrived', async () => {
+  await open()
+  // Undefined is the list's own, much larger, window.
+  const windowSize = () => {
+    let list = screen.getByText('a', hidden).parent
+    while (list && list.props.keyExtractor === undefined) list = list.parent
+    return list!.props.windowSize as number | undefined
+  }
+
+  // The list is in a stack inside the page that is sliding, where it is the first page.
+  await push('/sessions/rows')
+  expect(windowSize()).toBe(1)
+  await finish()
+  expect(windowSize()).toBeUndefined()
+
+  // Covered, it keeps the rows it has.
+  await go('/form')
+  expect(windowSize()).toBeUndefined()
 })
 
 it('keeps a popped page as it was until it has left', async () => {

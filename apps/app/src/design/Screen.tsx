@@ -100,6 +100,8 @@ export function Screen<Item = never>({
       ListFooterComponent={list.footer}
       keyboardShouldPersistTaps="handled"
       refreshControl={refreshControl}
+      // Rows out of sight are mounted a batch at a time, and a batch during the slide drops its frames.
+      windowSize={pageFocus === 'arriving' ? 1 : undefined}
     />
   ) : scroll ? (
     <ScrollView

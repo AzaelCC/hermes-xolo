@@ -252,9 +252,12 @@ function PageView({
   const covered = closing || !onTop
   const parent = useContext(PageFocusContext)
   const [wasCovered, setWasCovered] = useState(false)
-  const reached = !covered && arrived && parent !== 'covered'
+  // A page of a stack inside a page arrives when that page does.
+  const arriving = !covered && parent !== 'covered' && (!arrived || parent === 'arriving')
+  const reached = !covered && !arriving && parent !== 'covered'
   if (!reached && !wasCovered) setWasCovered(true)
-  const focus: PageFocus = !reached ? 'covered'
+  const focus: PageFocus = arriving ? 'arriving'
+    : !reached ? 'covered'
     : page.initial && !wasCovered && parent !== 'top' ? 'start' : 'top'
 
   const pageStyle = useAnimatedStyle(() => {
