@@ -1,7 +1,8 @@
-import { Stack, useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
+import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useEffect } from 'react'
 import { useWindowDimensions } from 'react-native'
 import { useTheme } from '../../../src/design'
+import { PageStack } from '../../../src/navigation/page-stack'
 import { SessionsSidebar } from '../../../src/screens/sessions'
 import { SessionsLayout } from '../../../src/screens/sessions-layout'
 import { useHost } from '../../../src/screens/use-host'
@@ -50,7 +51,7 @@ export default function HostSessionsLayout() {
         />
       )}
     >
-      <Stack screenOptions={{ headerShown: false, animation: wide ? 'none' : 'default' }} />
+      <PageStack />
     </SessionsLayout>
   )
 }

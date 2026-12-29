@@ -50,6 +50,7 @@ const palette = {
   amber700: '#7F5600',
   amber300: '#E8B75A',
   amber950: '#2A2110',
+  black: '#000000',
   // Black at 40% and 60%: the dim behind a sheet or a dialog.
   scrim40: 'rgba(0, 0, 0, 0.4)',
   scrim60: 'rgba(0, 0, 0, 0.6)'
@@ -107,6 +108,8 @@ export interface ColorRoles {
   diffRemovedSurface: string
   /** The dim behind a sheet or dialog. Nothing is drawn on it, so it has no contrast rule. */
   scrim: string
+  /** What a covered page dims to while a page slides over it (design 0003 §4.8), drawn at 35%. */
+  shade: string
 }
 
 export const colorRoles: Record<ColorScheme, ColorRoles> = {
@@ -138,7 +141,8 @@ export const colorRoles: Record<ColorScheme, ColorRoles> = {
     diffAddedSurface: palette.green50,
     diffRemovedText: palette.red700,
     diffRemovedSurface: palette.red50,
-    scrim: palette.scrim40
+    scrim: palette.scrim40,
+    shade: palette.black
   },
   dark: {
     canvas: palette.obsidian950,
@@ -168,7 +172,8 @@ export const colorRoles: Record<ColorScheme, ColorRoles> = {
     diffAddedSurface: palette.green950,
     diffRemovedText: palette.red300,
     diffRemovedSurface: palette.red950,
-    scrim: palette.scrim60
+    scrim: palette.scrim60,
+    shade: palette.black
   }
 }
 

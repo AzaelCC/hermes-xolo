@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
   Button, EmptyState, ListEnd, ListRow, Notice, PlaceholderRows, Screen, SectionTitle, SegmentedControl,
-  Sidebar, useStyles, useTheme, type RowState, type Theme
+  Sidebar, useLitRow, useStyles, useTheme, type RowState, type Theme
 } from '../design'
 import { isMissingSecret } from '../state/hosts'
 import type { LiveState } from '../state/live-states'
@@ -172,6 +172,7 @@ export function SessionsScreen(props: SessionsProps) {
   const { desktop } = useTheme()
   const styles = useStyles(makeStyles)
   const rows = sessions.rows ?? []
+  const [lit, light] = useLitRow(props.focused)
   const items: ListItem[] = sessions.view === 'archived'
     ? rows.map(row => ({ key: row.sessionId, row }))
     : [
@@ -198,7 +199,11 @@ export function SessionsScreen(props: SessionsProps) {
               meta={formatAge(row.lastActiveAt, now)}
               state={sessions.stateOf(row)}
               subtitle={row.preview}
-              onPress={() => onOpen(row.sessionId)}
+              lit={lit === row.sessionId}
+              onPress={() => {
+                light(row.sessionId)
+                onOpen(row.sessionId)
+              }}
             />
           )
         },

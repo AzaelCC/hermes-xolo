@@ -1,12 +1,13 @@
 import {
-  useRef, useState, type ComponentRef, type PropsWithChildren, type ReactElement, type ReactNode
+  useContext, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactElement, type ReactNode
 } from 'react'
 import {
-  FlatList, Platform, RefreshControl, ScrollView, StyleSheet, Text, View
+  AccessibilityInfo, FlatList, Platform, RefreshControl, ScrollView, StyleSheet, Text, View
 } from 'react-native'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { KeyboardDock, KeyboardInset } from './keyboard'
+import { PageFocusContext } from './page-focus'
 import { useStyles, useTheme, type Theme } from './theme'
 import { useLastVisible } from './use-last-visible'
 import { useRefreshShortcut } from './useRefreshShortcut'
@@ -63,6 +64,13 @@ export function Screen<Item = never>({
   // on iOS it needs to know how far down the window the screen starts.
   const [top, setTop] = useState(0)
 
+  // A screen reader does not follow a page drawn over the last one by itself.
+  const pageFocus = useContext(PageFocusContext)
+  const heading = useRef<ComponentRef<typeof Text>>(null)
+  useEffect(() => {
+    if (pageFocus === 'top' && heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus')
+  }, [pageFocus])
+
   useRefreshShortcut(desktopRefresh)
   const visible = useLastVisible<Item>(item => list?.seenAs?.(item), list?.onLastVisible)
   const refreshControl = !theme.desktop && refresh ? (
@@ -93,6 +101,8 @@ export function Screen<Item = never>({
       ListFooterComponent={list.footer}
       keyboardShouldPersistTaps="handled"
       refreshControl={refreshControl}
+      // Rows out of sight are mounted a batch at a time, and a batch during the slide drops its frames.
+      windowSize={pageFocus === 'arriving' ? 1 : undefined}
     />
   ) : scroll ? (
     <ScrollView
@@ -120,7 +130,7 @@ export function Screen<Item = never>({
           </View>
           <View style={[styles.heading, shared && styles.sharedHeading]}>
             {!large && (
-              <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_TITLE_SCALE}
+              <Text ref={heading} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_TITLE_SCALE}
                 style={[styles.title, centred && styles.centredText]}>
                 {title}
               </Text>

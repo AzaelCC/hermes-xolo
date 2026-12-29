@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.xolo'
+version = '0.0.0'
+
+android {
+  namespace 'dev.xolo.backgesture'
+}
+
+dependencies {
+  // The dispatcher the activity already has; 1.8 is where back reports its progress.
+  implementation 'androidx.activity:activity:1.8.1'
+}

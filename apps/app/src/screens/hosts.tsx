@@ -2,11 +2,15 @@ import type { HostSummary } from '@xolo/data'
 import type { HostId } from '@xolo/hermes-client/host'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { Banner, Button, ListRow, Notice, Screen, Text, useStyles, type Theme } from '../design'
+import {
+  Banner, Button, ListRow, Notice, Screen, Text, useLitRow, useStyles, type Theme
+} from '../design'
 import { isMissingSecret } from '../state/hosts'
 import { useStores } from '../state/provider'
 
 interface HostsScreenProps {
+  /** The list is on screen, not under another page. */
+  focused?: boolean
   onAdd(): void
   onEdit(host: HostSummary): void
   onOpen(host: HostSummary): void
@@ -51,7 +55,8 @@ function HostSignInStatus({ host }: { host: HostSummary }) {
   }
 }
 
-export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
+export function HostsScreen({ focused = true, onAdd, onEdit, onOpen }: HostsScreenProps) {
+  const [lit, light] = useLitRow(focused)
   const { hosts } = useStores()
   const { list, secretsPersist } = useSyncExternalStore(hosts.subscribe, hosts.getState)
   const styles = useStyles(makeStyles)
@@ -84,6 +89,7 @@ export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
   function open(host: HostSummary): void {
     setConfirmRemove(undefined)
     void hosts.markUsed(host.id).catch(() => {})
+    light(host.id)
     onOpen(host)
   }
 
@@ -121,7 +127,7 @@ export function HostsScreen({ onAdd, onEdit, onOpen }: HostsScreenProps) {
           {list.hosts.length === 0 && <Text tone="secondary">No hosts saved.</Text>}
           {list.hosts.map(host => (
             <View key={host.id} style={styles.host}>
-              <ListRow title={host.displayName} disabled={removing} onPress={() => open(host)} />
+              <ListRow title={host.displayName} disabled={removing} lit={lit === host.id} onPress={() => open(host)} />
               <Text variant="small" tone="tertiary">{host.baseUrl}</Text>
               <HostSignInStatus host={host} />
               <View style={styles.actions}>
