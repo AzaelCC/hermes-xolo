@@ -1,5 +1,4 @@
 import type { AppApi } from '@xolo/data'
-import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { setBackgroundColorAsync } from 'expo-system-ui'
 import { useEffect, useState } from 'react'
@@ -8,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Notice, Screen } from '../src/design'
 import { demoApi, demoMode, demoPlatform } from '../src/demo'
 import { ThemeProvider, useTheme } from '../src/design/theme'
+import { PageStack } from '../src/navigation/page-stack'
 import { createRuntimeApi } from '../src/runtime/app-api'
 import * as platform from '../src/runtime/platform'
 import { StoresProvider, type StoresPlatform } from '../src/state/provider'
@@ -45,7 +45,7 @@ function RootContent() {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       {api ? (
         <StoresProvider api={api} platform={root.platform}>
-          <Stack screenOptions={{ headerShown: false }} />
+          <PageStack />
         </StoresProvider>
       ) : (
         <Screen title="Xolo">

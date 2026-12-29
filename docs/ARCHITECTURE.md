@@ -168,6 +168,20 @@ design 0005 §6.3 and no others, and the Metro build fails if the full set gets 
 highlighter is one chunk, loaded after a code block has painted; until then, and for another
 language, the code is plain ([design 0005 §6.3](design/0005-transcript.md#63-code-r23)).
 
+Every route is a page of `PageStack` (`apps/app/src/navigation/`), used by the root layout and,
+inside it, by the sessions layout. It is one navigator at every width, so a rotation across 768 dp
+keeps what is open; a wide window and the desktop only switch pages without motion
+([design 0003 §4.8](design/0003-design-language.md#48-motion)). iOS and the web use expo-router's
+native stack, which fades under reduce motion. Android draws its own over expo-router's state with
+Reanimated ([ADR 0015](adr/0015-draw-androids-page-stack-and-drive-touch-motion-with-reanimated.md)):
+a popped page stays until it has left, a covered page is hidden from screen readers and touches, and
+the screen reader's focus moves to the title of the page that arrives. While a page can be swiped
+away, a view of the local module `apps/app/modules/back-gesture` (`XoloBackGesture`) holds the
+system's back and reports the swipe, which Reanimated reads on the UI thread. Otherwise React
+Native's own back handling answers, and a sheet or dialog, being a window of its own, takes back
+first. The app config turns `predictiveBackGestureEnabled` on, without which there is no progress.
+A row whose page is open stays lit (`useLitRow`) and fades on return.
+
 At 768 dp and wider, the host’s sessions list stays beside the open transcript. The sessions
 layout holds the connection while resizing across the breakpoint. Narrower windows stack the
 list and transcript. Hosts has its own route at every width. The wide list is the design module's
