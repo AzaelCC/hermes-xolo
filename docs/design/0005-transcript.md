@@ -133,7 +133,7 @@ export interface TurnItem {
   startedAt?: number
   endedAt?: number
   at?: number               // a stored turn's time: its last reply row's timestamp (§4.1)
-  status?: { kind: string; text: string }   // the latest status.update while running (R34)
+  status?: { kind: string; text: string }   // the latest status.update, until a newer step or part (§6.11)
   error?: TurnError         // state 'failed' (R35)
   rowIds: number[]          // the host rows this turn was read from
   replacing?: boolean
@@ -318,7 +318,7 @@ and otherwise shares every unchanged item, so the feed (§5.1) sends only what c
 | `tool.progress` | Sets `progress` |
 | `tool.complete` | Sets `summary`, `output` (`result_text`), `diff`, `imagePath`, `durationS`, and `state`: `failed` when the payload carries a non-empty `error`, as Hermes Desktop reads it (`lib/chat-messages/tool-parts.ts`), else `done` |
 | `subagent.start`, `.progress`, `.tool`, `.thinking`, `.complete` | Updates the `DelegatedTask` with that key on the turn's running delegation call: the latest running `ToolPart` whose kind is `delegate`, else the latest running one |
-| `status.update` | Sets the turn's `status` |
+| `status.update` | Sets the turn's `status`, which a newer tool part, or a new reasoning or text part, clears (§6.11) |
 | `message.complete` | Replaces the turn's text with `text` when it carries one (the whole reply), closes reasoning and any running tool part, and sets `state` from `status`: `complete`, `failed` (with `error` or `failure_reason` and `error_surface`), or `interrupted` |
 | `plugin.card` | Adds a `PluginCardItem` at the end; the same `card_id` again changes nothing |
 | `error` with no open turn | Adds a warning `NoticeItem` with the host's `message` |
@@ -677,8 +677,10 @@ a tap or click. Its text renders as Markdown in `small` `textSecondary`.
 
 ### 6.11 The activity bar (R34)
 
-Design 0003 §6.9's activity bar: the fret, what the agent is doing now and the time. The label is
-the host's latest status when there is one ("Compacting"), else the running row's line (§6.8), else
+Design 0003 §6.9's activity bar: the fret, what the agent is doing now and the time. The label shows
+the agent's most recent activity. It is the host's status ("Compacting") while that is the newest
+thing that happened: it gives way as soon as a newer step starts, or thinking or writing begins to
+arrive, and a later status takes over again. Else it is the running row's line (§6.8), else
 "Thinking" or "Writing" by the part that is arriving, else "Working". The time is the client's,
 counted from `message.start`, or from the snapshot's `turn_started_at` after a reconnect. It has the
 `status` role and is not announced on every tick (§10).

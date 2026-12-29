@@ -16,20 +16,23 @@ export function useRoom(
   list: Virtualizer<HTMLDivElement, Element>,
   following: () => boolean | undefined,
   covered: Covered | undefined,
+  /** What the activity bar covers above the keyboard: not room under the last line. */
+  endRoom: number,
   report: (room: KeyboardRoom) => Promise<void>
 ) {
   const sent = useRef('')
   const scrolling = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const latest = useRef({ covered, report })
-  latest.current = { covered, report }
+  const latest = useRef({ covered, endRoom, report })
+  latest.current = { covered, endRoom, report }
 
   const tell = useCallback(() => {
     const view = scroller.current
-    const { covered: padding, report: send } = latest.current
+    const { covered: padding, endRoom: bar, report: send } = latest.current
     const atEnd = following()
     if (padding === undefined || view === null || view.clientHeight === 0) return
     if (scrolling.current !== undefined || atEnd === undefined) return
-    const content = list.getTotalSize() - padding.top - padding.bottom
+    // The height the bar's room is opening or closing to, not where its transition has got to.
+    const content = list.getTotalSize() - padding.top - padding.bottom + bar
     const room = {
       slack: Math.max(0, Math.floor(view.clientHeight - content)),
       following: atEnd,

@@ -4,7 +4,7 @@ import { Glyph } from './glyph'
 /** The round button that floats above the composer while the user is scrolled up (§6.13). */
 export function JumpToLatest({ onPress, above = 0 }: {
   onPress(): void
-  /** How much of the viewport's foot is out of sight, under the keyboard. */
+  /** How much of the viewport's foot is out of sight, under the keyboard and the activity bar. */
   above?: number | undefined
 }) {
   return (

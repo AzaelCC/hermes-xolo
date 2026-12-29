@@ -213,11 +213,16 @@ one ([design
 keep the host's identifier-shaped refusal code on `HermesErrorDetail`'s `unexpected` and `server`
 details, never its prose ([ADR 0014](adr/0014-carry-rest-refusal-codes-on-hermes-errors.md)).
 
-A turn's thinking is a disclosure on the same rail, open while it streams. A running turn ends with
-the status line, whose seconds are hidden from screen readers so that a tick announces nothing, and
-a failed one with a banner holding the host's message as sent. A plugin card draws its text as
-plain text, never Markdown ([design 0005
-§6.10–§6.14](design/0005-transcript.md#610-thinking-r32)).
+A turn's thinking is a disclosure on the same rail, open while it streams. A failed turn ends with a
+banner holding the host's message as sent. A plugin card draws its text as plain text, never Markdown
+([design 0005 §6.10–§6.14](design/0005-transcript.md#610-thinking-r32)).
+
+While a turn runs, the activity bar (`design/ActivityBar.tsx`) says what it is doing
+(`transcript/activity.ts`) and for how long, holding each label for at least 450 ms; its seconds are
+hidden from screen readers. It is a native view lying over the end of the transcript, so it resizes
+nothing: it reports its height, and the DOM keeps that much room free under the last line, which
+opens and closes with the same duration and easing as the bar, so the content glides with it ([design
+0005 §6.11](design/0005-transcript.md#611-the-activity-bar-r34)).
 
 A tool call is a row on the turn's rail that opens in place to its arguments, diff and output, and a
 completed turn folds its rows into one chip. What is open is kept above the virtual rows, keyed by
@@ -240,7 +245,9 @@ The composer stays on the on-screen keyboard's edge. iOS resizes the screen with
 composer moves over the body, the transcript's view rises by what the keyboard covers past the empty
 room under its last line, and the document pads itself to match. A reader who is scrolled up as the
 keyboard opens is not moved; one who scrolls up while it is open rides down with it as it closes
-([ADR 0016](adr/0016-follow-androids-keyboard-with-react-native-keyboard-controller.md)).
+([ADR 0016](adr/0016-follow-androids-keyboard-with-react-native-keyboard-controller.md)). The
+activity bar moves over the body by the same value as the composer. Its room lies under the
+document's keyboard padding, so the two add up, and it does not count as empty room.
 
 Messages carry their actions, Copy for now. Where `(hover: hover)` matches, read live inside the DOM
 component, a row under the message shows on hover or focus and keeps its place while hidden. A

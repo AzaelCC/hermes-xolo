@@ -3,7 +3,6 @@ import { FailedBanner } from './failed-banner'
 import { Glyph } from './glyph'
 import { ReasoningPart } from './reasoning-part'
 import { useOpen } from './row-state'
-import { StatusLine } from './status-line'
 import { TextPart } from './text-part'
 import { ToolPart } from './tool-part'
 import { foldText } from './tool-view'
@@ -25,7 +24,7 @@ function hasPartContent(part: TurnPart): boolean {
 
 /** The list skips turns with no visible part, status line or failure banner. */
 export function hasTurnContent(item: Item): boolean {
-  return item.state === 'running' || item.state === 'failed' || item.parts.some(hasPartContent)
+  return item.state === 'failed' || item.parts.some(hasPartContent)
 }
 
 /** One rail per run of work, interrupted wherever the host wrote reply text. */
@@ -84,7 +83,6 @@ export function TurnItem({ item }: { item: Item }) {
           </div>
         )
       })}
-      {item.state === 'running' && <StatusLine turn={item} />}
       {item.state === 'failed' && <FailedBanner error={item.error} />}
     </div>
   )

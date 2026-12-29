@@ -25,6 +25,15 @@ describe('placeAboveKeyboard', () => {
     expect(placeAboveKeyboard(open, room, none).rest).toBe(300)
   })
 
+  it('raises a short conversation for a bar that arrives under the keyboard, and not back when it leaves', () => {
+    const fits = placeAboveKeyboard(open, { ...atEnd, slack: 320 }, none).covered
+    expect(fits).toEqual({ top: 0, bottom: 300 })
+    // The bar takes 36 px of the room under the last line.
+    const taken = placeAboveKeyboard(open, { slack: 284, following: true, covered: 0 }, fits).covered
+    expect(taken).toEqual({ top: 16, bottom: 284 })
+    expect(placeAboveKeyboard(open, { slack: 320, following: true, covered: 16 }, taken).covered).toEqual(taken)
+  })
+
   it('moves a short conversation only as far as the keyboard reaches it', () => {
     const short = { ...atEnd, slack: 200 }
     expect(placeAboveKeyboard(closed, short, none).rest).toBe(200)

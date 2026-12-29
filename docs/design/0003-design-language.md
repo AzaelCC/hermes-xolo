@@ -642,11 +642,12 @@ Inside the reading column, 20 dp gutters, blocks 12 dp apart (14 on desktop):
   for this session and Always allow (which asks first, R41) are `secondary` in a row or a menu. Once
   answered it collapses to one line in `textTertiary` saying what was answered.
 - **Activity bar** (R34): while a turn runs, between the transcript and the composer, and part of
-  neither. A pill on `surfaceRaised` with a `borderSubtle` hairline, radius `full`, at least the hit
-  target tall and growing with the text size: the stepped fret (48 × 11, `accentFill`, 1.25 stroke),
-  then what the agent is doing now in `small` `textSecondary` ("Thinking", "Running the upload
-  test", "Writing", "Waiting for your approval"), and the time at the end in `caption`
-  `textTertiary`. It is the only place the fret appears; under reduce motion it does not animate.
+  neither. A slim pill on `surfaceRaised` with a `borderSubtle` hairline, radius `full`, 32 dp tall
+  and growing with the text size, so that it reads as secondary to the composer; where it is pressed,
+  the touch area around the pill, not the pill, meets the hit target. In it: the stepped fret (48 × 11,
+  `accentFill`, 1.25 stroke), then what the agent is doing now in `small` `textSecondary`
+  ("Thinking", "Running the upload test", "Writing", "Waiting for your approval"), and the time at the
+  end in `caption` `textTertiary`. It is the only place the fret appears; under reduce motion it does not animate.
 - **The steps** (R29, R32): a tap on the bar opens them in a sheet (§6.8), live while the turn runs:
   its tool chips, delegated work and thinking, in order. When the turn ends the bar goes, and one
   line stays above the reply, "3 steps · 13 s" in `small` `textSecondary` with a chevron, which

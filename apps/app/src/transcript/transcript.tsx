@@ -25,6 +25,8 @@ interface TranscriptProps {
     getState(): SessionState
   }
   connected: boolean
+  /** px the activity bar covers at the transcript's end. */
+  endRoom: number
   /** The document's first rows are on screen: what stood in for them can leave. */
   onFirstPaint(): void
 }
@@ -63,7 +65,9 @@ const dom: DOMProps = {
   style: styles.fill
 }
 
-export const Transcript = memo(function SessionTranscript({ session, connected, onFirstPaint }: TranscriptProps) {
+export const Transcript = memo(function SessionTranscript(
+  { session, connected, endRoom, onFirstPaint }: TranscriptProps
+) {
   const theme = useTheme()
   const native = Platform.OS !== 'web'
   // Android WebView applies the system text scale through textZoom. WKWebView needs the root size.
@@ -134,6 +138,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
       scheme={theme.scheme}
       native={native}
       connected={connected}
+      endRoom={endRoom}
       requestReset={requestReset}
       firstPaint={firstPaint}
       showMessageActions={showMessageActions}
@@ -144,7 +149,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
       {...hostActions}
       dom={dom}
     />
-  ), [feed, vars, theme.scheme, native, connected, requestReset, firstPaint, showMessageActions, liftedId,
+  ), [feed, vars, theme.scheme, native, connected, endRoom, requestReset, firstPaint, showMessageActions, liftedId,
     messageLifted, keyboardRoom, covered])
 
   if (feed === undefined) return null

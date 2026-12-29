@@ -197,6 +197,16 @@ interface PartAt {
   part: ToolPart
 }
 
+/**
+ * The turn with a new step, or with thinking or writing that begins to arrive: the host's status is
+ * older than that, and the activity bar gives way to it (design 0005 §6.11).
+ */
+function withNewerParts(turn: TurnItem, parts: TurnPart[]): TurnItem {
+  const next: TurnItem = { ...turn, parts }
+  delete next.status
+  return next
+}
+
 /** The turn's tool part for `toolId`. */
 function findTool(turn: TurnItem, toolId: string): PartAt | undefined {
   for (let index = 0; index < turn.parts.length; index++) {
@@ -311,6 +321,7 @@ function onMessageDelta(
 
   const last = turn.parts[turn.parts.length - 1]
   let parts: TurnPart[]
+  let began = false
   let textParts = open.textParts + (placed?.split === true ? 1 : 0)
   if (open.sealed !== true && last?.kind === 'text' && last.segment === segment) {
     parts = [...turn.parts.slice(0, -1), { ...last, text: last.text + appended, streaming: true }]
@@ -323,11 +334,12 @@ function onMessageDelta(
       streaming: true
     }
     parts = [...sealedReasoning(sealedText(turn.parts), now), part]
+    began = true
   }
 
   const next: OpenTurn = { ...open, segment, textParts, sealed: false }
   delete next.guessed
-  return withTurn(state, drawn, { ...turn, parts }, next)
+  return withTurn(state, drawn, began ? withNewerParts(turn, parts) : { ...turn, parts }, next)
 }
 
 /** `message.interim`: seals the segment, so the next text starts a new part (R33). */
@@ -360,6 +372,7 @@ function onReasoningDelta(
 
   const last = turn.parts[turn.parts.length - 1]
   let parts: TurnPart[]
+  let began = false
   let reasoningParts = open.reasoningParts
   if (last?.kind === 'reasoning' && last.streaming) {
     parts = [...turn.parts.slice(0, -1), { ...last, text: last.text + chunk }]
@@ -373,9 +386,11 @@ function onReasoningDelta(
       startedAt: now
     }
     parts = [...turn.parts, part]
+    began = true
   }
 
-  return withTurn(state, turn, { ...turn, parts }, { ...open, reasoningParts })
+  const next = began ? withNewerParts(turn, parts) : { ...turn, parts }
+  return withTurn(state, turn, next, { ...open, reasoningParts })
 }
 
 /** `reasoning.available`: the turn's reasoning, when no delta streamed it (R32). */
@@ -444,7 +459,7 @@ function onToolStart(state: TranscriptState, payload: unknown, now: number): Tra
   if (label !== undefined) part.label = label
   // A row ends the reply text and the thinking above it; the host may keep the same segment.
   const parts = [...sealedReasoning(sealedText(turn.parts), now), part]
-  return withTurn(state, turn, { ...turn, parts }, live.open)
+  return withTurn(state, turn, withNewerParts(turn, parts), live.open)
 }
 
 /** The first bridged call's label text; a ToolPart carries one label (§3.2). */
@@ -536,7 +551,7 @@ function onToolComplete(
     if (args !== undefined) part.args = args
     if (label !== undefined) part.label = label
     const parts = [...sealedReasoning(sealedText(turn.parts), now), part]
-    return withTurn(state, turn, { ...turn, parts }, live.open)
+    return withTurn(state, turn, withNewerParts(turn, parts), live.open)
   }
 
   let next = at.part

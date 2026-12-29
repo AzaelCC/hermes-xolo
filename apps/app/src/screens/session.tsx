@@ -4,14 +4,28 @@ import type { HostSummary } from '@xolo/data'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
-  Button, Composer, ConnectionBar, EmptyState, FadeAway, Notice, PlaceholderRows, Screen, useStyles,
-  type Theme
+  ActivityBar, Button, Composer, ConnectionBar, EmptyState, FadeAway, Notice, PlaceholderRows, Screen,
+  useStyles, type Theme
 } from '../design'
 import { KeyboardInset, KeyboardLifted } from '../design/keyboard'
 import { connectionBarUsesClock } from '../state/connection-bar'
+import { activityLabel, runningTurn } from '../transcript/activity'
+import { useElapsed } from '../transcript/dom/use-elapsed'
+import { formatDuration } from '../transcript/duration'
+import type { TurnItem } from '../transcript/model'
 import { useStores } from '../state/provider'
 import { Transcript } from '../transcript/transcript'
 import { useSecondNow } from './use-second-now'
+
+/** The activity bar, with its own clock so that a tick draws nothing else (design 0005 §6.11). */
+function TurnActivity({ turn, onRoom }: { turn: TurnItem | undefined; onRoom(height: number): void }) {
+  const elapsed = useElapsed(turn?.startedAt, turn !== undefined)
+  const activity = turn && {
+    label: activityLabel(turn),
+    time: elapsed === undefined ? undefined : formatDuration(elapsed)
+  }
+  return <ActivityBar activity={activity} onRoom={onRoom} />
+}
 
 /** How long to wait for the transcript's first paint before showing it anyway. */
 const PAINT_TIMEOUT_MS = 3000
@@ -63,6 +77,8 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
   const flushDraft = useCallback(() => { draft.flush() }, [draft])
   const changeDraft = useCallback((next: string) => { draft.change(next) }, [draft])
   const styles = useStyles(makeStyles)
+  const [barRoom, setBarRoom] = useState(0)
+  const turn = loaded ? runningTurn(current.transcript.items) : undefined
 
   useEffect(() => session.open(host.id, sessionId), [session, host.id, sessionId])
   useEffect(() => {
@@ -125,8 +141,13 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
             key={JSON.stringify([host.id, sessionId])}
             session={session}
             connected={open}
+            endRoom={barRoom}
             onFirstPaint={markDrawn}
           />
+        )}
+        {/* Under the covers: what stands in for the transcript stands in for the bar too. */}
+        {loaded && (
+          <TurnActivity key={JSON.stringify([host.id, sessionId, 'bar'])} turn={turn} onRoom={setBarRoom} />
         )}
         {(empty || status === 'failed') && (
           <View style={styles.cover}>

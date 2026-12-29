@@ -89,6 +89,8 @@
   overflow-wrap: anywhere;
   /* The virtualizer owns the scroll anchor for prepends and measured row heights. */
   overflow-anchor: none;
+  /* A control the keyboard reaches scrolls clear of the bar. */
+  scroll-padding-bottom: var(--xolo-end-room);
   color-scheme: light;
 }
 .xolo-transcript-document .xolo-transcript {
@@ -118,21 +120,13 @@
   mask-image: linear-gradient(to bottom, black 60%, transparent);
 }
 
-/* The agent is busy (design 0003 §6.9): the fret's steps dim one after another. The durations are
-   the theme's, which are 0 under reduce motion. */
-.xolo-fret-step {
-  animation: xolo-fret calc(var(--xolo-duration-slow) * 6) ease-in-out infinite;
-}
-.xolo-fret-step:nth-of-type(3) {
-  animation-delay: calc(var(--xolo-duration-slow) * 1);
-}
-.xolo-fret-step:nth-of-type(4) {
-  animation-delay: calc(var(--xolo-duration-slow) * 2);
-}
-@keyframes xolo-fret {
-  50% {
-    opacity: 0.35;
-  }
+/* Kept free under the last line for the activity bar, which lies over the list's end (design 0003
+   §6.9). It opens and closes with the bar, and the end of the list glides with it; the duration is 0
+   under reduce motion. */
+.xolo-end-room {
+  flex: none;
+  height: var(--xolo-end-room);
+  transition: height var(--xolo-duration-quick) var(--xolo-easing);
 }
 
 /* Design 0003 §7.5. */

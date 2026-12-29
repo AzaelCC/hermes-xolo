@@ -1,5 +1,6 @@
 export { type ActionItem } from './ActionRow'
 export { ActionSheet } from './ActionSheet'
+export { ActivityBar, type Activity } from './ActivityBar'
 export { type Spotlight } from './Overlay'
 export { Banner } from './Banner'
 export { Button } from './Button'
