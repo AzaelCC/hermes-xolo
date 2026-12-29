@@ -9,6 +9,7 @@ import Animated, {
 import { bezierPoints } from './easing'
 import { decorative, Fret } from './icons'
 import { useStyles, useTheme, type Theme } from './theme'
+import { usePoliteAnnouncement } from './usePoliteAnnouncement'
 
 /** The shortest time a label stays, so that quick steps do not flicker (design 0003 §4.8). */
 export const LABEL_MIN_MS = 450
@@ -30,8 +31,7 @@ interface ActivityBarProps {
 }
 
 export function ActivityBar({ activity, onRoom }: ActivityBarProps) {
-  const theme = useTheme()
-  const leaveMs = theme.motion.duration('quick', 'fade')
+  const { duration: leaveMs } = useTiming()
   const [last, setLast] = useState(activity)
   if (activity !== undefined && (activity.label !== last?.label || activity.time !== last.time)) {
     setLast(activity)
@@ -81,6 +81,8 @@ function Bar({ activity, on, onRoom }: { activity: Activity; on: boolean; onRoom
   const progress = useSharedValue(0)
   const label = useHeldLabel(activity.label)
   const measured = height > 0
+  // VoiceOver ignores live regions; Android and the web use the one below.
+  usePoliteAnnouncement(label.text)
 
   useEffect(() => {
     // Its height is how far it has to rise, so it waits to be measured.

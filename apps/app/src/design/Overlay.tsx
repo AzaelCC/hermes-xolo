@@ -301,7 +301,6 @@ function useReveal({ value, duration, easing, ready, closing, onClosed }: {
   return { reveal: progress, open }
 }
 
-
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1 },
   sheetRoot: { justifyContent: 'flex-end' },

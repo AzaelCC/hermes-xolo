@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ActivityBar, LABEL_MIN_MS, type Activity } from './ActivityBar'
 import { ThemeProvider } from './theme'
@@ -53,6 +54,22 @@ it('is a status that announces what it does and not its seconds, and cuts no tex
   expect(screen.getByText('12 s', { includeHiddenElements: true })).toBeOnTheScreen()
   expect(screen.getByText('Running the upload test')).not.toHaveProp('numberOfLines')
   expect(status()).not.toHaveStyle({ height: 48 })
+})
+
+it('has iOS queue each label it shows for VoiceOver, never the seconds', async () => {
+  const announce = vi.mocked(AccessibilityInfo.announceForAccessibilityWithOptions)
+  announce.mockClear()
+  const platform = Platform.OS
+  Object.assign(Platform, { OS: 'ios' })
+  try {
+    const view = await render(bar({ label: 'Working', time: '1 s' }))
+    await view.rerender(bar({ label: 'Working', time: '2 s' }))
+    await view.rerender(bar({ label: 'Writing', time: '2 s' }))
+    await wait(LABEL_MIN_MS)
+    expect(announce.mock.calls).toEqual([['Working', { queue: true }], ['Writing', { queue: true }]])
+  } finally {
+    Object.assign(Platform, { OS: platform })
+  }
 })
 
 it('asks for the room it covers, and gives it back as it starts to leave', async () => {
