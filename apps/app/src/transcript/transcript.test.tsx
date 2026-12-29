@@ -51,7 +51,9 @@ async function mount() {
   vi.useFakeTimers()
   const state = { transcript: { items } } as unknown as SessionState
   const session = { subscribe: () => () => {}, getState: () => state }
-  await render(<ThemeProvider><Transcript session={session} connected endRoom={0} /></ThemeProvider>)
+  await render(
+    <ThemeProvider><Transcript session={session} connected endRoom={0} onFirstPaint={() => {}} /></ThemeProvider>
+  )
   await act(async () => { await vi.advanceTimersByTimeAsync(100) })
   const show = (id: unknown, box: unknown = null) =>
     act(async () => { await dom.props!.showMessageActions(id as string, box as never) })

@@ -64,6 +64,8 @@ export function createFollower() {
   return {
     get following() { return following },
     get paused() { return paused },
+    /** A finger or an animated jump owns the position. */
+    get moving() { return touching || jumping },
     /** Whether a change of width is still laying the rows out. */
     get resizing() { return resizing },
     /** The layout has settled after a change of width. */

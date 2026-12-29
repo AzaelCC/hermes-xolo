@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import type { DOMProps } from 'expo/dom'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native'
+import Reanimated from 'react-native-reanimated'
 import { useTheme } from '../design'
 import { cssVariables } from '../design/css-variables'
 import type { SessionState } from '../state/session'
@@ -14,6 +15,7 @@ import { MessageSheet } from './message-sheet'
 import type { ItemId } from './model'
 import { hideKeyboard } from './hide-keyboard'
 import type { MessageBox } from './lift'
+import { useKeyboardRoom } from './use-keyboard-room'
 import { openLink } from './open-link'
 import { useMessageLift } from './use-message-lift'
 
@@ -25,6 +27,8 @@ interface TranscriptProps {
   connected: boolean
   /** px the activity bar covers at the transcript's end. */
   endRoom: number
+  /** The document's first rows are on screen: what stood in for them can leave. */
+  onFirstPaint(): void
 }
 
 const noop = async () => {}
@@ -45,7 +49,9 @@ const hostActions = {
   retry: async () => ({ ok: false, message: 'Retry is unavailable.' }),
   edit: async () => ({ ok: false, message: 'Editing is unavailable.' }),
   announce
-} satisfies Omit<TranscriptHost, 'requestReset' | 'showMessageActions' | 'messageLifted'>
+} satisfies Omit<
+  TranscriptHost, 'requestReset' | 'firstPaint' | 'showMessageActions' | 'messageLifted' | 'keyboardRoom'
+>
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
@@ -59,7 +65,9 @@ const dom: DOMProps = {
   style: styles.fill
 }
 
-export const Transcript = memo(function SessionTranscript({ session, connected, endRoom }: TranscriptProps) {
+export const Transcript = memo(function SessionTranscript(
+  { session, connected, endRoom, onFirstPaint }: TranscriptProps
+) {
   const theme = useTheme()
   const native = Platform.OS !== 'web'
   // Android WebView applies the system text scale through textZoom. WKWebView needs the root size.
@@ -70,6 +78,7 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
   const [feed, setFeed] = useState<TranscriptFeed>()
   const reset = useRef<() => void>(null)
   const requestReset = useCallback(async () => { reset.current?.() }, [])
+  const firstPaint = useCallback(async () => { onFirstPaint() }, [onFirstPaint])
   const [sheet, setSheet] = useState<{ message: Message; problem?: string }>()
   const messageOf = useCallback((id: unknown): Message | undefined => {
     const item = session.getState().transcript.items.find(candidate => candidate.id === id)
@@ -83,10 +92,11 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
   }, [messageOf])
   const lifted = useMessageLift(sheet?.message)
   const { place } = lifted
+  const keyboard = useKeyboardRoom()
   // The id comes from the WebView: it opens a sheet only for a message the session holds.
   const showMessageActions = useCallback(async (id: ItemId, box: MessageBox | null) => {
     if (messageOf(id) === undefined) return
-    // The keyboard leaving resizes the transcript, which would move the message under the sheet:
+    // The keyboard leaving resizes or moves the transcript, and with it the message under the sheet:
     // it goes first, and the document then says where the message has come to rest.
     const typing = Keyboard.isVisible()
     if (typing) await hideKeyboard()
@@ -118,27 +128,40 @@ export const Transcript = memo(function SessionTranscript({ session, connected, 
     }
   }, [session])
 
+  // The keyboard starting to move renders this component: the document must not be sent again then.
+  const { covered, keyboardRoom } = keyboard
+  const { lifted: liftedId, messageLifted } = lifted
+  const document = useMemo(() => feed && (
+    <TranscriptDom
+      feed={feed}
+      vars={vars}
+      scheme={theme.scheme}
+      native={native}
+      connected={connected}
+      endRoom={endRoom}
+      requestReset={requestReset}
+      firstPaint={firstPaint}
+      showMessageActions={showMessageActions}
+      lifted={liftedId}
+      messageLifted={messageLifted}
+      keyboardRoom={keyboardRoom}
+      {...(covered && { covered })}
+      {...hostActions}
+      dom={dom}
+    />
+  ), [feed, vars, theme.scheme, native, connected, endRoom, requestReset, firstPaint, showMessageActions, liftedId,
+    messageLifted, keyboardRoom, covered])
+
   if (feed === undefined) return null
   return (
     <>
       {/* Measured, to place the sheet's hole over the message the document draws. */}
       <View ref={lifted.view} collapsable={false} onLayout={lifted.measure} style={styles.clip}>
-        <Animated.View style={lifted.style}>
-          <TranscriptDom
-            feed={feed}
-            vars={vars}
-            scheme={theme.scheme}
-            native={native}
-            connected={connected}
-            endRoom={endRoom}
-            requestReset={requestReset}
-            showMessageActions={showMessageActions}
-            lifted={lifted.lifted}
-            messageLifted={lifted.messageLifted}
-            {...hostActions}
-            dom={dom}
-          />
-        </Animated.View>
+        <Reanimated.View style={keyboard.style ?? styles.fill}>
+          <Animated.View style={lifted.style}>
+            {document}
+          </Animated.View>
+        </Reanimated.View>
       </View>
       <MessageSheet
         message={sheet?.message}

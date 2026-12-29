@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { bezierPoints } from './easing'
 import { decorative, Fret } from './icons'
+import { KeyboardLifted } from './keyboard'
 import { useStyles, useTheme, type Theme } from './theme'
 import { usePoliteAnnouncement } from './usePoliteAnnouncement'
 
@@ -102,7 +103,8 @@ function Bar({ activity, on, onRoom }: { activity: Activity; on: boolean; onRoom
   }, [])
 
   return (
-    <View style={styles.anchor}>
+    // It stands on the composer, and rides the keyboard with it (ADR 0016).
+    <KeyboardLifted style={styles.anchor}>
       <Animated.View testID="activity-bar" onLayout={measure} style={[styles.strip, style]}>
         <View
           accessible
@@ -124,7 +126,7 @@ function Bar({ activity, on, onRoom }: { activity: Activity; on: boolean; onRoom
           )}
         </View>
       </Animated.View>
-    </View>
+    </KeyboardLifted>
   )
 }
 

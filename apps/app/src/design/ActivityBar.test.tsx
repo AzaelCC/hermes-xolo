@@ -1,8 +1,14 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native'
 import { AccessibilityInfo, Platform } from 'react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ActivityBar, LABEL_MIN_MS, type Activity } from './ActivityBar'
 import { ThemeProvider } from './theme'
+
+// Stands for the view that moves with the composer by the keyboard's own frames (ADR 0016).
+vi.mock('./keyboard', async () => {
+  const { View } = await import('react-native')
+  return { KeyboardLifted: (props: object) => <View testID="rides-the-keyboard" {...props} /> }
+})
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
@@ -83,4 +89,14 @@ it('asks for the room it covers, and gives it back as it starts to leave', async
   expect(status()).toHaveAccessibleName('Working')
   await wait(150)
   expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('arrives and leaves inside what rides the keyboard', async () => {
+  const view = await render(bar({ label: 'Working' }))
+  const riding = () => within(screen.getByTestId('rides-the-keyboard')).getByRole('status')
+  expect(riding()).toBeOnTheScreen()
+  await view.rerender(bar())
+  expect(riding()).toBeOnTheScreen()
+  await wait(1_000)
+  expect(screen.queryByTestId('rides-the-keyboard')).toBeNull()
 })

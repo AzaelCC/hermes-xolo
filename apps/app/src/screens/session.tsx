@@ -4,8 +4,10 @@ import type { HostSummary } from '@xolo/data'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
-  ActivityBar, Button, Composer, ConnectionBar, EmptyState, Notice, Screen, Text, useStyles, type Theme
+  ActivityBar, Button, Composer, ConnectionBar, EmptyState, FadeAway, Notice, PlaceholderRows, Screen,
+  useStyles, type Theme
 } from '../design'
+import { KeyboardInset, KeyboardLifted } from '../design/keyboard'
 import { connectionBarUsesClock } from '../state/connection-bar'
 import { activityLabel, runningTurn } from '../transcript/activity'
 import { useElapsed } from '../transcript/dom/use-elapsed'
@@ -24,6 +26,9 @@ function TurnActivity({ turn, onRoom }: { turn: TurnItem | undefined; onRoom(hei
   }
   return <ActivityBar activity={activity} onRoom={onRoom} />
 }
+
+/** How long to wait for the transcript's first paint before showing it anyway. */
+const PAINT_TIMEOUT_MS = 3000
 
 interface SessionScreenProps {
   host: HostSummary
@@ -44,6 +49,18 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
   // The bar hides until the session loaded once; after that a connecting attempt is a reconnect.
   const loaded = status === 'ready'
   const empty = loaded && current.transcript.items.length === 0
+  // Latched: a session that has been drawn, empty or not, never goes back to placeholders. The
+  // route keys this screen by host and session, so each session starts undrawn.
+  const [drawn, setDrawn] = useState(false)
+  const markDrawn = useCallback(() => { setDrawn(true) }, [])
+  if (empty && !drawn) setDrawn(true)
+  const waiting = status === 'loading' || (loaded && !drawn)
+  // A document that never reports must not hide the session for good.
+  useEffect(() => {
+    if (!loaded || drawn) return
+    const timer = setTimeout(markDrawn, PAINT_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [loaded, drawn, markDrawn])
   const connection = connectionsState.byHost.get(host.id)
   // Offline is a static row: it needs no clock even while the connection underneath waits.
   const now = useSecondNow(
@@ -118,39 +135,56 @@ export function SessionScreen({ host, sessionId, onSignIn, onBack }: SessionScre
           {bar.action === 'signIn' && <Button title="Sign in" variant="primary" onPress={onSignIn} />}
         </ConnectionBar>
       )}
-      {loaded && !empty ? (
-        <View style={styles.transcript}>
+      <View style={styles.body}>
+        {loaded && (
           <Transcript
             key={JSON.stringify([host.id, sessionId])}
             session={session}
             connected={open}
             endRoom={barRoom}
+            onFirstPaint={markDrawn}
           />
+        )}
+        {/* Under the covers: what stands in for the transcript stands in for the bar too. */}
+        {loaded && (
           <TurnActivity key={JSON.stringify([host.id, sessionId, 'bar'])} turn={turn} onRoom={setBarRoom} />
-        </View>
-      ) : (
-        <View style={styles.state}>
-          {empty && <EmptyState message="No messages yet." />}
-          {status === 'loading' && <Text tone="tertiary">Loading session…</Text>}
-          {status === 'failed' && (
-            <>
-              <Notice>Xolo could not load this session.</Notice>
-              <Button
-                title="Retry"
-                disabled={reason !== undefined}
-                reason={reason}
-                onPress={() => session.reload()}
-              />
-            </>
-          )}
-        </View>
-      )}
+        )}
+        {(empty || status === 'failed') && (
+          <View style={styles.cover}>
+            {/* Padded, not lifted, so the centred note stays centred in what is left. */}
+            <KeyboardInset>
+              <View style={styles.state}>
+                {empty && <EmptyState message="No messages yet." />}
+                {status === 'failed' && (
+                  <>
+                    <Notice>Xolo could not load this session.</Notice>
+                    <Button
+                      title="Retry"
+                      disabled={reason !== undefined}
+                      reason={reason}
+                      onPress={() => session.reload()}
+                    />
+                  </>
+                )}
+              </View>
+            </KeyboardInset>
+          </View>
+        )}
+        <FadeAway shown={waiting} style={styles.cover}>
+          <KeyboardLifted style={styles.state}>
+            <PlaceholderRows label="Loading session…" />
+          </KeyboardLifted>
+        </FadeAway>
+      </View>
     </Screen>
   )
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
-  transcript: { flex: 1, minHeight: 0 },
+  body: { flex: 1, minHeight: 0 },
+  // Opaque: the transcript draws underneath, unseen until this leaves. What it holds rides up with
+  // the keyboard, and is cut off under the header.
+  cover: { ...StyleSheet.absoluteFill, overflow: 'hidden', backgroundColor: t.colors.canvas },
   state: {
     flex: 1, width: '100%', maxWidth: t.layout.readingWidth + 2 * t.space.transcriptGutter,
     alignSelf: 'center', justifyContent: 'flex-end', paddingHorizontal: t.space.transcriptGutter,

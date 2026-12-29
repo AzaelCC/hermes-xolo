@@ -7,6 +7,7 @@ import { Platform } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Notice, Screen } from '../src/design'
 import { demoApi, demoMode, demoPlatform } from '../src/demo'
+import { KeyboardRoot } from '../src/design/keyboard'
 import { ThemeProvider, useTheme } from '../src/design/theme'
 import { createRuntimeApi } from '../src/runtime/app-api'
 import * as platform from '../src/runtime/platform'
@@ -27,7 +28,7 @@ export function createRoot(): Root {
 }
 
 export default function RootLayout() {
-  return <ThemeProvider><RootContent /></ThemeProvider>
+  return <KeyboardRoot><ThemeProvider><RootContent /></ThemeProvider></KeyboardRoot>
 }
 
 function RootContent() {

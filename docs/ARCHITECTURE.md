@@ -155,6 +155,11 @@ batcher subscribes to the session store and sends changed items to the virtual l
 component requests a reset through `TranscriptHost` when a batch is missing. The WebView's
 navigation policy allows only its own document. [Design 0005 §5](design/0005-transcript.md#5-the-dom-boundary)
 
+A session page is never empty. While the session loads, and until the document calls
+`TranscriptHost.firstPaint`, placeholder rows cover the end of the transcript's column and then fade
+out. The transcript is mounted as soon as the session loads, empty or not, so an empty session's
+first message has a drawn document to land in.
+
 Reply text is drawn by streamdown with KaTeX math, whose fonts a PostCSS plugin writes into the
 stylesheet. The parse of a completed text part is kept, so a row the list drew before is not parsed
 again. Only `http:`, `https:` and `mailto:` URLs are links (`@xolo/data/links`): the DOM component,
@@ -234,6 +239,15 @@ latest shows. A change of width keeps the reader's place too: at the end it stay
 scrolled up the first message in view stays there. A completed reply's plain text is announced once:
 through a hidden live region on desktop, and through `host.announce` on mobile ([design 0005 §6.13
 and §10](design/0005-transcript.md#613-following-output-and-jump-to-latest-r36)).
+
+The composer stays on the on-screen keyboard's edge. iOS resizes the screen with
+`KeyboardAvoidingView`. Android follows the keyboard frame by frame and resizes nothing: the
+composer moves over the body, the transcript's view rises by what the keyboard covers past the empty
+room under its last line, and the document pads itself to match. A reader who is scrolled up as the
+keyboard opens is not moved; one who scrolls up while it is open rides down with it as it closes
+([ADR 0016](adr/0016-follow-androids-keyboard-with-react-native-keyboard-controller.md)). The
+activity bar moves over the body by the same value as the composer. Its room lies under the
+document's keyboard padding, so the two add up, and it does not count as empty room.
 
 Messages carry their actions, Copy for now. Where `(hover: hover)` matches, read live inside the DOM
 component, a row under the message shows on hover or focus and keeps its place while hidden. A
